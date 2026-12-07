@@ -1,4 +1,4 @@
-# 🚀 Roket Oyunu – Plan ve Yapılacaklar
+# 🚀 Rocket Engineer – Plan ve Yapılacaklar
 
 **Başlangıç:** 04.12.2026 · **Son güncelleme:** 07.12.2026
 
@@ -7,6 +7,8 @@
 ---
 
 ## 1. Oyunun Özeti
+
+**Oyunun adı:** Rocket Engineer (kesinleşmedi; diğer seçenekler: Little Rocket Engineer, Rocket Engineer: To the Stars, Roket Mühendisi)
 
 Oyuncu küçük bir roketi fırlatır, olabildiğince yükseğe çıkmaya çalışır. Her
 uçuşta para kazanır, bu parayla roketini geliştirir ve bir sonraki uçuşta daha
@@ -128,7 +130,7 @@ Gökyüzünün rengi yükseldikçe maviden laciverte, sonra siyaha döner, yıld
 
 ## ❓ Karar Vermemiz Gerekenler
 
-- [ ] Oyunun adı ne olsun?
+- [x] Oyunun adı: **Rocket Engineer** (çalışma adı)
 - [ ] Roket sağa/sola gidebilsin mi, yoksa sadece düz yukarı mı uçsun?
 - [ ] Engeller olsun mu, yoksa sadece yükseklik yarışı mı?
 - [ ] Parça listesi uygun mu? Eklemek/çıkarmak istediğin var mı?
