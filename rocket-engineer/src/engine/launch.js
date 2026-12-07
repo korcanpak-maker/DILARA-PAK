@@ -27,11 +27,11 @@ export function landingDeltaV(D, p) {
   return vOrbit * aero + L.gravLoss * (p.gravity / 9.81);
 }
 
-/** Propellant (t) needed per tonne of payload for a Δv with exhaust velocity ve. */
+/** Propellant units needed per tonne of payload for a Δv with exhaust velocity ve (1 unit = 1/fuelScale t of reaction mass). */
 export function propellantPerTonne(D, dv, ve) {
   if (ve <= 0) return Infinity;
   const mr = Math.exp(dv / ve);
-  return (mr - 1) * (1 + D.balance.launch.tankFraction);
+  return (mr - 1) * (1 + D.balance.launch.tankFraction) * (D.balance.launch.fuelScale ?? 1);
 }
 
 /** Full launch quote for moving `mass` tonnes from a base to orbit. */

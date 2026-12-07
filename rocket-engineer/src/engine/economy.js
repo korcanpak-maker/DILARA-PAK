@@ -163,7 +163,7 @@ export function factionUpkeep(D, state, factionId) {
   let total = 0;
   for (const b of Object.values(state.bases)) if (b.owner === factionId) for (const f of b.facilities) total += D.buildings[f.type].upkeep * f.level;
   for (const fl of Object.values(state.fleets)) if (fl.owner === factionId) for (const s of fl.ships) total += D.ships[s.cls].upkeep;
-  return r2(total);
+  return r2(total * (D.balance.upkeep.mult ?? 1));
 }
 
 export function applyUpkeep(D, state, faction) {

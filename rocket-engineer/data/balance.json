@@ -4,7 +4,7 @@
   "galaxy": { "systemsSingle": 20, "systemsOnline": 40, "radiusLy": 42, "minSepLy": 6, "startKnownLy": 12, "planetsMin": 2, "planetsMax": 6 },
   "time": { "orbitTicksPerYear": 240, "ticksPerDay": 24 },
   "base": { "baseStorage": 1500, "baseVault": 300, "baseCrew": 6, "constructionSlots": 1, "cancelRefund": 0.5, "repairRate": 0.04, "upgradeCostGrowth": 1.6, "upgradeTimeGrowth": 1.35, "solarRefAU": 1.0 },
-  "launch": { "orbitFactor": 0.8, "gravLoss": 0.3, "dragLoss": 0.15, "landingAeroFactor": 0.12, "tankFraction": 0.1, "padCooldown": 2, "windowPenalty": 0.8 },
+  "launch": { "orbitFactor": 0.8, "gravLoss": 0.3, "dragLoss": 0.15, "landingAeroFactor": 0.12, "tankFraction": 0.1, "padCooldown": 2, "windowPenalty": 0.8, "fuelScale": 0.1 },
   "fleet": { "inSystemFuelPerAU": 1.0, "interstellarFuelPerLy": 6.0, "interstellarBaseSpeed": 0.25, "defaultMorale": 80, "moraleRegen": 0.5, "unpaidMoraleLoss": 0.5, "maxShipsPerFleet": 60, "surveyTicks": 4, "salvageTicks": 6 },
   "combat": { "rounds": 8, "baseHit": 0.8, "sizeEvasion": [0, 0.25, 0.12, 0.06, 0.03, 0.0], "minArmorFraction": 0.15, "shieldRegen": 0.1,
               "vsShield": { "laser": 1.5, "kinetic": 0.6, "missile": 1.0, "graviton": 1.2 },
@@ -18,7 +18,7 @@
                  "incidents": { "theft_caught": [-25, -20], "raid": [-50, -40], "attack": [-35, -25], "betrayal": [-40, -60], "gift_per_1000": [3, 1], "request_done": [8, 6], "trade_per_10000": [1, 0.5], "treaty_broken": [-30, -50] } },
   "espionage": { "baseCost": 1500, "duration": 12, "baseSuccess": 0.35, "baseDetect": 0.4, "successDetectFactor": 0.3, "qualityMin": 0.3, "qualityMax": 0.7 },
   "reverse": { "ticksPerComplexity": 20, "rpPerComplexity": 120, "exoticPerComplexity": 2, "baseChance": 0.3, "qualityWeight": 0.6, "labBonus": 0.05, "complexityPenalty": 0.05, "damageOnFail": 0.15, "exposure": 0.1, "minEffect": 0.6 },
-  "upkeep": { "bankruptMult": 0.5, "debtLimit": -20000 },
+  "upkeep": { "bankruptMult": 0.5, "debtLimit": -20000, "mult": 0.3 },
   "pirates": { "baseRisk": 0.04, "escortPowerFor50": 600 },
   "online": { "protectionTicks": 96, "newAccountTradeLock": 24, "auctionFee": 0.05, "p2pFee": 0.02, "siegeBase": 100, "maxChat": 100, "chatLen": 280, "clanMaxBase": 10, "clanXpPerLevel": 1000, "seasonTicks": 2400, "rateLimitPerSec": 10, "rateBurst": 30, "flagValueRatio": 5 }
 }
