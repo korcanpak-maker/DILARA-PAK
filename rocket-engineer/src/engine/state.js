@@ -154,7 +154,7 @@ export function addPlayer(D, state, { name }) {
   state.factions[id] = f;
   bumpTech(f);
   const site = [...homePlanet.sites].filter((s) => !s.takenBy).sort((a, b) => b.slots - a.slots)[0] || homePlanet.sites[0];
-  site.slots = Math.max(site.slots, 12);
+  site.slots = Math.max(site.slots, 15); // home world: room for 3 more facilities after the starter set
   const base = createBase(D, state, id, homePlanet.id, site.id, homePlanet.name + ' Prime', starterFacilities(D, state, homePlanet));
   Object.assign(base.storage, STARTER_STORAGE);
   base.home = true;

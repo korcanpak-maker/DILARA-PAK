@@ -97,7 +97,7 @@ export function cmdMoveFleet(D, state, fid, { fleetId, to, attack = false }) {
   if (!state.planets[to]) return fail('err.noSuchPlanet');
   if (!fl.ships.length) return fail('err.emptyFleet');
   const f = state.factions[fid];
-  if (!f.known[state.planets[to].systemId]) return fail('err.unknownSystem');
+  if (!(f.known[state.planets[to].systemId] != null)) return fail('err.unknownSystem');
   const mission = attack ? { type: 'attack', target: to } : fl.mission?.type === 'transfer' ? fl.mission : null;
   if (!fl.transit) {
     if (fl.loc === to) return fail('err.alreadyThere');
@@ -196,14 +196,18 @@ export function loadGoods(D, state, fl, base, goods) {
   const mass = sumBag(goods);
   if (cargoUsed(fl) + mass > cargoCap(D, state, fl) + 1e-6) return fail('err.cargoFull', { free: r2(cargoCap(D, state, fl) - cargoUsed(fl)) });
   const q = launchQuote(D, state, f, base, mass);
-  const need = { ...goods };
-  need.propellant = r2((need.propellant || 0) + q.propellant);
-  if (!canAfford(base, need)) return fail('err.notEnoughResources', { propellant: q.propellant });
-  withdraw(base, need);
+  if (!canAfford(base, goods)) return fail('err.notEnoughResources');
+  // launch propellant comes from the base first; the fleet's own tanks cover the rest (shuttle refuelled from orbit)
+  const spare = Math.max(0, (base.storage.propellant || 0) - (goods.propellant || 0));
+  const fromBase = r2(Math.min(spare, q.propellant));
+  const fromFleet = r2(q.propellant - fromBase);
+  if (fromFleet > fl.fuel + 1e-6) return fail('err.notEnoughPropellant', { need: q.propellant, have: r2(spare + fl.fuel) });
+  withdraw(base, { ...goods, ...(fromBase > 0 ? { propellant: r2((goods.propellant || 0) + fromBase) } : {}) });
+  fl.fuel = r2(fl.fuel - fromFleet);
   addBag(fl.cargo, goods);
   const launches = Math.max(1, Math.ceil(mass / Math.max(1, q.capacity)));
   base.padReadyAt = state.tick + launches * D.balance.launch.padCooldown;
-  return ok({ propellant: q.propellant, launches });
+  return ok({ propellant: q.propellant, fromFleet, launches });
 }
 
 /** Land goods from orbit to a base. Costs landing propellant from the fleet's tanks. */
@@ -282,7 +286,7 @@ export function cmdSurvey(D, state, fid, { fleetId }) {
   if (!idle(fl)) return fail('err.fleetBusy');
   if (!hasAbility(D, fl, 'survey')) return fail('err.needsScout');
   const f = state.factions[fid];
-  if (f.surveyed[fl.loc] && !(state.planets[fl.loc].ruins && !state.planets[fl.loc].ruinsLooted)) return fail('err.alreadySurveyed');
+  if ((f.surveyed[fl.loc] != null) && !(state.planets[fl.loc].ruins && !state.planets[fl.loc].ruinsLooted)) return fail('err.alreadySurveyed');
   fl.busy = { kind: 'survey', until: state.tick + D.balance.fleet.surveyTicks, target: fl.loc };
   return ok({ ticks: D.balance.fleet.surveyTicks });
 }
@@ -306,7 +310,7 @@ export function cmdFoundBase(D, state, fid, { fleetId, siteId, name }) {
   if (!p.landable) return fail('err.notLandable');
   if (p.alien || p.pirateHaven) return fail('err.planetOccupied');
   const f = state.factions[fid];
-  if (!f.surveyed[p.id]) return fail('err.needsSurvey');
+  if (!(f.surveyed[p.id] != null)) return fail('err.needsSurvey');
   const site = p.sites.find((s) => s.id === siteId);
   if (!site) return fail('err.noSuchSite');
   if (site.takenBy) return fail('err.siteTaken');
@@ -321,6 +325,7 @@ export function cmdFoundBase(D, state, fid, { fleetId, siteId, name }) {
   deposit(D, state, base, { steel: 60, ...fl.cargo });
   fl.cargo = {};
   fl.ships = fl.ships.filter((s) => s !== ship);
+  fl.fuel = r2(Math.min(fl.fuel, fleetFuelCap(D, state, fl)));
   if (!fl.ships.length) delete state.fleets[fl.id];
   f.stats.basesFounded = (f.stats.basesFounded || 0) + 1;
   notify(state, fid, 'note.baseFounded', { base: base.name, planet: p.name }, 'good');
@@ -406,6 +411,10 @@ function stepMission(D, state, fl) {
     const room = cargoCap(D, state, fl) - cargoUsed(fl);
     const take = {};
     for (const [k, v] of Object.entries(M.goods)) { const a = Math.min(v, from.storage[k] || 0, room - sumBag(take)); if (a >= 0.01) take[k] = r2(a); }
+    // wait for a worthwhile load (25% of the order or a full hold), but never more than a day
+    const want = Math.min(sumBag(M.goods), room);
+    if (sumBag(take) < want * 0.25 && state.tick - (M.waitSince ?? (M.waitSince = state.tick)) < 24) return;
+    delete M.waitSince;
     if (sumBag(take) > 0) {
       const r = loadGoods(D, state, fl, from, take);
       if (!r.ok) { if (r.error !== 'err.padBusy') missionFail(state, fl, 'note.routeLoadFailed', { reason: r.error }); return; }
@@ -469,7 +478,7 @@ function arrive(D, state, fl) {
   const owner = state.factions[fl.owner];
   const sysId = state.planets[fl.loc].systemId;
   if (owner.kind === 'player') {
-    if (!owner.known[sysId]) { owner.known[sysId] = state.tick; notify(state, fl.owner, 'note.systemDiscovered', { system: state.systems[sysId].name }, 'good'); owner.stats.systems = Object.keys(owner.known).length; }
+    if (!(owner.known[sysId] != null)) { owner.known[sysId] = state.tick; notify(state, fl.owner, 'note.systemDiscovered', { system: state.systems[sysId].name }, 'good'); owner.stats.systems = Object.keys(owner.known).length; }
     if (t.risk > 0 && chance(state, t.risk)) { pirateAmbush(D, state, fl); if (!state.fleets[fl.id]) return; }
   }
   if (fl.mission?.type === 'attack' || fl.mission?.type === 'raid' || fl.mission?.type === 'escort') onAttackArrival(D, state, fl);

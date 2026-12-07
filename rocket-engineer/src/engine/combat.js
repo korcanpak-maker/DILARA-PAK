@@ -90,7 +90,7 @@ function fire(D, state, shooters, attackerSide, defenderSide) {
     const evade = C.sizeEvasion[Math.min(t.size, C.sizeEvasion.length - 1)] || 0;
     if (!chance(state, C.baseHit - evade)) continue;
     if (s.type === 'missile' && chance(state, intercept)) continue;
-    let dmg = s.dmg * (s.u.m['dmg_' + s.type] || 1) * atk / def;
+    let dmg = s.dmg * (C.dmgMult ?? 1) * (s.u.m['dmg_' + s.type] || 1) * atk / def;
     const sd = dmg * C.vsShield[s.type];
     if (t.shield >= sd) { t.shield -= sd; continue; }
     const through = sd > 0 ? (sd - t.shield) / sd : 1;

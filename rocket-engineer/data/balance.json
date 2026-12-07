@@ -6,7 +6,7 @@
   "base": { "baseStorage": 1500, "baseVault": 300, "baseCrew": 6, "constructionSlots": 1, "cancelRefund": 0.5, "repairRate": 0.04, "upgradeCostGrowth": 1.6, "upgradeTimeGrowth": 1.35, "solarRefAU": 1.0 },
   "launch": { "orbitFactor": 0.8, "gravLoss": 0.3, "dragLoss": 0.15, "landingAeroFactor": 0.12, "tankFraction": 0.1, "padCooldown": 2, "windowPenalty": 0.8, "fuelScale": 0.1 },
   "fleet": { "inSystemFuelPerAU": 1.0, "interstellarFuelPerLy": 6.0, "interstellarBaseSpeed": 0.25, "defaultMorale": 80, "moraleRegen": 0.5, "unpaidMoraleLoss": 0.5, "maxShipsPerFleet": 60, "surveyTicks": 4, "salvageTicks": 6 },
-  "combat": { "rounds": 8, "baseHit": 0.8, "sizeEvasion": [0, 0.25, 0.12, 0.06, 0.03, 0.0], "minArmorFraction": 0.15, "shieldRegen": 0.1,
+  "combat": { "rounds": 10, "dmgMult": 1.6, "baseHit": 0.8, "sizeEvasion": [0, 0.25, 0.12, 0.06, 0.03, 0.0], "minArmorFraction": 0.15, "shieldRegen": 0.1,
               "vsShield": { "laser": 1.5, "kinetic": 0.6, "missile": 1.0, "graviton": 1.2 },
               "vsHull":   { "laser": 0.7, "kinetic": 1.3, "missile": 1.1, "graviton": 1.4 },
               "pdIntercept": 0.04, "pdMax": 0.6, "moraleLossPerHull": 70, "retreat": { "aggressive": 15, "defensive": 30, "evasive": 50 },
