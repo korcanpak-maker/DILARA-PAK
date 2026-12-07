@@ -1,0 +1,17 @@
+{
+  "zorathi":   { "color": "#ff4757", "personality": { "aggression": 0.8, "greed": 0.3, "honor": 0.9, "paranoia": 0.4, "openness": 0.3 },
+                 "baseline": -5, "needs": ["ore_titanium", "hull_plating", "fusion_fuel"], "techs": ["graviton_lance"], "ships": ["zor_warblade"], "colonies": 2, "techLevel": 3,
+                 "likes": ["gift", "military_strength", "honored_treaty"], "dislikes": ["theft", "betrayal", "weakness"] },
+  "velshaari": { "color": "#1dd1a1", "personality": { "aggression": 0.2, "greed": 0.8, "honor": 0.5, "paranoia": 0.3, "openness": 0.9 },
+                 "baseline": 15, "needs": ["electronics", "polymers", "rare_earths"], "techs": ["quantum_ledger"], "ships": ["vel_courier"], "colonies": 3, "techLevel": 3,
+                 "likes": ["trade", "gift"], "dislikes": ["theft", "sanctions_break"] },
+  "kryll":     { "color": "#feca57", "personality": { "aggression": 0.9, "greed": 0.5, "honor": 0.1, "paranoia": 0.7, "openness": 0.1 },
+                 "baseline": -30, "needs": ["water_ice", "hydrocarbons", "steel"], "techs": ["bio_regen_hulls"], "ships": ["kry_spawner"], "colonies": 3, "techLevel": 2,
+                 "likes": ["gift"], "dislikes": ["expansion_near", "theft"] },
+  "aetherion": { "color": "#54a0ff", "personality": { "aggression": 0.3, "greed": 0.2, "honor": 0.7, "paranoia": 0.9, "openness": 0.5 },
+                 "baseline": 0, "needs": ["exotic_crystals", "helium3"], "techs": ["phase_shields", "void_cloak"], "ships": ["aet_lancer"], "colonies": 2, "techLevel": 5,
+                 "likes": ["research", "honored_treaty"], "dislikes": ["theft", "betrayal"] },
+  "drifters":  { "color": "#c8d6e5", "personality": { "aggression": 0.6, "greed": 0.9, "honor": 0.2, "paranoia": 0.5, "openness": 0.6 },
+                 "baseline": -10, "needs": ["propellant", "ship_components"], "techs": ["warp_lattice"], "ships": ["dri_raider"], "colonies": 2, "techLevel": 3,
+                 "likes": ["trade", "gift"], "dislikes": ["weakness"] }
+}

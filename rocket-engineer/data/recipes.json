@@ -1,0 +1,13 @@
+{
+  "steel":           { "facility": "refinery", "in": { "ore_iron": 2 },                       "out": { "steel": 1 } },
+  "ti_alloy":        { "facility": "refinery", "in": { "ore_titanium": 2 },                   "out": { "ti_alloy": 1 } },
+  "electronics":     { "facility": "refinery", "in": { "silicates": 2, "rare_earths": 1 },    "out": { "electronics": 1 } },
+  "propellant_ice":  { "facility": "refinery", "in": { "water_ice": 3 },                      "out": { "propellant": 2 } },
+  "propellant_hc":   { "facility": "refinery", "in": { "hydrocarbons": 2 },                   "out": { "propellant": 2 } },
+  "polymers":        { "facility": "refinery", "in": { "hydrocarbons": 2 },                   "out": { "polymers": 1 } },
+  "fusion_fuel":     { "facility": "refinery", "in": { "helium3": 3 },                        "out": { "fusion_fuel": 1 }, "tech": "fusion_power" },
+  "exotic_matter":   { "facility": "refinery", "in": { "exotic_crystals": 2, "rare_earths": 1 }, "out": { "exotic_matter": 1 }, "tech": "exotic_physics" },
+  "hull_plating":    { "facility": "factory",  "in": { "steel": 2, "ti_alloy": 1 },           "out": { "hull_plating": 1 } },
+  "ship_components": { "facility": "factory",  "in": { "electronics": 1, "polymers": 1, "steel": 1 }, "out": { "ship_components": 1 } },
+  "reactor_core":    { "facility": "factory",  "in": { "fusion_fuel": 2, "electronics": 2, "ti_alloy": 2 }, "out": { "reactor_core": 1 }, "tech": "fusion_power" }
+}

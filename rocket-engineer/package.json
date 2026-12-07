@@ -1,0 +1,14 @@
+{
+  "name": "rocket-engineer",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Rocket Engineer - space strategy game (single-player + online)",
+  "type": "module",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test tests/",
+    "validate": "node tools/validate-data.js",
+    "e2e": "node tools/e2e.js"
+  },
+  "engines": { "node": ">=20" }
+}
