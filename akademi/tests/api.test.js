@@ -156,3 +156,39 @@ test('şifre sıfırlama oturumu kapatır', async () => {
   assert.match(r.data.password, /^\d{6}$/);
   assert.equal((await parent('GET', '/api/parent')).status, 401);
 });
+
+test('indirimler taksitten düşülür ve sonradan uygulanabilir', async () => {
+  const sid = S.otherStudent.user.id;
+  assert.equal((await admin('POST', `/api/students/${sid}/discounts`, { name: 'Kardeş indirimi', kind: 'percent', value: 10 })).status, 200);
+  await admin('POST', `/api/students/${sid}/discounts`, { name: 'Burs', kind: 'amount', value: '100' });
+  assert.equal((await admin('POST', `/api/students/${sid}/discounts`, { name: 'X', kind: 'percent', value: 150 })).status, 400);
+  const p = await admin('POST', '/api/installments/plan', { student_id: sid, count: 2, amount: 2000, first_due: today() });
+  assert.deepEqual([p.data[0].gross, p.data[0].discount, p.data[0].amount], [200000, 30000, 170000]);
+  const sum = await admin('GET', `/api/students/${sid}`);
+  await admin('DELETE', `/api/discounts/${sum.data.discounts.find(d => d.name === 'Burs').id}`);
+  const ap = await admin('POST', `/api/students/${sid}/discounts/apply`);
+  assert.equal(ap.data.updated, 2);
+  assert.equal((await admin('GET', `/api/students/${sid}`)).data.installments[0].amount, 180000);
+  assert.equal((await teacher('POST', `/api/students/${sid}/discounts`, { name: 'x', kind: 'percent', value: 5 })).status, 403);
+});
+
+test('öğretmen hakedişi: öğrenciye özel yüzde, kesinti ve ödeme kaydı', async () => {
+  const m = today().slice(0, 7), tid = S.teacher.user.id;
+  await admin('PUT', `/api/teachers/${tid}/rates`, { default_rate: 40 });
+  await admin('PUT', `/api/teachers/${tid}/rates`, { student_id: S.sibling.user.id, percent: 30 });
+  const plan = await admin('POST', '/api/installments/plan', { student_id: S.sibling.user.id, count: 1, amount: 1000, first_due: today() });
+  await admin('PUT', `/api/installments/${plan.data[0].id}`, { paid_on: today(), method: 'Nakit' });
+  await admin('POST', '/api/deductions', { teacher_id: tid, month: m, label: 'SGK primi', amount: '250,50' });
+  let p = (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(t => t.teacher_id === tid);
+  const defne = p.rows.find(r => r.student_id === S.student.user.id), can = p.rows.find(r => r.student_id === S.sibling.user.id);
+  assert.deepEqual([defne.rate, defne.collected, defne.share], [40, 275050, 110020]);
+  assert.deepEqual([can.rate, can.custom, can.share], [30, true, 30000]);
+  assert.equal(p.net, 110020 + 30000 - 25050);
+  assert.equal((await admin('POST', '/api/payouts', { teacher_id: tid, month: m })).status, 200);
+  assert.equal((await admin('POST', '/api/deductions', { teacher_id: tid, month: m, label: 'Avans', amount: 100 })).status, 400, 'ödenen ay kilitli');
+  p = (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(t => t.teacher_id === tid);
+  assert.equal(p.payout.net, 110020 + 30000 - 25050);
+  assert.equal((await teacher('GET', `/api/payroll?month=${m}`)).status, 403);
+  await admin('DELETE', `/api/payouts/${tid}/${m}`);
+  assert.equal((await admin('POST', '/api/deductions', { teacher_id: tid, month: m, label: 'Avans', amount: 100 })).status, 200);
+});

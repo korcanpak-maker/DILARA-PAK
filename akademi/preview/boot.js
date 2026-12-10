@@ -80,12 +80,19 @@ async function seed() {
   const pat = { Defne: 'GGYGGXG', Zeynep: 'GGGGYGG', Mira: 'GGGGGGG', Kerem: 'GXGGYGX', Ada: 'GGGGGGY', Nehir: 'GGGGGGG', Duru: 'GYGGGGG', Arda: 'GGXGGGG', Elif: 'GGGGGGG' };
   for (const [k, names] of [['pd', ['Defne']], ['sol', ['Defne', 'Zeynep', 'Mira', 'Kerem']], ['res', ['Ada', 'Nehir', 'Duru']], ['git', ['Kerem', 'Arda']], ['ke', ['Elif']]])
     for (let w = 1; w <= 7; w++) await j('POST', '/api/attendance', { class_id: C[k], date: addDays(T, -7 * w), marks: Object.fromEntries(names.map(n => [S[n].id, pat[n][w - 1]])) });
+  // indirimler (taksit planından önce, planda kendiliğinden düşülür)
+  for (const [n, name, kind, value] of [['Mira', 'Çift dal indirimi', 'percent', 10], ['Kerem', 'Arkadaş indirimi', 'percent', 5], ['Nehir', 'Kardeş indirimi', 'percent', 10], ['Duru', 'Burs', 'amount', 250]])
+    await j('POST', `/api/students/${S[n].id}/discounts`, { name, kind, value });
   // taksitler: 9 ay; birkaç gecikme bırakılır
   const late = { Kerem: 1, Arda: 1, Yusuf: 2 };
   for (const [n, s] of Object.entries(S)) {
     const plan = await j('POST', '/api/installments/plan', { student_id: s.id, count: 9, amount: s.fee, first_due: addDays(T, -100 + (s.id % 5) * 4) });
     const past = plan.filter(i => i.due < T);
     for (const i of past.slice(0, past.length - (late[n] || 0))) await j('PUT', `/api/installments/${i.id}`, { paid_on: addDays(i.due, -1), method: i.no % 2 ? 'Havale/EFT' : 'Nakit' });
+    // gecikmesi olmayanlar bu ayın taksitini de ödemiş olsun (öğretmen ödemeleri ekranı boş görünmesin)
+    const next = plan.find(i => i.due >= T);
+    if (!late[n] && next && next.due.slice(0, 7) <= addDays(T, 31).slice(0, 7) && !past.some(i => i.due.slice(0, 7) === T.slice(0, 7)))
+      await j('PUT', `/api/installments/${next.id}`, { paid_on: [addDays(T, -(s.id % 5)), T.slice(0, 8) + '01'].sort()[1], method: 'Havale/EFT' });
   }
   // öğretmen ödevleri ve karneler
   const as = async (phone, fn) => { await j('POST', '/api/login', { login: phone, password: PASS }); await fn(); };
@@ -121,6 +128,11 @@ async function seed() {
     const u = db.prepare('select id from users where phone = ?').get(ph);
     await j('POST', '/api/messages', { user_id: u.id, text, kind });
   }
+  // öğretmen oranları ve bu ayın kesintileri
+  for (const [t, r] of [['Selin', 40], ['Mert', 45], ['Ece', 40], ['Burak', 35]]) await j('PUT', `/api/teachers/${T_[t]}/rates`, { default_rate: r });
+  await j('PUT', `/api/teachers/${T_.Selin}/rates`, { student_id: S.Mira.id, percent: 30 });
+  await j('PUT', `/api/teachers/${T_.Mert}/rates`, { student_id: S.Kerem.id, percent: 50 });
+  for (const [t, label, amount] of [['Selin', 'SGK primi', '850'], ['Selin', 'Gelir vergisi', '420'], ['Mert', 'Avans', '1000']]) await j('POST', '/api/deductions', { teacher_id: T_[t], month: T.slice(0, 7), label, amount });
   try { localStorage.setItem(STORE + '-defne', S.Defne.code); } catch {}
   return S.Defne.code;
 }

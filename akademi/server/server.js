@@ -5,7 +5,7 @@ import { join, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
-import { openDb, tx, hashPass, checkPass, tempPass, today, addDays, addMonths, weekday, isDate, normPhone, backup } from './db.js';
+import { openDb, tx, hashPass, checkPass, tempPass, today, addDays, addMonths, weekday, isDate, normPhone, backup, applyDiscounts } from './db.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const LEVELS = 5, DECKS = ['tempo', 'nuans', 'calgi', 'resim', 'aralik'];
@@ -36,7 +36,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   // ---------- ayarlar ----------
   const settings = () => {
     const s = Object.fromEntries(q('select k, v from settings').map(r => [r.k, r.v]));
-    s.branches = JSON.parse(s.branches || '[]'); s.criteria = JSON.parse(s.criteria || '{}');
+    s.branches = JSON.parse(s.branches || '[]'); s.criteria = JSON.parse(s.criteria || '{}'); s.discount_types = JSON.parse(s.discount_types || '[]');
     return s;
   };
   const criteriaFor = (branch, s = settings()) => {
@@ -97,7 +97,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
         .map(g => ({ ...g, data: JSON.parse(g.data) })),
       criteria: criteriaFor(s.branch, set), term: set.term,
     };
-    if (money) out.installments = q('select * from installments where student_id = ? order by due', sid);
+    if (money) { out.installments = q('select * from installments where student_id = ? order by due', sid); out.discounts = q('select * from student_discounts where student_id = ? order by id', sid); }
     return out;
   }
 
@@ -166,7 +166,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   });
   route('GET', '/api/me', ANY, ({ user }) => {
     const s = settings();
-    return { user: pub(user), settings: { school: s.school, branches: s.branches, criteria: s.criteria, term: s.term, payment_info: s.payment_info }, today: today() };
+    return { user: pub(user), settings: { school: s.school, branches: s.branches, criteria: s.criteria, term: s.term, payment_info: s.payment_info, discount_types: s.discount_types }, today: today() };
   });
   route('POST', '/api/me/password', ANY, ({ user, body }) => {
     if (!checkPass(body.old, user.pass)) throw bad('Mevcut şifre hatalı.');
@@ -205,9 +205,10 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (role === 'student') return q(`select s.*, p.name parent_name, p.phone parent_phone,
       (select group_concat(c.name, ', ') from classes c join class_students cs on cs.class_id = c.id where cs.student_id = s.id and c.active = 1) classes,
       (select coalesce(sum(amount), 0) from xp where student_id = s.id) xp,
-      (select count(*) from installments where student_id = s.id and paid_on is null and due < ?) late
-      from users s left join users p on p.id = s.parent_id where s.role = 'student' order by s.active desc, s.name`, today()).map(r => ({ ...pub(r), parent_name: r.parent_name, parent_phone: r.parent_phone, classes: r.classes, xp: r.xp, late: r.late }));
-    if (role === 'teacher') return q(`select u.*, (select count(*) from classes where teacher_id = u.id and active = 1) classes from users u where role = 'teacher' order by active desc, name`).map(r => ({ ...pub(r), classes: r.classes }));
+      (select count(*) from installments where student_id = s.id and paid_on is null and due < ?) late,
+      (select group_concat(name, ', ') from student_discounts where student_id = s.id) discounts
+      from users s left join users p on p.id = s.parent_id where s.role = 'student' order by s.active desc, s.name`, today()).map(r => ({ ...pub(r), parent_name: r.parent_name, parent_phone: r.parent_phone, classes: r.classes, xp: r.xp, late: r.late, discounts: r.discounts }));
+    if (role === 'teacher') return q(`select u.*, (select count(*) from classes where teacher_id = u.id and active = 1) classes from users u where role = 'teacher' order by active desc, name`).map(r => ({ ...pub(r), classes: r.classes, default_rate: r.default_rate }));
     if (role === 'parent') return q(`select u.*, (select group_concat(name, ', ') from users where parent_id = u.id) children from users u where role = 'parent' order by name`).map(r => ({ ...pub(r), children: r.children }));
     return q(`select * from users where role = 'admin' order by name`).map(pub);
   });
@@ -351,8 +352,9 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const s = getUser(int(body.student_id)); if (s?.role !== 'student') throw bad('Öğrenci seçin.');
     const n = int(body.count); if (!(n >= 1 && n <= 24)) throw bad('Taksit sayısı 1 ile 24 arasında olmalı.');
     if (!isDate(body.first_due)) throw bad('İlk vade tarihi geçersiz.');
-    const amt = kurus(body.amount), start = q1('select coalesce(max(no), 0) m from installments where student_id = ?', s.id).m;
-    tx(db, () => { for (let k = 0; k < n; k++) run('insert into installments(student_id, no, amount, due) values (?, ?, ?, ?)', s.id, start + k + 1, amt, addMonths(body.first_due, k)); });
+    const gross = kurus(body.amount), start = q1('select coalesce(max(no), 0) m from installments where student_id = ?', s.id).m;
+    const { amount, discount } = applyDiscounts(gross, body.apply_discounts === false ? [] : discountsOf(s.id));
+    tx(db, () => { for (let k = 0; k < n; k++) run('insert into installments(student_id, no, amount, gross, discount, due) values (?, ?, ?, ?, ?, ?)', s.id, start + k + 1, amount, gross, discount, addMonths(body.first_due, k)); });
     return q('select * from installments where student_id = ? order by no', s.id);
   });
   route('PUT', '/api/installments/:id', ['admin'], ({ params, body }) => {
@@ -361,6 +363,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const due = body.due !== undefined ? (isDate(body.due) ? body.due : (() => { throw bad('Vade geçersiz.'); })()) : i.due;
     const amount = body.amount !== undefined ? kurus(body.amount) : i.amount;
     run('update installments set paid_on = ?, method = ?, due = ?, amount = ?, note = ? where id = ?', paid_on, paid_on ? str(body.method ?? i.method ?? 'Nakit', 30) : null, due, amount, body.note !== undefined ? str(body.note) : i.note, i.id);
+    if (body.amount !== undefined) run('update installments set gross = ?, discount = 0 where id = ?', amount, i.id);
     return q1('select * from installments where id = ?', i.id);
   });
   route('DELETE', '/api/installments/:id', ['admin'], ({ params }) => { run('delete from installments where id = ? and paid_on is null', int(params.id)); return { ok: true }; });
@@ -371,6 +374,78 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)} için ${i.no}. taksit (${tl(i.amount)}) ${late ? `${trDate(i.due)} tarihinde ödenmesi gerekiyordu.` : `${trDate(i.due)} tarihinde ödenecek.`}${set.payment_info ? ' ' + set.payment_info : ''} Teşekkür ederiz. ${set.school}`;
     return { text, phone: p?.phone, parent_id: p?.id, wa: wa(p?.phone, text) };
   });
+
+  // ----- öğrenci indirimleri -----
+  const discountsOf = sid => q('select * from student_discounts where student_id = ? order by id', sid);
+  route('POST', '/api/students/:id/discounts', ['admin'], ({ params, body }) => {
+    const s = getUser(int(params.id)); if (s?.role !== 'student') throw notFound();
+    const name = str(body.name, 60), kind = body.kind, value = Number(String(body.value).replace(',', '.'));
+    if (!name) throw bad('İndirim adı gerekli.');
+    if (!['percent', 'amount'].includes(kind)) throw bad('İndirim türü yüzde ya da tutar olmalı.');
+    if (!(value > 0) || (kind === 'percent' && value > 100)) throw bad(kind === 'percent' ? 'Yüzde 0 ile 100 arasında olmalı.' : 'Tutar sıfırdan büyük olmalı.');
+    run('insert into student_discounts(student_id, name, kind, value) values (?, ?, ?, ?)', s.id, name, kind, value);
+    return discountsOf(s.id);
+  });
+  route('DELETE', '/api/discounts/:id', ['admin'], ({ params }) => { run('delete from student_discounts where id = ?', int(params.id)); return { ok: true }; });
+  route('POST', '/api/students/:id/discounts/apply', ['admin'], ({ params }) => {
+    const sid = int(params.id), d = discountsOf(sid);
+    const rows = q('select * from installments where student_id = ? and paid_on is null', sid);
+    tx(db, () => { for (const i of rows) { const g = i.gross ?? i.amount, r = applyDiscounts(g, d); run('update installments set gross = ?, amount = ?, discount = ? where id = ?', g, r.amount, r.discount, i.id); } });
+    return { updated: rows.length };
+  });
+
+  // ----- öğretmen ödemeleri (hakediş): tahsil edilen ödemenin yüzdesi, eksi kesintiler -----
+  const isMonth = m => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+  const paidMonth = (tid, m) => { if (q1('select 1 from payouts where teacher_id = ? and month = ?', tid, m)) throw bad('Bu ay ödendi olarak işaretli; değiştirmek için önce “Geri al” deyin.'); };
+  function payroll(month) {
+    return q(`select * from users where role = 'teacher' and (active = 1 or id in (select teacher_id from payouts where month = ?)) order by name`, month).map(t => {
+      const rates = Object.fromEntries(q('select student_id, percent from teacher_rates where teacher_id = ?', t.id).map(r => [r.student_id, r.percent]));
+      const rows = q(`select distinct u.id, u.name from class_students cs join classes c on c.id = cs.class_id join users u on u.id = cs.student_id
+        where c.teacher_id = ? and c.active = 1 order by u.name`, t.id).map(s => {
+        const collected = q1('select coalesce(sum(amount), 0) s from installments where student_id = ? and paid_on like ?', s.id, month + '%').s;
+        const rate = rates[s.id] ?? t.default_rate;
+        return { student_id: s.id, name: s.name, rate, custom: s.id in rates, collected, share: Math.round(collected * rate / 100) };
+      });
+      const gross = rows.reduce((a, r) => a + r.share, 0), deductions = q('select * from deductions where teacher_id = ? and month = ? order by id', t.id, month);
+      const dt = deductions.reduce((a, d) => a + d.amount, 0);
+      return { teacher_id: t.id, name: t.name, default_rate: t.default_rate, rows, gross, deductions, deduction_total: dt, net: gross - dt,
+        payout: q1('select * from payouts where teacher_id = ? and month = ?', t.id, month) || null };
+    });
+  }
+  route('GET', '/api/payroll', ['admin'], ({ query }) => { const m = isMonth(query.month) ? query.month : today().slice(0, 7); return { month: m, teachers: payroll(m) }; });
+  route('PUT', '/api/teachers/:id/rates', ['admin'], ({ params, body }) => {
+    const t = getUser(int(params.id)); if (t?.role !== 'teacher') throw notFound();
+    const pct = v => { const n = Number(String(v).replace(',', '.')); if (!(n >= 0 && n <= 100)) throw bad('Yüzde 0 ile 100 arasında olmalı.'); return n; };
+    if (body.default_rate !== undefined) run('update users set default_rate = ? where id = ?', pct(body.default_rate), t.id);
+    if (body.student_id !== undefined) {
+      const sid = int(body.student_id);
+      if (body.percent === null || body.percent === '') run('delete from teacher_rates where teacher_id = ? and student_id = ?', t.id, sid);
+      else run('insert into teacher_rates values (?, ?, ?) on conflict(teacher_id, student_id) do update set percent = excluded.percent', t.id, sid, pct(body.percent));
+    }
+    return { ok: true };
+  });
+  route('POST', '/api/deductions', ['admin'], ({ body }) => {
+    const t = getUser(int(body.teacher_id)); if (t?.role !== 'teacher') throw bad('Öğretmen bulunamadı.');
+    if (!isMonth(body.month)) throw bad('Ay geçersiz.');
+    paidMonth(t.id, body.month);
+    const label = str(body.label, 60); if (!label) throw bad('Kesinti adı gerekli (ör. SGK primi).');
+    run('insert into deductions(teacher_id, month, label, amount) values (?, ?, ?, ?)', t.id, body.month, label, kurus(body.amount));
+    return { ok: true };
+  });
+  route('DELETE', '/api/deductions/:id', ['admin'], ({ params }) => {
+    const d = q1('select * from deductions where id = ?', int(params.id)); if (!d) throw notFound();
+    paidMonth(d.teacher_id, d.month);
+    run('delete from deductions where id = ?', d.id); return { ok: true };
+  });
+  route('POST', '/api/payouts', ['admin'], ({ body }) => {
+    if (!isMonth(body.month)) throw bad('Ay geçersiz.');
+    const p = payroll(body.month).find(t => t.teacher_id === int(body.teacher_id)); if (!p) throw notFound();
+    paidMonth(p.teacher_id, body.month);
+    const on = isDate(body.paid_on) ? body.paid_on : today();
+    run('insert into payouts values (?, ?, ?, ?, ?, ?)', p.teacher_id, body.month, p.gross, p.deduction_total, p.net, on);
+    return { ok: true };
+  });
+  route('DELETE', '/api/payouts/:tid/:month', ['admin'], ({ params }) => { run('delete from payouts where teacher_id = ? and month = ?', int(params.tid), params.month); return { ok: true }; });
 
   // ----- mesaj kaydı (WhatsApp elle gönderilir) -----
   route('GET', '/api/messages', ['admin'], () => q('select m.*, u.name to_name, b.name by_name from messages m left join users u on u.id = m.user_id left join users b on b.id = m.by_id order by m.id desc limit 300'));
@@ -516,6 +591,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (body.term !== undefined) set('term', str(body.term, 60) || '1. dönem');
     if (body.payment_info !== undefined) set('payment_info', str(body.payment_info, 300));
     if (Array.isArray(body.branches)) set('branches', JSON.stringify(body.branches.map(b => str(b, 40)).filter(Boolean).slice(0, 40)));
+    if (Array.isArray(body.discount_types)) set('discount_types', JSON.stringify(body.discount_types.slice(0, 20).map(d => ({ name: str(d.name, 60), kind: d.kind === 'amount' ? 'amount' : 'percent', value: Number(d.value) }))
+      .filter(d => d.name && d.value > 0 && (d.kind === 'amount' || d.value <= 100))));
     if (body.criteria && typeof body.criteria === 'object') {
       const c = {};
       for (const [k, v] of Object.entries(body.criteria)) if (Array.isArray(v)) { const l = v.map(x => str(x, 40)).filter(Boolean).slice(0, 8); if (l.length) c[str(k, 40)] = l; }

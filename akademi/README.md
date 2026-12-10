@@ -4,7 +4,7 @@ Okulun kendi kullanımı için yönetim sistemi. Dört ayrı panel var:
 
 | Panel | Neler yapılır |
 |---|---|
-| **Yönetici** | Öğrenci, veli ve öğretmen ekleme; haftalık ders programı; taksit planı ve ödeme kaydı; WhatsApp ile ödeme hatırlatması; mesaj kaydı; ayarlar ve yedek |
+| **Yönetici** | Öğrenci, veli ve öğretmen ekleme; haftalık ders programı; taksit planı ve ödeme kaydı; öğrenci indirimleri; öğretmen ödemeleri (yüzde, kesinti); WhatsApp ile ödeme hatırlatması; mesaj kaydı; ayarlar ve yedek |
 | **Öğretmen** | Günün derslerinde yoklama (gelmeyenin velisine WhatsApp mesajı hazırlanır); ödev verme; karne yazma; öğrencinin pratik süresini ve ödevlerini görme |
 | **Öğrenci** | Seviye yolu oyunu (nota okuma, nota değerleri, kulak eğitimi, tempo ve nüans, renk ve resim); hafıza kartları; ödevler ve ses kaydı/fotoğraf yükleme; pratik günlüğü; XP, seviye ve rozetler |
 | **Veli** | Devam durumu, ödevler, pratik süresi, karne, ders programı, ödeme planı, okuldan gelen mesajlar |
@@ -13,6 +13,8 @@ Okulun kendi kullanımı için yönetim sistemi. Dört ayrı panel var:
 
 - **Giriş:** Öğretmen ve veli cep telefonu numarasıyla, öğrenci öğrenci koduyla (ör. `DP1004`) girer. Yönetici birini eklediğinde 6 haneli geçici bir şifre oluşur. Şifre WhatsApp’tan tek tıkla gönderilir ve ilk girişte değiştirilir.
 - **Ödemeler:** Sistem para çekmez, yalnız kayıt tutar. Nakit, havale ya da POS ile alınan ödemeyi yönetici “Ödendi” diye işaretler. Ayarlar’a yazılan IBAN bilgisi hatırlatma mesajlarına eklenir.
+- **İndirimler:** Öğrenci kartından kardeş, çift dal, arkadaş gibi indirimler eklenir (yüzde ya da her taksitten TL). Yeni taksit planında indirim kendiliğinden düşülür; mevcut ödenmemiş taksitler için “uygula” düğmesi var. Hazır indirim seçenekleri Ayarlar’dan değiştirilir.
+- **Öğretmen ödemeleri:** Her öğretmenin varsayılan bir yüzdesi var; tek öğrenci için farklı yüzde yazılabilir. Öğretmenin payı, o ay öğrenciden **tahsil edilen** ödemenin yüzdesidir. SGK, vergi, avans gibi kesintiler TL olarak yazılır; ekran brüt, kesinti ve net tutarı gösterir. “Ödendi” işaretlenen ay kilitlenir, gerekirse geri alınır.
 - **Mesajlar:** SMS firması gerekmez. Sistem mesajı hazırlar, “WhatsApp’ta aç” deyince WhatsApp açılır ve gönder tuşuna siz basarsınız. Gönderilen mesajlar kayda geçer, veli de kendi panelinde görür.
 - **Ödevler:**
   - Oyun seviyesi, kart destesi ve pratik süresi ödevleri öğrenci yaptıkça kendiliğinden tamamlanır.

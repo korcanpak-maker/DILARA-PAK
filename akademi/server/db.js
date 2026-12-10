@@ -42,6 +42,10 @@ create table if not exists practice(id integer primary key, student_id integer n
 create table if not exists grades(student_id integer not null, teacher_id integer not null, term text not null, data text not null,
   note text not null default '', updated_at text not null, primary key(student_id, teacher_id, term));
 create table if not exists messages(id integer primary key, user_id integer, phone text, text text not null, kind text not null, by_id integer, at text not null default (datetime('now')));
+create table if not exists teacher_rates(teacher_id integer not null, student_id integer not null, percent real not null, primary key(teacher_id, student_id));
+create table if not exists deductions(id integer primary key, teacher_id integer not null, month text not null, label text not null, amount integer not null, created_at text not null default (datetime('now')));
+create table if not exists payouts(teacher_id integer not null, month text not null, gross integer not null, deductions integer not null, net integer not null, paid_on text not null, primary key(teacher_id, month));
+create table if not exists student_discounts(id integer primary key, student_id integer not null, name text not null, kind text not null check(kind in ('percent','amount')), value real not null);
 create index if not exists i_inst_student on installments(student_id);
 create index if not exists i_prac_student on practice(student_id, date);
 create index if not exists i_xp_student on xp(student_id);
@@ -53,6 +57,7 @@ export const DEFAULT_SETTINGS = {
   criteria: JSON.stringify({ genel: ['Teknik', 'Ritim', 'Müzikalite', 'Nota okuma', 'Çalışma düzeni'], Resim: ['Çizim', 'Renk kullanımı', 'Kompozisyon', 'Yaratıcılık', 'Çalışma düzeni'] }),
   term: '2026–2027 1. dönem',
   payment_info: '',
+  discount_types: JSON.stringify([{ name: 'Kardeş indirimi', kind: 'percent', value: 10 }, { name: 'Çift dal indirimi', kind: 'percent', value: 10 }, { name: 'Arkadaş indirimi', kind: 'percent', value: 5 }]),
 };
 
 export function openDb(dir) {
@@ -60,6 +65,10 @@ export function openDb(dir) {
   const db = new DatabaseSync(dir === ':memory:' ? ':memory:' : join(dir, 'akademi.db'));
   db.exec('pragma journal_mode = wal; pragma foreign_keys = on; pragma busy_timeout = 3000;');
   db.exec(SCHEMA);
+  // eski veritabanlarına yeni sütunlar
+  const cols = t => db.prepare(`pragma table_info(${t})`).all().map(c => c.name);
+  if (!cols('users').includes('default_rate')) db.exec('alter table users add column default_rate real not null default 0');
+  if (!cols('installments').includes('gross')) db.exec('alter table installments add column gross integer; alter table installments add column discount integer not null default 0; update installments set gross = amount');
   const ins = db.prepare('insert or ignore into settings(k, v) values (?, ?)');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) ins.run(k, v);
   return db;
@@ -116,4 +125,12 @@ export function backup(db, dir) {
   const old = readdirSync(bdir).filter(f => /^akademi-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort().slice(0, -14);
   for (const f of old) try { unlinkSync(join(bdir, f)); } catch {}
   return file;
+}
+
+// İndirim: yüzdeler toplanır (en çok %100), tutar indirimleri her taksitten düşülür.
+export function applyDiscounts(gross, discounts) {
+  const pct = Math.min(100, discounts.filter(d => d.kind === 'percent').reduce((a, d) => a + d.value, 0));
+  const amt = discounts.filter(d => d.kind === 'amount').reduce((a, d) => a + Math.round(d.value * 100), 0);
+  const net = Math.max(0, Math.round(gross * (100 - pct) / 100) - amt);
+  return { amount: net, discount: gross - net };
 }
