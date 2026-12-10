@@ -1960,7 +1960,7 @@ $('bShop').onclick = () => openShop();
 function setRcs(on) { if (!F) return; F.rcs = on; $('rcsBtn').classList.toggle('on', on); toast(on ? 'RCS açık' : 'RCS kapalı', 1.2); }
 $('rcsBtn').onclick = () => F && setRcs(!F.rcs);
 $('bLaunch').onclick = () => startFlight();
-$('bCar').onclick = () => showScreen('hub');
+$('bCar').onclick = () => showScreen(CAR() ? 'hub' : 'title');
 
 window.addEventListener('keydown', e => {
   if (mode === 'build' && (e.ctrlKey || e.metaKey) && $('modal').classList.contains('hide') && !drag) {
@@ -2310,7 +2310,7 @@ function settleFlight(landed) {
 }
 function updateBuildBar() {
   const car = CAR();
-  $('bCar').classList.toggle('hide', !car); $('bBudget').classList.toggle('hide', !car);
+  $('bCar').classList.remove('hide'); $('bCar').textContent = car ? 'Merkez' : 'Ana menü'; $('bBudget').classList.toggle('hide', !car);
   $('bMis').classList.toggle('hide', car);
   if (car) $('bBudget').textContent = fmtM(save.c.money);
 }
