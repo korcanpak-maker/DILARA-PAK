@@ -1324,6 +1324,12 @@ function updateFlight(dtReal) {
       }
     }
     if (v.dead) continue;
+    // kalkamayan roket: motorlar rampada çalışırken titreşim gövdeyi yorar
+    if (F.launched && v.thrust > 0 && h - bottom < 1 && vr < 1) {
+      v.strain = (v.strain || 0) + DT;
+      if (v.strain > 1.5 && !F.strainWarn) { F.strainWarn = true; toast('Roket kalkamıyor! Titreşim artıyor. Gazı kes ya da roketi hafiflet.', 4); }
+      if (v.strain > 7) { crash('Roket kalkacak kadar güçlü değildi. Motorlar rampada çalışırken titreşim gövdeyi parçaladı. İtiş/ağırlık 1\'in üstünde olmalı, 1,3 ile 2 arası iyidir.'); break; }
+    } else if (v.strain) v.strain = Math.max(0, v.strain - DT * 0.7);
     // hava basıncı: yan dönmek
     const sp = Math.hypot(v.vx, v.vy);
     if (v.q > 30000 && sp > 50) {
@@ -1351,6 +1357,7 @@ function updateFlight(dtReal) {
   emitSmoke(dtReal * Math.min(warp, 10));
   // motor sesi
   engineSound(v.dead ? 0 : (v.thrust || 0));
+  if (v.strain > 1.5 && !v.dead && !paused && Math.random() < dtReal * 2.5) beep(40 + Math.random() * 30, 0.25, 'sawtooth', 0.05 + Math.min(v.strain, 7) * 0.012, -15);
 }
 
 // ================= ÇİZİM (UÇUŞ) =================
@@ -1529,7 +1536,8 @@ function renderFlight() {
   const len = vBottom(v, com) + vTop(v, com) + (v.chute ? 14 : 0);
   let wid = 0; for (const p of v.parts) wid = Math.max(wid, Math.abs(p.x - com.x) + P[p.t].d / 2);
   const sc = clamp(Math.min(fH * 0.34 / len, fW * 0.16 / Math.max(wid, 0.5)), 2, 40) * F.cam;
-  const cx = fW / 2, cy = fH * 0.5;
+  const shk = v.strain && !v.dead ? Math.min(v.strain, 7) * (fW < 600 ? 0.9 : 1.4) : 0;
+  const cx = fW / 2 + (Math.random() - 0.5) * shk, cy = fH * 0.5 + (Math.random() - 0.5) * shk;
   const W2S = (wx, wy) => { const rx = wx - v.x, ry = wy - v.y; const xx = rx * Math.cos(phi) - ry * Math.sin(phi), yy = rx * Math.sin(phi) + ry * Math.cos(phi); return [cx + xx * sc, cy - yy * sc]; };
   // arka plan ölçeği: yer en fazla ekranın %42'si kadar aşağıda görünür
   const bs = h * sc < fH * 0.42 ? sc : fH * 0.42 / Math.max(h, 1);
