@@ -1,0 +1,372 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApp } from '../server/server.js';
+import { today, addDays, addMonths, normPhone } from '../server/db.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'akademi-'));
+const app = createApp({ dataDir: dir });
+const srv = http.createServer(app.handler);
+await new Promise(r => srv.listen(0, r));
+const base = `http://127.0.0.1:${srv.address().port}`;
+test.after(() => { srv.close(); rmSync(dir, { recursive: true, force: true }); });
+
+function client() {
+  let cookie = '';
+  return async (method, path, body, headers = {}) => {
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-akademi': '1', cookie, ...headers }, body: body === undefined ? undefined : typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body) });
+    const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
+    const ct = r.headers.get('content-type') || '';
+    return { status: r.status, data: ct.includes('json') ? await r.json() : await r.arrayBuffer() };
+  };
+}
+const admin = client(), teacher = client(), student = client(), parent = client(), other = client();
+const S = {};
+
+test('tarih ve telefon yardımcıları', () => {
+  assert.equal(addMonths('2027-01-31', 1), '2027-02-28');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(normPhone('0 (532) 111 22 33'), '5321112233');
+  assert.equal(normPhone('+90 532 111 22 33'), '5321112233');
+  assert.equal(normPhone('212 111 22 33'), null);
+});
+
+test('ilk kurulum yalnız bir kez yapılır', async () => {
+  assert.equal((await admin('GET', '/api/setup')).data.needed, true);
+  const r = await admin('POST', '/api/setup', { name: 'Dilara Pak', phone: '0532 000 00 01', password: 'gizli-sifre-1' });
+  assert.equal(r.status, 200);
+  assert.equal((await other('POST', '/api/setup', { name: 'X', phone: '5320000002', password: '12345678' })).status, 403);
+  assert.equal((await admin('GET', '/api/me')).data.settings.school, 'DİLARA PAK SANAT AKADEMİ');
+});
+
+test('yazma isteği özel başlık olmadan reddedilir', async () => {
+  const r = await fetch(base + '/api/login', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
+  assert.equal(r.status, 403);
+});
+
+test('yönetici öğretmen, öğrenci ve veli ekler', async () => {
+  const t = await admin('POST', '/api/users', { role: 'teacher', name: 'Selin Aydın', phone: '05320000010', branch: 'Piyano' });
+  assert.equal(t.status, 200); S.teacher = t.data;
+  const s = await admin('POST', '/api/users', { role: 'student', name: 'Defne Yılmaz', branch: 'Piyano, Solfej', parent_name: 'Ayşe Yılmaz', parent_phone: '0532 000 00 20' });
+  assert.equal(s.status, 200, JSON.stringify(s.data)); S.student = s.data; S.parent = s.data.parent;
+  assert.match(S.student.user.code, /^DP\d+$/);
+  const s2 = await admin('POST', '/api/users', { role: 'student', name: 'Can Yılmaz', branch: 'Gitar', parent_phone: '5320000020' });
+  assert.equal(s2.data.parent, null, 'aynı veli tekrar kullanılır'); S.sibling = s2.data;
+  const s3 = await admin('POST', '/api/users', { role: 'student', name: 'Ada Koç', branch: 'Resim', parent_name: 'Murat Koç', parent_phone: '5320000030' });
+  S.otherStudent = s3.data;
+  assert.equal((await admin('POST', '/api/users', { role: 'teacher', name: 'Y', phone: '5320000010' })).status, 400, 'telefon tekrar edemez');
+});
+
+test('ilk girişte şifre değişikliği zorunlu', async () => {
+  const l = await teacher('POST', '/api/login', { login: '0532 000 00 10', password: S.teacher.password });
+  assert.equal(l.status, 200);
+  const blocked = await teacher('GET', '/api/classes');
+  assert.equal(blocked.status, 403); assert.equal(blocked.data.must_change, true);
+  assert.equal((await teacher('POST', '/api/me/password', { old: S.teacher.password, new: 'ogretmen1' })).status, 200);
+  assert.equal((await teacher('GET', '/api/classes')).status, 200);
+  await student('POST', '/api/login', { login: S.student.user.code.toLowerCase(), password: S.student.password });
+  await student('POST', '/api/me/password', { old: S.student.password, new: 'ogrenci1' });
+  await parent('POST', '/api/login', { login: '5320000020', password: S.parent.password });
+  await parent('POST', '/api/me/password', { old: S.parent.password, new: 'veli1234' });
+  assert.equal((await other('POST', '/api/login', { login: '5320000020', password: 'yanlis' })).status, 401);
+});
+
+test('ders, yoklama ve devamsızlık mesajı', async () => {
+  const day = new Date(today() + 'T12:00:00Z').getUTCDay() || 7;
+  const c = await admin('POST', '/api/classes', { name: 'Piyano bireysel', branch: 'Piyano', teacher_id: S.teacher.user.id, day, time: '15:00', room: 'Derslik 2', student_ids: [S.student.user.id, S.sibling.user.id] });
+  assert.equal(c.status, 200, JSON.stringify(c.data)); S.class = c.data;
+  const l = await teacher('GET', '/api/lessons');
+  assert.equal(l.data.lessons.length, 1);
+  const a = await teacher('POST', '/api/attendance', { class_id: S.class.id, marks: { [S.student.user.id]: 'G', [S.sibling.user.id]: 'X', [S.otherStudent.user.id]: 'X' } });
+  assert.equal(a.data.absent.length, 1, 'derste olmayan öğrenci işlenmez');
+  assert.match(a.data.absent[0].wa, /^https:\/\/wa\.me\/905320000020\?text=/);
+  assert.equal((await teacher('POST', '/api/attendance', { class_id: S.class.id, date: addDays(today(), 3), marks: {} })).status, 400);
+});
+
+test('yetkiler: öğretmen yalnız kendi öğrencisini, veli yalnız kendi çocuğunu görür', async () => {
+  assert.equal((await teacher('GET', `/api/students/${S.student.user.id}`)).status, 200);
+  assert.equal((await teacher('GET', `/api/students/${S.otherStudent.user.id}`)).status, 403);
+  assert.equal((await teacher('GET', '/api/installments')).status, 403);
+  assert.equal((await parent('GET', `/api/students/${S.otherStudent.user.id}`)).status, 403);
+  const kids = await parent('GET', '/api/parent');
+  assert.deepEqual(kids.data.children.map(k => k.name).sort(), ['Can Yılmaz', 'Defne Yılmaz']);
+  assert.equal((await student('GET', '/api/overview')).status, 403);
+  assert.equal((await other('GET', '/api/student')).status, 401);
+});
+
+test('taksit planı, gecikme, hatırlatma ve tahsilat', async () => {
+  const p = await admin('POST', '/api/installments/plan', { student_id: S.student.user.id, count: 3, amount: '2750,50', first_due: addDays(today(), -20) });
+  assert.equal(p.data.length, 3); assert.equal(p.data[0].amount, 275050);
+  const late = await admin('GET', '/api/installments?filter=late');
+  assert.equal(late.data.length, 1);
+  const rem = await admin('GET', `/api/reminder/${late.data[0].id}`);
+  assert.match(rem.data.text, /2\.750,50 TL/);
+  await admin('PUT', `/api/installments/${late.data[0].id}`, { paid_on: today(), method: 'Havale' });
+  assert.equal((await admin('GET', '/api/installments?filter=late')).data.length, 0);
+  const ov = await admin('GET', '/api/overview');
+  assert.equal(ov.data.collected, 275050);
+  const sum = await parent('GET', `/api/students/${S.student.user.id}`);
+  assert.equal(sum.data.installments.filter(i => i.paid_on).length, 1);
+  assert.equal((await teacher('GET', `/api/students/${S.student.user.id}`)).data.installments, undefined, 'öğretmen ödemeleri görmez');
+});
+
+test('ödevler: oyun, kart, pratik ve dosya', async () => {
+  const due = addDays(today(), 7);
+  const mk = b => teacher('POST', '/api/homework', { due, student_ids: [S.student.user.id, S.otherStudent.user.id], ...b });
+  const og = await mk({ title: 'Nota okuma', type: 'oyun', level: 1 });
+  assert.equal(og.status, 200); assert.equal(og.data.students.length, 1, 'başka öğretmenin öğrencisine ödev verilemez');
+  await mk({ title: 'Tempo kartları', type: 'kart', deck: 'tempo' });
+  await mk({ title: 'Günde 20 dk', type: 'pratik', target: 40 });
+  const fl = await mk({ title: 'Gam kaydı', type: 'dosya' });
+
+  assert.equal((await student('POST', '/api/student/game', { level: 2, correct: 8 })).status, 400, 'kilitli seviye');
+  const g = await student('POST', '/api/student/game', { level: 1, correct: 7 });
+  assert.deepEqual([g.data.pass, g.data.stars, g.data.gain], [true, 2, 100]);
+  await student('POST', '/api/student/cards', { deck: 'tempo' });
+  await student('POST', '/api/student/practice', { minutes: 25 });
+  await student('POST', '/api/student/practice', { minutes: 20 });
+  assert.equal((await student('POST', '/api/student/practice', { minutes: 400 })).status, 400);
+
+  const bad = await student('PUT', `/api/student/upload/${fl.data.id}`, new Uint8Array([1, 2]), { 'content-type': 'application/octet-stream', 'x-file-name': 'virus.exe' });
+  assert.equal(bad.status, 400);
+  const up = await student('PUT', `/api/student/upload/${fl.data.id}`, new Uint8Array([1, 2, 3]), { 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent('Do majör.m4a') });
+  assert.equal(up.status, 200, JSON.stringify(up.data));
+
+  const me = await student('GET', '/api/student');
+  assert.ok(me.data.homework.every(h => h.done), JSON.stringify(me.data.homework));
+  assert.equal(me.data.xp, 100 + 20 + 10 + 8);
+  assert.equal(me.data.week, 45);
+  const dl = await teacher('GET', `/api/files/${fl.data.id}/${S.student.user.id}`);
+  assert.equal(dl.status, 200); assert.equal(new Uint8Array(dl.data).length, 3);
+  assert.equal((await other('GET', `/api/files/${fl.data.id}/${S.student.user.id}`)).status, 401);
+});
+
+test('karne kaydı ve veliye görünmesi', async () => {
+  const r = await teacher('PUT', '/api/grades', { student_id: S.student.user.id, data: { Teknik: 4, Ritim: 5, Uydurma: 3 }, note: 'Çok iyi.' });
+  assert.equal(r.status, 200);
+  const s = await parent('GET', `/api/students/${S.student.user.id}`);
+  assert.deepEqual(s.data.grades[0].data, { Teknik: 4, Ritim: 5 });
+});
+
+test('şifre sıfırlama oturumu kapatır', async () => {
+  const r = await admin('POST', `/api/users/${S.parent.user.id}/reset`);
+  assert.match(r.data.password, /^\d{6}$/);
+  assert.equal((await parent('GET', '/api/parent')).status, 401);
+});
+
+test('indirimler taksitten düşülür ve sonradan uygulanabilir', async () => {
+  const sid = S.otherStudent.user.id;
+  assert.equal((await admin('POST', `/api/students/${sid}/discounts`, { name: 'Kardeş indirimi', kind: 'percent', value: 10 })).status, 200);
+  await admin('POST', `/api/students/${sid}/discounts`, { name: 'Burs', kind: 'amount', value: '100' });
+  assert.equal((await admin('POST', `/api/students/${sid}/discounts`, { name: 'X', kind: 'percent', value: 150 })).status, 400);
+  const p = await admin('POST', '/api/installments/plan', { student_id: sid, count: 2, amount: 2000, first_due: today() });
+  assert.deepEqual([p.data[0].gross, p.data[0].discount, p.data[0].amount], [200000, 30000, 170000]);
+  const sum = await admin('GET', `/api/students/${sid}`);
+  await admin('DELETE', `/api/discounts/${sum.data.discounts.find(d => d.name === 'Burs').id}`);
+  const ap = await admin('POST', `/api/students/${sid}/discounts/apply`);
+  assert.equal(ap.data.updated, 2);
+  assert.equal((await admin('GET', `/api/students/${sid}`)).data.installments[0].amount, 180000);
+  assert.equal((await teacher('POST', `/api/students/${sid}/discounts`, { name: 'x', kind: 'percent', value: 5 })).status, 403);
+});
+
+test('öğretmen hakedişi: öğrenciye özel yüzde, kesinti ve ödeme kaydı', async () => {
+  const m = today().slice(0, 7), tid = S.teacher.user.id;
+  await admin('PUT', `/api/teachers/${tid}/rates`, { default_rate: 40 });
+  await admin('PUT', `/api/teachers/${tid}/rates`, { student_id: S.sibling.user.id, percent: 30 });
+  const plan = await admin('POST', '/api/installments/plan', { student_id: S.sibling.user.id, count: 1, amount: 1000, first_due: today() });
+  await admin('PUT', `/api/installments/${plan.data[0].id}`, { paid_on: today(), method: 'Nakit' });
+  await admin('POST', '/api/deductions', { teacher_id: tid, month: m, label: 'SGK primi', amount: '250,50' });
+  let p = (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(t => t.teacher_id === tid);
+  const defne = p.rows.find(r => r.student_id === S.student.user.id), can = p.rows.find(r => r.student_id === S.sibling.user.id);
+  assert.deepEqual([defne.rate, defne.collected, defne.share], [40, 275050, 110020]);
+  assert.deepEqual([can.rate, can.custom, can.share], [30, true, 30000]);
+  assert.equal(p.net, 110020 + 30000 - 25050);
+  assert.equal((await admin('POST', '/api/payouts', { teacher_id: tid, month: m })).status, 200);
+  assert.equal((await admin('POST', '/api/deductions', { teacher_id: tid, month: m, label: 'Avans', amount: 100 })).status, 400, 'ödenen ay kilitli');
+  p = (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(t => t.teacher_id === tid);
+  assert.equal(p.payout.net, 110020 + 30000 - 25050);
+  assert.equal((await teacher('GET', `/api/payroll?month=${m}`)).status, 403);
+  await admin('DELETE', `/api/payouts/${tid}/${m}`);
+  assert.equal((await admin('POST', '/api/deductions', { teacher_id: tid, month: m, label: 'Avans', amount: 100 })).status, 200);
+});
+
+test('öğrenci derse/öğretmene eklenip çıkarılır', async () => {
+  const oid = S.otherStudent.user.id;
+  assert.equal((await teacher('GET', `/api/students/${oid}`)).status, 403);
+  assert.equal((await teacher('POST', `/api/classes/${S.class.id}/students`, { student_id: oid })).status, 403);
+  assert.equal((await admin('POST', `/api/classes/${S.class.id}/students`, { student_id: oid })).status, 200);
+  assert.equal((await admin('POST', `/api/classes/${S.class.id}/students`, { student_id: oid })).status, 200, 'tekrar eklemek sorun çıkarmaz');
+  assert.equal((await teacher('GET', `/api/students/${oid}`)).status, 200, 'öğretmen yeni öğrencisini görür');
+  const list = await admin('GET', '/api/users?role=student');
+  assert.equal(list.data.find(s => s.id === oid).teachers, 'Selin Aydın');
+  const sum = await admin('GET', `/api/students/${oid}`);
+  assert.equal(sum.data.classes[0].teacher_id, S.teacher.user.id);
+  assert.equal((await admin('POST', `/api/classes/${S.class.id}/students`, { student_id: S.teacher.user.id })).status, 400);
+  assert.equal((await admin('DELETE', `/api/classes/${S.class.id}/students/${oid}`)).status, 200);
+  assert.equal((await teacher('GET', `/api/students/${oid}`)).status, 403);
+});
+
+test('ders ücreti: aylık, paket ve yıllık ödemeden öğretmen payı', async () => {
+  const m = today().slice(0, 7), day = new Date(today() + 'T12:00:00Z').getUTCDay() || 7, sel = S.teacher.user.id;
+  const mert = (await admin('POST', '/api/users', { role: 'teacher', name: 'Mert Kaya', phone: '5320000060', branch: 'Solfej' })).data.user.id;
+  await admin('PUT', `/api/teachers/${mert}/rates`, { default_rate: 50 });
+  const sid = (await admin('POST', '/api/users', { role: 'student', name: 'Eda Su', branch: 'Piyano, Solfej', parent_name: 'Ali Su', parent_phone: '5320000050' })).data.user.id;
+  const P = (await admin('POST', '/api/classes', { name: 'Piyano · Eda', branch: 'Piyano', teacher_id: sel, day, time: '10:00', student_ids: [sid] })).data.id;
+  const G = (await admin('POST', '/api/classes', { name: 'Solfej · Eda', branch: 'Solfej', teacher_id: mert, day, time: '11:00', student_ids: [sid] })).data.id;
+  assert.equal((await admin('PUT', `/api/classes/${P}/students/${sid}`, { fee_type: 'aylik', fee: '3000' })).status, 200);
+  await admin('PUT', `/api/classes/${G}/students/${sid}`, { fee_type: 'aylik', fee: 1000 });
+  assert.equal((await teacher('PUT', `/api/classes/${G}/students/${sid}`, { fee_type: 'aylik', fee: 1 })).status, 403);
+  const plan = await admin('POST', '/api/installments/plan', { student_id: sid, count: 1, amount: 4000, first_due: today() });
+  await admin('PUT', `/api/installments/${plan.data.at(-1).id}`, { paid_on: today() });
+  const row = async (tid, cid) => (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(t => t.teacher_id === tid).rows.find(r => r.class_id === cid);
+  assert.deepEqual([(await row(sel, P)).collected, (await row(sel, P)).share], [300000, 120000], 'tahsilat derslere ücret oranında bölünür');
+  assert.deepEqual([(await row(mert, G)).collected, (await row(mert, G)).share], [100000, 50000]);
+  // 10 derslik peşin paket
+  assert.equal((await admin('PUT', `/api/classes/${G}/students/${sid}`, { fee_type: 'paket', fee: 5000, lessons: '' })).status, 400);
+  assert.equal((await admin('PUT', `/api/classes/${G}/students/${sid}`, { fee_type: 'paket', fee: 5000, lessons: 10, start: today(), installments: 1 })).status, 200);
+  assert.equal((await row(mert, G)).collected, 0, 'ödeme alınmadan pay yok');
+  const pre = (await admin('GET', `/api/students/${sid}`)).data.installments.find(i => i.class_id === G);
+  assert.equal(pre.amount, 500000);
+  await admin('PUT', `/api/installments/${pre.id}`, { paid_on: today() });
+  assert.equal((await row(mert, G)).collected, 0, 'ders yapılmadan pay yok');
+  await admin('POST', '/api/attendance', { class_id: G, marks: { [sid]: 'G' } });
+  assert.deepEqual([(await row(mert, G)).collected, (await row(mert, G)).share], [50000, 25000], 'ders başı 500 TL');
+  assert.equal((await row(sel, P)).collected, 400000, 'aylık tahsilatın hepsi kalan aylık derse');
+  // 12 aya yayılan yıllık ödeme, 2 taksit
+  await admin('PUT', `/api/classes/${P}/students/${sid}`, { fee_type: 'yillik', fee: 12000, months: 12, start: today(), installments: 2 });
+  const yi = (await admin('GET', `/api/students/${sid}`)).data.installments.filter(i => i.class_id === P);
+  assert.deepEqual(yi.map(i => i.amount), [600000, 600000]);
+  await admin('PUT', `/api/installments/${yi[0].id}`, { paid_on: today() });
+  assert.deepEqual([(await row(sel, P)).collected, (await row(sel, P)).detail], [50000, '1. ay / 12']);
+  await admin('PUT', `/api/classes/${G}`, { name: 'Solfej · Eda', branch: 'Solfej', teacher_id: mert, day, time: '12:00', student_ids: [sid] });
+  const cl = (await admin('GET', `/api/students/${sid}`)).data.classes.find(c => c.id === G);
+  assert.deepEqual([cl.fee_type, cl.lessons, cl.used, cl.prepaid_paid], ['paket', 10, 1, 500000]);
+  // mazeretli gelmeyen paketten düşmez, mazeretsiz gelmeyen düşer; veliye mesaj yalnız mazeretsizde
+  let r = await admin('POST', '/api/attendance', { class_id: G, marks: { [sid]: 'M' } });
+  assert.equal(r.data.absent.length, 0);
+  assert.equal((await row(mert, G)).collected, 0);
+  r = await admin('POST', '/api/attendance', { class_id: G, marks: { [sid]: 'X' } });
+  assert.equal(r.data.absent.length, 1);
+  assert.equal((await row(mert, G)).collected, 50000);
+  assert.equal((await admin('POST', '/api/attendance', { class_id: G, marks: { [sid]: 'Z' } })).data.absent.length, 0);
+});
+
+test('paket yenileme, öğretmene ücret gizliliği, indirim ve pasif öğretmen hakedişi', async () => {
+  const m = today().slice(0, 7), day = new Date(today() + 'T12:00:00Z').getUTCDay() || 7;
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Can Ay', phone: '5320000070', branch: 'Keman' })).data.user.id;
+  await admin('PUT', `/api/teachers/${t}/rates`, { default_rate: 50 });
+  const sid = (await admin('POST', '/api/users', { role: 'student', name: 'Nil Ay', branch: 'Keman', parent_name: 'Ece Ay', parent_phone: '5320000071' })).data.user.id;
+  const K = (await admin('POST', '/api/classes', { name: 'Keman · Nil', branch: 'Keman', teacher_id: t, day, time: '15:00', student_ids: [sid] })).data.id;
+  const row = async () => (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(x => x.teacher_id === t)?.rows.find(r => r.class_id === K);
+  const pay = async () => { for (const i of (await admin('GET', `/api/students/${sid}`)).data.installments.filter(i => i.class_id === K && !i.paid_on)) await admin('PUT', `/api/installments/${i.id}`, { paid_on: today() }); };
+  await admin('PUT', `/api/classes/${K}/students/${sid}`, { fee_type: 'paket', fee: 1000, lessons: 10, start: today(), installments: 1 });
+  await pay();
+  await admin('POST', '/api/attendance', { class_id: K, marks: { [sid]: 'G' } });
+  assert.equal((await row()).collected, 10000);
+  // aynı paket yenilenip yeniden ödenir: ders başı tutar ikiye katlanmaz
+  await admin('PUT', `/api/classes/${K}/students/${sid}`, { fee_type: 'paket', fee: 1000, lessons: 10, start: today(), installments: 1 });
+  await pay();
+  const c = (await admin('GET', `/api/students/${sid}`)).data.classes.find(x => x.id === K);
+  assert.deepEqual([c.prepaid_paid, c.prepaid_due], [100000, 100000], 'yalnız yeni dönemin ödemesi');
+  // öğretmen ücret ve ödeme tutarını görmez
+  const tc = client(), pw = (await admin('POST', `/api/users/${t}/reset`)).data.password;
+  await tc('POST', '/api/login', { login: '5320000070', password: pw });
+  assert.equal((await tc('GET', `/api/books`)).status, 403, 'şifre değişmeden devam edilmez');
+  await tc('POST', '/api/me/password', { old: pw, new: 'kemanci1' });
+  const k = (await tc('GET', `/api/students/${sid}`)).data.classes.find(x => x.id === K);
+  assert.deepEqual([k.fee, k.prepaid_paid, k.lessons, k.fee_type], [undefined, undefined, 10, 'paket']);
+  // sabit indirim peşin toplamdan bir kez düşülür
+  await admin('POST', `/api/students/${sid}/discounts`, { name: 'Kardeş', kind: 'amount', value: 100 });
+  await admin('PUT', `/api/classes/${K}/students/${sid}`, { fee_type: 'paket', fee: 1000, lessons: 10, start: today(), installments: 4 });
+  const parts = (await admin('GET', `/api/students/${sid}`)).data.installments.filter(i => i.class_id === K && !i.paid_on);
+  assert.equal(parts.reduce((a, i) => a + i.amount, 0), 90000);
+  assert.equal(parts.reduce((a, i) => a + i.discount, 0), 10000);
+  // öğretmen pasife alınsa da ödenmemiş hakedişi listede kalır
+  await pay();
+  await admin('PUT', `/api/users/${t}`, { active: false });
+  assert.ok(await row(), 'pasif öğretmen hakedişi görünür');
+  assert.equal((await admin('POST', '/api/payouts', { teacher_id: t, month: m })).status, 200);
+});
+
+test('logo: yalnız küçük PNG/JPG/WEBP kabul edilir, girişte görünür', async () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  assert.equal((await teacher('PUT', '/api/settings', { logo: png })).status, 403);
+  assert.equal((await admin('PUT', '/api/settings', { logo: 'data:image/svg+xml;base64,PHN2Zz4=' })).status, 400);
+  assert.equal((await admin('PUT', '/api/settings', { logo: 'javascript:alert(1)' })).status, 400);
+  const r = await admin('PUT', '/api/settings', { logo: png });
+  assert.equal(r.status, 200); assert.equal(r.data.logo, undefined, 'ayarlarla birlikte gönderilmez'); assert.ok(r.data.logo_v);
+  assert.equal((await other('GET', '/api/setup')).data.logo_v, r.data.logo_v);
+  assert.equal((await other('GET', '/api/logo')).data.logo, png);
+  const me = (await admin('GET', '/api/me')).data.settings;
+  assert.equal(me.logo, undefined); assert.equal(me.logo_v, r.data.logo_v, 'girişten sonra da logo sürümü gelir');
+  assert.equal((await admin('PUT', '/api/settings', { logo: '' })).status, 200);
+  assert.equal((await other('GET', '/api/setup')).data.logo_v, '');
+  assert.equal((await other('GET', '/api/logo')).data.logo, '');
+});
+
+test('kitaplık: PDF kitap, eserler, eserden ödev ve erişim', async () => {
+  const pdf = new TextEncoder().encode('%PDF-1.4\n% örnek\n%%EOF');
+  const b = await teacher('POST', '/api/books', { title: 'Czerny Op. 599', branch: 'Piyano' });
+  assert.equal(b.status, 200); const bid = b.data.id;
+  assert.equal((await student('POST', '/api/books', { title: 'x' })).status, 403);
+  assert.equal((await teacher('PUT', `/api/books/${bid}/file`, new TextEncoder().encode('merhaba'), { 'content-type': 'application/octet-stream', 'x-file-name': 'a.pdf' })).status, 400, 'PDF olmayan reddedilir');
+  assert.equal((await teacher('PUT', `/api/books/${bid}/file`, pdf, { 'content-type': 'application/octet-stream', 'x-file-name': 'a.txt' })).status, 400);
+  const up = await teacher('PUT', `/api/books/${bid}/file`, pdf, { 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent('Czerny 599.pdf') });
+  assert.equal(up.status, 200, JSON.stringify(up.data)); assert.equal(up.data.has_file, true);
+  const pc = await teacher('POST', `/api/books/${bid}/pieces`, { text: 'No. 1 ; 3\nNo. 12; s.14-15\nAlıştırma\n  \n' });
+  assert.deepEqual(pc.data.pieces.map(p => [p.title, p.page, p.end_page]), [['No. 1', 3, null], ['No. 12', 14, 15], ['Alıştırma', null, null]]);
+  assert.equal((await student('GET', `/api/books/${bid}/file`)).status, 403, 'ödev almadan açılmaz');
+  const no12 = pc.data.pieces.find(p => p.title === 'No. 12');
+  const hw = await teacher('POST', '/api/homework', { title: '', type: 'pratik', target: 60, due: addDays(today(), 7), piece_id: no12.id, student_ids: [S.student.user.id] });
+  assert.equal(hw.status, 200, JSON.stringify(hw.data)); assert.equal(hw.data.title, 'Czerny Op. 599 · No. 12');
+  const mine = (await student('GET', '/api/student')).data.homework.find(h => h.id === hw.data.id);
+  assert.deepEqual([mine.piece.book_id, mine.piece.page, mine.piece.has_file], [bid, 14, 1]);
+  const f = await student('GET', `/api/books/${bid}/file`);
+  assert.equal(f.status, 200); assert.equal(new TextDecoder().decode(f.data).slice(0, 5), '%PDF-');
+  const np = (await admin('POST', `/api/users/${S.parent.user.id}/reset`)).data.password;
+  await parent('POST', '/api/login', { login: '5320000020', password: np }); await parent('POST', '/api/me/password', { old: np, new: 'veli12345' });
+  assert.equal((await parent('GET', `/api/books/${bid}/file`)).status, 200, 'veli de açar');
+  assert.equal((await admin('DELETE', `/api/books/${bid}`)).status, 200);
+  assert.equal((await student('GET', '/api/student')).data.homework.find(h => h.id === hw.data.id).piece, null, 'kitap silinince ödev kalır');
+});
+
+test('kitaplık: başkasının kitabından eser yalnız yönetici siler', async () => {
+  const b = (await admin('POST', '/api/books', { title: 'Beyer', branch: 'Piyano' })).data;
+  assert.equal((await teacher('POST', `/api/books/${b.id}/pieces`, { title: 'No. 5', page: 3 })).status, 403, 'başkasının kitabına eser eklenmez');
+  const p = (await admin('POST', `/api/books/${b.id}/pieces`, { title: 'No. 5', page: 3 })).data.pieces[0];
+  assert.deepEqual([p.title, p.page], ['No. 5', 3]);
+  assert.equal((await teacher('DELETE', `/api/pieces/${p.id}`)).status, 403);
+  assert.equal((await teacher('DELETE', `/api/books/${b.id}`)).status, 403);
+  assert.equal((await admin('DELETE', `/api/pieces/${p.id}`)).status, 200);
+});
+
+test('uygulama dosyaları sıkıştırılır, değişmeyen dosya yeniden gönderilmez', async () => {
+  const r = await fetch(base + '/app.js', { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(r.status, 200); assert.equal(r.headers.get('content-encoding'), 'gzip');
+  const etag = r.headers.get('etag'); assert.ok(etag); await r.arrayBuffer();
+  const again = await fetch(base + '/app.js', { headers: { 'if-none-match': etag } });
+  assert.equal(again.status, 304);
+  const page = await fetch(base + '/ogrenciler');
+  assert.match(await page.text(), /<html/i, 'bilinmeyen adres uygulama sayfasını açar');
+});
+
+test('hazır kitaplar: açılışta eserleriyle eklenir, PDF açılır, silinen geri gelmez', async () => {
+  const books = (await admin('GET', '/api/books')).data;
+  const h = books.find(b => b.title.startsWith('Hanon'));
+  const { existsSync } = await import('node:fs'); const { join } = await import('node:path');
+  const pdfs = existsSync(join(import.meta.dirname, '..', 'kitaplar', '06_Czerny_Op_599.pdf')); // PDF'ler git'te yok, sunucuya kopyalanır
+  assert.equal(h.has_file, pdfs); assert.equal(h.pieces.length, 60);
+  assert.deepEqual([h.pieces[0].title, h.pieces[0].page], ['Hanon No.1', 1]);
+  const c = books.find(b => b.title.includes('Op. 599'));
+  assert.equal(c.pieces.length, 100);
+  if (pdfs) { const pdf = await admin('GET', `/api/books/${c.id}/file`); assert.equal(pdf.status, 200); assert.equal(Buffer.from(pdf.data).subarray(0, 4).toString(), '%PDF'); }
+  assert.equal((await teacher('DELETE', `/api/books/${c.id}`)).status, 403, 'hazır kitabı yalnız yönetici siler');
+  assert.equal((await admin('DELETE', `/api/books/${c.id}`)).status, 200);
+  if (pdfs) assert.ok(existsSync(join(import.meta.dirname, '..', 'kitaplar', '06_Czerny_Op_599.pdf')), 'kitap dosyası silinmez');
+  const again = createApp({ dataDir: dir }); // yeniden açılış
+  assert.ok(!again.db.prepare("select 1 from books where catalog = 'czerny-599'").get(), 'silinen kitap geri eklenmez');
+  assert.equal(again.db.prepare("select count(*) n from books where catalog = 'hanon'").get().n, 1, 'iki kez eklenmez');
+});

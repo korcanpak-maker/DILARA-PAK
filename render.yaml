@@ -20,3 +20,18 @@ services:
       name: world
       mountPath: /data
       sizeGB: 1
+
+  # DİLARA PAK SANAT AKADEMİ okul yönetim sistemi (akademi/)
+  - type: web
+    name: dilara-pak-akademi
+    runtime: docker
+    rootDir: akademi
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: starter            # ücretsiz planda disk yok: öğrenci kayıtları silinir, kullanmayın
+    region: frankfurt        # Türkiye'ye en yakın bölge
+    healthCheckPath: /api/health
+    disk:                    # veritabanı, yüklenen ödev dosyaları, kitap PDF'leri ve yedekler
+      name: akademi-veri
+      mountPath: /data
+      sizeGB: 2
