@@ -32,7 +32,7 @@ export class World {
       const snap = JSON.parse(readFileSync(this.snapPath, 'utf8'));
       this.state = deserialize(this.D, snap.state);
       this.accounts = snap.accounts || {};
-      this.savedAt = snap.savedAt || this.now();
+      this.savedAt = snap.savedAt ?? this.now();
       let replayed = 0;
       if (existsSync(this.journalPath)) {
         for (const line of readFileSync(this.journalPath, 'utf8').split('\n')) {
@@ -44,7 +44,7 @@ export class World {
       }
       this.log('info', 'world_loaded', { tick: this.state.tick, replayed });
       // offline progress: ticks the world missed while the server was down (capped)
-      const missed = Math.min(this.maxCatchup, Math.floor((this.now() - (this.lastWall || this.savedAt)) / this.tickMs));
+      const missed = Math.min(this.maxCatchup, Math.floor((this.now() - (this.lastWall ?? this.savedAt)) / this.tickMs));
       for (let i = 0; i < missed; i++) this.tick();
       if (missed > 0) this.log('info', 'catch_up', { ticks: missed });
       this.snapshot();

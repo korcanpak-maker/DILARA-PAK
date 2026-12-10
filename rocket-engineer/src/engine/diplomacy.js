@@ -105,7 +105,7 @@ export function cmdProposeTreaty(D, state, fid, { raceId, treaty }) {
   const willingness = rel.score / 100 + rel.trust / 200 + p.openness * 0.3 - p.paranoia * 0.2 + (treaty === 'trade' ? p.greed * 0.3 : 0);
   const accept = willingness + (rand(state) - 0.5) * 0.1 > (treaty === 'alliance' ? 0.75 : treaty === 'research' ? 0.55 : 0.2);
   if (!accept) { adjust(D, state, fid, raceId, -1, 0, 'treaty_refused'); return fail('err.proposalRejected'); }
-  rel.treaties[treaty] = state.tick;
+  rel.treaties[treaty] = { since: state.tick }; // an object, so a treaty signed on tick 0 is still truthy
   adjust(D, state, fid, raceId, 3, 3, 'treaty:' + treaty);
   notify(state, fid, 'note.treatySigned', { race: raceId, treaty }, 'good');
   return ok();

@@ -77,12 +77,29 @@ export const COMMAND_TYPES = Object.keys(T);
 export const QUERY_TYPES = Object.keys(Q);
 export const isQuery = (type) => type in Q;
 
+/**
+ * Ids are looked up in plain objects (`D.resources[id]`, `state.races[id]`), so a name inherited from
+ * Object.prototype ("toString", "constructor", "__proto__") would resolve to a function instead of
+ * "not found". Such names are never valid ids or keys: reject them anywhere in a payload.
+ */
+const PROTO_NAMES = new Set(Object.getOwnPropertyNames(Object.prototype));
+function hasProtoName(v, depth = 0) {
+  if (typeof v === 'string') return PROTO_NAMES.has(v);
+  if (!v || typeof v !== 'object' || depth > 4) return false;
+  for (const k of Object.keys(v)) if (PROTO_NAMES.has(k) || hasProtoName(v[k], depth + 1)) return true;
+  return false;
+}
+
 export function applyCommand(D, state, fid, cmd) {
-  if (!cmd || typeof cmd !== 'object' || typeof cmd.type !== 'string') return fail('err.badCommand');
+  if (!cmd || typeof cmd !== 'object' || typeof cmd.type !== 'string' || !Object.hasOwn(T, cmd.type) && !Object.hasOwn(Q, cmd.type)) {
+    return fail(cmd && typeof cmd.type === 'string' ? 'err.unknownCommand' : 'err.badCommand');
+  }
+  if (typeof fid !== 'string' || !Object.hasOwn(state.factions, fid)) return fail('err.noSuchPlayer');
   const f = state.factions[fid];
   if (!f || f.kind !== 'player') return fail('err.noSuchPlayer');
   const payload = cmd.payload ?? {};
   if (typeof payload !== 'object' || Array.isArray(payload)) return fail('err.badCommand');
+  if (hasProtoName(payload)) return fail('err.badCommand');
   const fn = T[cmd.type] || Q[cmd.type];
   if (!fn) return fail('err.unknownCommand');
   f.lastSeen = state.tick;

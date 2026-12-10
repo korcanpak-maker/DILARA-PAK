@@ -48,7 +48,7 @@ export function cmdJointOp(D, state, fid, { raceId, planetId }) {
   if (!rel.treaties.alliance) return fail('err.needsTreaty', { treaty: 'alliance' });
   const p = state.planets[planetId];
   if (!p || !Object.values(state.bases).some((b) => b.planetId === planetId && b.owner === fid)) return fail('err.needsOwnBase');
-  if (state.tick - (rel.lastJointOp || -9999) < 120) return fail('err.cooldown', { ticks: 120 - (state.tick - (rel.lastJointOp || -9999)) });
+  if (state.tick - (rel.lastJointOp ?? -9999) < 120) return fail('err.cooldown', { ticks: 120 - (state.tick - (rel.lastJointOp ?? -9999)) });
   const f = state.factions[fid];
   const price = 1500 * race.techLevel;
   if (f.credits < price) return fail('err.notEnoughCredits', { need: price });
@@ -90,7 +90,7 @@ export function tickAI(D, state) {
       } else if (rel.score <= -70 && chance(state, 0.05 * p.aggression)) {
         declareWar(state, f.id, race.id, 'race');
       } else if (rel.score >= 30 && !rel.treaties.trade && chance(state, 0.1 * p.openness)) {
-        rel.treaties.trade = state.tick;
+        rel.treaties.trade = { since: state.tick };
         notify(state, f.id, 'note.treatyOffered', { race: race.id, treaty: 'trade' }, 'good');
       }
       // dishonourable races may betray weak allies

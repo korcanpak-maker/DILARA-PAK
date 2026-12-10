@@ -10,7 +10,7 @@ import { bumpTech } from './modifiers.js';
 import { audit } from './log.js';
 
 export const SAVE_FORMAT = 'rocket-engineer-save';
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const STARTER_STORAGE = { steel: 260, ti_alloy: 80, electronics: 60, polymers: 50, propellant: 500, hull_plating: 40, ship_components: 30, ore_titanium: 60, rare_earths: 30 };
 
@@ -160,7 +160,7 @@ export function addPlayer(D, state, { name }) {
   base.home = true;
   // starter fleet
   const fleet = makeFleet(state, id, homePlanet.id, 'Home Fleet');
-  for (const cls of ['scout', 'freighter', 'constructor', 'corvette', 'corvette']) addShip(D, state, fleet, cls);
+  for (const cls of ['scout', 'freighter', 'colony_ship', 'corvette', 'corvette']) addShip(D, state, fleet, cls);
   fleet.fuel = fleetFuelCap(D, state, fleet);
   // exploration knowledge
   const homeSys = state.systems[homePlanet.systemId];
@@ -192,6 +192,13 @@ export function serialize(state) {
 
 const MIGRATIONS = {
   // v1 → v2: battles log and per-faction missions were added
+  // v2 → v3: ship class "constructor" renamed to "colony_ship" (an Object.prototype name is not a safe id)
+  2: (s) => {
+    const fix = (c) => (c === 'constructor' ? 'colony_ship' : c);
+    for (const fl of Object.values(s.fleets)) for (const sh of fl.ships) sh.cls = fix(sh.cls);
+    for (const b of Object.values(s.bases)) for (const q of b.shipQueue || []) q.ship = fix(q.ship);
+    return s;
+  },
   1: (s) => { s.battles = s.battles || []; for (const f of Object.values(s.factions)) if (f.kind === 'player') { f.missions = f.missions || []; f.completedMissions = f.completedMissions || 0; } return s; },
 };
 
@@ -214,20 +221,20 @@ export function validateState(D, s) {
   if (e.length) return e;
   if (!Number.isInteger(s.tick) || s.tick < 0) e.push('bad tick');
   for (const b of Object.values(s.bases)) {
-    if (!s.planets[b.planetId]) e.push(`base ${b.id}: bad planet`);
-    if (!s.factions[b.owner]) e.push(`base ${b.id}: bad owner`);
-    for (const f of b.facilities) if (!D.buildings[f.type]) e.push(`base ${b.id}: bad facility ${f.type}`);
-    for (const [k, v] of Object.entries(b.storage)) if (!D.resources[k] || !Number.isFinite(v) || v < 0) e.push(`base ${b.id}: bad storage ${k}`);
+    if (!Object.hasOwn(s.planets, b.planetId)) e.push(`base ${b.id}: bad planet`);
+    if (!Object.hasOwn(s.factions, b.owner)) e.push(`base ${b.id}: bad owner`);
+    for (const f of b.facilities) if (!Object.hasOwn(D.buildings, f.type)) e.push(`base ${b.id}: bad facility ${f.type}`);
+    for (const [k, v] of Object.entries(b.storage)) if (!Object.hasOwn(D.resources, k) || !Number.isFinite(v) || v < 0) e.push(`base ${b.id}: bad storage ${k}`);
   }
   for (const fl of Object.values(s.fleets)) {
-    if (!s.factions[fl.owner]) e.push(`fleet ${fl.id}: bad owner`);
-    if (!fl.transit && !s.planets[fl.loc]) e.push(`fleet ${fl.id}: bad location`);
-    for (const sh of fl.ships) if (!D.ships[sh.cls]) e.push(`fleet ${fl.id}: bad ship ${sh.cls}`);
+    if (!Object.hasOwn(s.factions, fl.owner)) e.push(`fleet ${fl.id}: bad owner`);
+    if (!fl.transit && !Object.hasOwn(s.planets, fl.loc)) e.push(`fleet ${fl.id}: bad location`);
+    for (const sh of fl.ships) if (!Object.hasOwn(D.ships, sh.cls)) e.push(`fleet ${fl.id}: bad ship ${sh.cls}`);
     if (!Number.isFinite(fl.fuel) || fl.fuel < 0) e.push(`fleet ${fl.id}: bad fuel`);
   }
   for (const f of Object.values(s.factions)) {
     if (!Number.isFinite(f.credits)) e.push(`faction ${f.id}: bad credits`);
-    for (const t of Object.keys(f.techs || {})) if (!D.techs[t]) e.push(`faction ${f.id}: bad tech ${t}`);
+    for (const t of Object.keys(f.techs || {})) if (!Object.hasOwn(D.techs, t)) e.push(`faction ${f.id}: bad tech ${t}`);
   }
   return e;
 }

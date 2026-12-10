@@ -41,7 +41,7 @@ SET A – Player ships (512x512, transparent). Human, practical, modular hulls, 
  7 ships/freighter.png    – cargo ship with container modules, no weapons
  8 ships/bulk_hauler.png  – huge ore/cargo hauler, long spine with many containers
  9 ships/tanker.png       – fuel tanker, big spherical propellant tanks
-10 ships/constructor.png  – colony/construction ship, folded habitat modules and cranes
+10 ships/colony_ship.png  – colony/construction ship, folded habitat modules and cranes
 11 ships/salvager.png     – salvage ship with grappling arms and a tractor claw
 
 SET B – Alien & pirate ships (512x512, transparent). Clearly NOT human design:
