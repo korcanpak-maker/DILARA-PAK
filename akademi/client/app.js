@@ -47,6 +47,22 @@ function waDialog(title, items, intro = '') {
 }
 
 // ---------- logo ----------
+// logo tarayıcıda saklanır; sunucudaki sürüm değişmedikçe yeniden indirilmez
+let LOGO = '', LOGO_V = null;
+async function loadLogo(v) {
+  v = v || '';
+  if (v === LOGO_V) return;
+  LOGO_V = v;
+  if (!v) { LOGO = ''; return brand(''); }
+  let c = null;
+  try { c = JSON.parse(localStorage.getItem('akademi-logo') || 'null'); } catch {}
+  if (c?.v === v) LOGO = c.d;
+  else {
+    try { LOGO = (await (await fetch('/api/logo')).json()).logo || ''; } catch { LOGO = ''; }
+    try { localStorage.setItem('akademi-logo', JSON.stringify({ v, d: LOGO })); } catch {}
+  }
+  brand(LOGO);
+}
 function brand(logo) {
   const el = $('.logo');
   el.classList.toggle('img', !!logo);
@@ -78,7 +94,7 @@ async function boot() {
     const me = await fetch('/api/me', { headers: { 'x-akademi': '1' } });
     if (me.ok) { const d = await me.json(); ME = d.user; SET = d.settings; TODAY = d.today; return route(); }
     const s = await (await fetch('/api/setup')).json();
-    $('#school').textContent = s.school; document.title = s.school; brand(s.logo);
+    $('#school').textContent = s.school; document.title = s.school; await loadLogo(s.logo_v);
     s.needed ? vSetup(s.school) : vLogin();
   } catch { $('#app').innerHTML = '<p class="err">Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip sayfayı yenileyin.</p>'; }
 }
@@ -115,7 +131,7 @@ const TABS = {
 const tab = () => { const h = location.hash.slice(1), t = TABS[ME.role]; return t.some(x => x[0] === h) ? h : t[0][0]; };
 async function route() {
   if (!ME) return boot();
-  $('#school').textContent = SET.school; document.title = SET.school; brand(SET.logo);
+  $('#school').textContent = SET.school; document.title = SET.school; loadLogo(SET.logo_v);
   $('#who').textContent = `${ME.name} · ${ROLE_TR[ME.role]}`;
   $('#userbox').innerHTML = '<button class="btn ghost sm" data-act="logout">Çıkış</button>';
   if (ME.must_change) return vChangePw();
@@ -374,9 +390,9 @@ async function aAyarlar() {
    <div><label for="st7">İndirim seçenekleri (her satıra bir tane, ör. “Kardeş indirimi: %10” ya da “Burs: 500 TL”)</label><textarea id="st7" name="disc">${esc((SET.discount_types || []).map(d => `${d.name}: ${d.kind === 'percent' ? '%' + d.value : d.value + ' TL'}`).join('\n'))}</textarea></div>
    <button class="btn">Kaydet</button></form>
   <div class="grid"><section class="card"><h2>Logo</h2><p class="mut">Logo üst başlıkta, giriş sayfasında ve tarayıcı sekmesinde görünür. PNG ya da JPG seçin; sistem boyutunu kendisi küçültür.</p>
-   ${SET.logo ? `<div class="logoprev"><img src="${SET.logo}" alt="Okul logosu"></div>` : ''}
-   <div class="row" style="margin-top:10px"><label class="btn ghost" style="cursor:pointer">${SET.logo ? 'Logoyu değiştir' : 'Logo yükle'}<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden></label>${SET.logo ? '<button class="btn ghost" data-act="delLogo">Logoyu kaldır</button>' : ''}</div></section>
-  <section class="card"><h2>Yedek</h2><p>Sunucu her gün kendiliğinden yedek alır ve son 14 günü saklar. Ayrıca buradan veritabanının bir kopyasını bilgisayarınıza indirebilirsiniz; ayda bir indirmeniz önerilir.</p><a class="btn ghost" href="/api/backup">Yedeği indir</a></section>
+   ${LOGO ? `<div class="logoprev"><img src="${LOGO}" alt="Okul logosu"></div>` : ''}
+   <div class="row" style="margin-top:10px"><label class="btn ghost" style="cursor:pointer">${LOGO ? 'Logoyu değiştir' : 'Logo yükle'}<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden></label>${LOGO ? '<button class="btn ghost" data-act="delLogo">Logoyu kaldır</button>' : ''}</div></section>
+  <section class="card"><h2>Yedek</h2><p>Sunucu her gün kendiliğinden yedek alır ve son 14 günü saklar. Ayrıca buradan veritabanının bir kopyasını bilgisayarınıza indirebilirsiniz; ayda bir indirmeniz önerilir.</p><p class="mut">Bu kopyada PDF kitaplar ve öğrencilerin yüklediği ses/fotoğraf dosyaları yoktur; onlar sunucudaki dosya klasöründe durur.</p><a class="btn ghost" href="/api/backup">Yedeği indir</a></section>
   ${pwCard()}</div></div>`;
 }
 const pwCard = () => `<form class="card form" data-form="pw"><h2>Şifremi değiştir</h2><div><label for="mp1">Mevcut şifre</label><input id="mp1" name="old" type="password" autocomplete="current-password" required></div><div><label for="mp2">Yeni şifre</label><input id="mp2" name="new" type="password" minlength="6" autocomplete="new-password" required></div><div><label for="mp3">Yeni şifre (tekrar)</label><input id="mp3" name="again" type="password" minlength="6" autocomplete="new-password" required></div><p class="err" id="lerr"></p><button class="btn">Değiştir</button></form>`;
@@ -641,7 +657,7 @@ const A = {
   kid: b => { PC.sel = +b.dataset.id; route(); },
   stab: b => { SD.tab = b.dataset.k; document.querySelectorAll('#box .mtabs [role=tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.k === SD.tab)); document.querySelectorAll('#box .pane').forEach(x => { x.hidden = x.dataset.pane !== SD.tab; }); },
   toggle: b => { const el = $('#' + b.dataset.id); el.hidden = !el.hidden; },
-  delLogo: async () => { try { await api('PUT', '/api/settings', { logo: '' }); SET.logo = ''; brand(''); toast('Logo kaldırıldı'); route(); } catch (e) { fail(e); } },
+  delLogo: async () => { try { SET = await api('PUT', '/api/settings', { logo: '' }); await loadLogo(''); toast('Logo kaldırıldı'); route(); } catch (e) { fail(e); } },
   feeEdit: b => { const f = $('#fee' + b.dataset.id); f.hidden = !f.hidden; },
   leaveClass: async b => {
     const only = +b.dataset.n <= 1;
@@ -678,7 +694,7 @@ document.addEventListener('change', async e => {
   if (t.id === 'asc') $('#asnew').hidden = t.value !== 'new';
   if (t.dataset.ftype !== undefined) t.closest('.fee').querySelectorAll('[data-ft]').forEach(el => { el.hidden = !el.dataset.ft.split(' ').includes(t.value); });
   if (t.id === 'logoFile' && t.files[0]) {
-    try { const logo = await shrinkImage(t.files[0]); await api('PUT', '/api/settings', { logo }); SET.logo = logo; brand(logo); toast('Logo kaydedildi'); route(); } catch (err) { fail(err); }
+    try { const logo = await shrinkImage(t.files[0]); SET = await api('PUT', '/api/settings', { logo }); LOGO_V = null; await loadLogo(SET.logo_v); toast('Logo kaydedildi'); route(); } catch (err) { fail(err); }
   }
   if (t.dataset.bookfile && t.files[0]) { toast('Yükleniyor…'); try { await uploadPdf(t.dataset.bookfile, t.files[0]); toast('PDF yüklendi'); route(); } catch (err) { fail(err); } }
   if (t.id === 'pmon' && t.value) { PM = t.value; route(); }

@@ -52,6 +52,15 @@ create table if not exists student_discounts(id integer primary key, student_id 
 create index if not exists i_inst_student on installments(student_id);
 create index if not exists i_prac_student on practice(student_id, date);
 create index if not exists i_xp_student on xp(student_id);
+create index if not exists i_att_student on attendance(student_id, date);
+create index if not exists i_cs_student on class_students(student_id);
+create index if not exists i_hws_student on homework_students(student_id);
+create index if not exists i_hw_teacher on homework(teacher_id);
+create index if not exists i_msg_user on messages(user_id);
+create index if not exists i_sess_user on sessions(user_id);
+create index if not exists i_pieces_book on pieces(book_id);
+create index if not exists i_ded_teacher on deductions(teacher_id, month);
+create index if not exists i_disc_student on student_discounts(student_id);
 `;
 
 export const DEFAULT_SETTINGS = {

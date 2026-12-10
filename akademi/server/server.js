@@ -5,6 +5,7 @@ import { join, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
+import { gzipSync } from 'node:zlib';
 import { openDb, tx, hashPass, checkPass, tempPass, today, addDays, addMonths, weekday, isDate, normPhone, backup, applyDiscounts } from './db.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -38,6 +39,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   const settings = () => {
     const s = Object.fromEntries(q('select k, v from settings').map(r => [r.k, r.v]));
     s.branches = JSON.parse(s.branches || '[]'); s.criteria = JSON.parse(s.criteria || '{}'); s.discount_types = JSON.parse(s.discount_types || '[]');
+    // logo büyük olabilir; ayarlarla birlikte gönderilmez, yalnız sürümü gider (tarayıcı değişince bir kez indirir)
+    s.logo_v = s.logo ? s.logo_v || String(s.logo.length) : ''; delete s.logo;
     return s;
   };
   const criteriaFor = (branch, s = settings()) => {
@@ -135,7 +138,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   const ANY = ['admin', 'teacher', 'student', 'parent'], STAFF = ['admin', 'teacher'];
 
   route('GET', '/api/health', null, () => ({ ok: true }));
-  route('GET', '/api/setup', null, () => ({ needed: !q1('select 1 from users where role = ?', 'admin'), school: settings().school, logo: settings().logo || '' }));
+  route('GET', '/api/setup', null, () => ({ needed: !q1('select 1 from users where role = ?', 'admin'), school: settings().school, logo_v: settings().logo_v }));
+  route('GET', '/api/logo', null, () => ({ logo: q1("select v from settings where k = 'logo'")?.v || '' }));
   route('POST', '/api/setup', null, ({ body, req, res }) => {
     if (q1('select 1 from users where role = ?', 'admin')) throw deny();
     const phone = normPhone(body.phone), name = str(body.name, 80), pw = String(body.password || '');
@@ -154,6 +158,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const u = phone ? q1('select * from users where phone = ?', phone) : q1('select * from users where upper(code) = upper(?)', login);
     if (!u || !u.active || !checkPass(body.password, u.pass)) {
       fails.set(key, { n: (f && Date.now() - f.t < 15 * 60e3 ? f.n : 0) + 1, t: Date.now() });
+      if (fails.size > 2000) for (const [k, v] of fails) if (Date.now() - v.t > 15 * 60e3) fails.delete(k);
       throw new HttpError(401, 'Telefon/öğrenci kodu ya da şifre hatalı.');
     }
     fails.delete(key);
@@ -168,7 +173,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   });
   route('GET', '/api/me', ANY, ({ user }) => {
     const s = settings();
-    return { user: pub(user), settings: { school: s.school, branches: s.branches, criteria: s.criteria, term: s.term, payment_info: s.payment_info, discount_types: s.discount_types }, today: today() };
+    return { user: pub(user), settings: { school: s.school, branches: s.branches, criteria: s.criteria, term: s.term, payment_info: s.payment_info, discount_types: s.discount_types, logo_v: s.logo_v }, today: today() };
   });
   route('POST', '/api/me/password', ANY, ({ user, body }) => {
     if (!checkPass(body.old, user.pass)) throw bad('Mevcut şifre hatalı.');
@@ -728,7 +733,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (body.logo !== undefined) {
       const l = String(body.logo || '');
       if (l && !(l.length <= 600000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(l))) throw bad('Logo PNG, JPG ya da WEBP olmalı ve çok büyük olmamalı.');
-      set('logo', l);
+      set('logo', l); set('logo_v', l ? Date.now().toString(36) : '');
     }
     if (body.term !== undefined) set('term', str(body.term, 60) || '1. dönem');
     if (body.payment_info !== undefined) set('payment_info', str(body.payment_info, 300));
@@ -747,13 +752,24 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   // ---------- HTTP ----------
   const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
   const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
-  const clientRoot = resolve(clientDir);
+  const clientRoot = resolve(clientDir), staticCache = new Map();
   function serveStatic(req, res, path) {
     let file = resolve(clientRoot, '.' + decodeURIComponent(path));
     if (!file.startsWith(clientRoot) || !existsSync(file) || statSync(file).isDirectory()) file = join(clientRoot, 'index.html');
-    const ext = extname(file);
-    res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' ? 'no-cache' : 'max-age=300', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' });
-    res.end(readFileSync(file));
+    // dosyalar bellekte sıkıştırılmış tutulur; tarayıcı elindeki sürümü sorar, değişmediyse yeniden indirmez (304)
+    const ext = extname(file), mt = statSync(file).mtimeMs;
+    let c = staticCache.get(file);
+    if (!c || c.mt !== mt) {
+      const buf = readFileSync(file), gz = /^\.(js|css|html|svg|json|webmanifest)$/.test(ext) ? gzipSync(buf) : null;
+      c = { mt, buf, gz: gz && gz.length < buf.length ? gz : null, etag: '"' + createHash('sha1').update(buf).digest('hex').slice(0, 20) + '"' };
+      staticCache.set(file, c);
+    }
+    const h = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: c.etag, Vary: 'Accept-Encoding', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
+    if (req.headers['if-none-match'] === c.etag) { res.writeHead(304, h); return res.end(); }
+    const gz = c.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    if (gz) h['Content-Encoding'] = 'gzip';
+    res.writeHead(200, { ...h, 'Content-Length': gz ? c.gz.length : c.buf.length });
+    res.end(gz ? c.gz : c.buf);
   }
   const send = (res, status, obj) => { const b = JSON.stringify(obj); res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(b); };
   async function readJson(req) {

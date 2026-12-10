@@ -31,7 +31,7 @@ Okulun kendi kullanımı için yönetim sistemi. Dört ayrı panel var:
 - **Ödevler:**
   - Oyun seviyesi, kart destesi ve pratik süresi ödevleri öğrenci yaptıkça kendiliğinden tamamlanır.
   - Dosya ödevinde öğrenci ses kaydı, video ya da fotoğraf yükler (25 MB’a kadar); öğretmen indirir.
-- **Yedek:** Sunucu her gün kendiliğinden yedek alır ve son 14 günü saklar. Yönetici Ayarlar’dan kopyayı bilgisayarına indirebilir.
+- **Yedek:** Sunucu her gün veritabanının yedeğini alır ve son 14 günü saklar. Yönetici Ayarlar’dan kopyayı bilgisayarına indirebilir. Bu yedek PDF kitapları ve öğrencilerin yüklediği dosyaları **içermez**; onlar `DATA_DIR/uploads` klasöründedir. Sunucu yedeklenirken `DATA_DIR` klasörünün tamamı (Docker’da `/data`) yedeklenmelidir.
 
 ## Bilgisayarda deneme
 

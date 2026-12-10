@@ -259,10 +259,15 @@ test('logo: yalnız küçük PNG/JPG/WEBP kabul edilir, girişte görünür', as
   assert.equal((await teacher('PUT', '/api/settings', { logo: png })).status, 403);
   assert.equal((await admin('PUT', '/api/settings', { logo: 'data:image/svg+xml;base64,PHN2Zz4=' })).status, 400);
   assert.equal((await admin('PUT', '/api/settings', { logo: 'javascript:alert(1)' })).status, 400);
-  assert.equal((await admin('PUT', '/api/settings', { logo: png })).status, 200);
-  assert.equal((await other('GET', '/api/setup')).data.logo, png);
+  const r = await admin('PUT', '/api/settings', { logo: png });
+  assert.equal(r.status, 200); assert.equal(r.data.logo, undefined, 'ayarlarla birlikte gönderilmez'); assert.ok(r.data.logo_v);
+  assert.equal((await other('GET', '/api/setup')).data.logo_v, r.data.logo_v);
+  assert.equal((await other('GET', '/api/logo')).data.logo, png);
+  const me = (await admin('GET', '/api/me')).data.settings;
+  assert.equal(me.logo, undefined); assert.equal(me.logo_v, r.data.logo_v, 'girişten sonra da logo sürümü gelir');
   assert.equal((await admin('PUT', '/api/settings', { logo: '' })).status, 200);
-  assert.equal((await other('GET', '/api/setup')).data.logo, '');
+  assert.equal((await other('GET', '/api/setup')).data.logo_v, '');
+  assert.equal((await other('GET', '/api/logo')).data.logo, '');
 });
 
 test('kitaplık: PDF kitap, eserler, eserden ödev ve erişim', async () => {
@@ -298,4 +303,14 @@ test('kitaplık: başkasının kitabından eser yalnız yönetici siler', async 
   assert.equal((await teacher('DELETE', `/api/pieces/${p.id}`)).status, 403);
   assert.equal((await teacher('DELETE', `/api/books/${b.id}`)).status, 403);
   assert.equal((await admin('DELETE', `/api/pieces/${p.id}`)).status, 200);
+});
+
+test('uygulama dosyaları sıkıştırılır, değişmeyen dosya yeniden gönderilmez', async () => {
+  const r = await fetch(base + '/app.js', { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(r.status, 200); assert.equal(r.headers.get('content-encoding'), 'gzip');
+  const etag = r.headers.get('etag'); assert.ok(etag); await r.arrayBuffer();
+  const again = await fetch(base + '/app.js', { headers: { 'if-none-match': etag } });
+  assert.equal(again.status, 304);
+  const page = await fetch(base + '/ogrenciler');
+  assert.match(await page.text(), /<html/i, 'bilinmeyen adres uygulama sayfasını açar');
 });
