@@ -49,9 +49,14 @@ function call(method, url, headers = {}, body) {
   });
 }
 const realFetch = window.fetch.bind(window);
-window.fetch = (input, init = {}) => {
+window.fetch = async (input, init = {}) => {
   const url = typeof input === 'string' ? input : input.url;
-  return url.startsWith('/api/') ? call(init.method || 'GET', url, init.headers || {}, init.body) : realFetch(input, init);
+  if (!url.startsWith('/api/')) return realFetch(input, init);
+  const r = await call(init.method || 'GET', url, init.headers || {}, init.body);
+  // hazır kitapların PDF'leri önizlemenin kitaplar/ klasöründen okunur
+  const m = /^\/api\/books\/(\d+)\/file$/.exec(url);
+  if (m && r.status === 404) { const key = app.db.prepare('select file_key from books where id = ?').get(+m[1])?.file_key || ''; if (key.startsWith('katalog/')) return realFetch('kitaplar/' + encodeURIComponent(key.slice(8))); }
+  return r;
 };
 const j = async (m, u, b) => { const r = await call(m, u, { 'x-akademi': '1', 'content-type': 'application/json' }, b === undefined ? undefined : JSON.stringify(b)); const d = await r.json(); if (!r.ok) throw new Error(u + ': ' + d.error); return d; };
 
@@ -163,19 +168,7 @@ bar.addEventListener('click', async e => {
   if (b.id === 'pvreset') { try { localStorage.removeItem(STORE); sessionStorage.removeItem(STORE + '-sid'); } catch {} location.reload(); }
 });
 // dosya indirme ve yedek önizlemede çalışmaz
-document.addEventListener('click', async e => {
-  const a = e.target.closest('a[href^="/api/books/"]'); if (!a) return;
-  e.preventDefault(); e.stopImmediatePropagation();
-  const [path, hash] = a.getAttribute('href').split('#');
-  let r = await call('GET', path);
-  const key = app.db.prepare('select file_key from books where id = ?').get(+path.split('/')[3])?.file_key || '';
-  if (r.status === 404 && key.startsWith('katalog/')) { note('Kitap açılıyor…'); r = await fetch('kitaplar/' + encodeURIComponent(key.slice(8))); }
-  if (!r.ok) return note('Bu PDF önizlemede açılamadı (sayfa yenilenince önizlemeye yüklenen dosyalar silinir).');
-  const url = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'application/pdf' }));
-  const w = window.open(url + (hash ? '#' + hash : ''), '_blank');
-  if (!w) { const d = document.createElement('a'); d.href = url; d.download = 'kitap.pdf'; d.click(); note('Tarayıcı yeni sekmeyi engelledi; PDF indirildi.'); }
-}, true);
-document.addEventListener('click', e => { const a = e.target.closest('a[href^="/api/"]'); if (a) { e.preventDefault(); note('Önizlemede dosya indirilemez; gerçek sistemde öğretmen yüklenen kaydı indirir.'); } }, true);
+document.addEventListener('click', e => { const a = e.target.closest('a[href^="/api/"]'); if (a && !/^\/api\/books\/\d+\/file/.test(a.getAttribute('href'))) { e.preventDefault(); note('Önizlemede dosya indirilemez; gerçek sistemde öğretmen yüklenen kaydı indirir.'); } }, true);
 
 (async () => {
   try {

@@ -223,3 +223,14 @@ input.pct{width:6em!important;min-height:38px!important;padding:6px 8px!importan
 label.btn{font-size:inherit;font-weight:600;margin:0;display:inline-flex;align-items:center}
 .pieces .piece{padding:6px 0;border-bottom:1px solid var(--line);gap:8px;flex-wrap:wrap}
 .pdfl{display:inline-block;margin-left:4px;font-weight:600;white-space:nowrap}
+
+/* PDF okuyucu */
+#pdfv{position:fixed;inset:0;z-index:20;background:#2b2f3a;display:none;flex-direction:column}
+#pdfv.on{display:flex}
+#pdfv .pvbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:8px max(2vw,10px);background:var(--bg)}
+#pdfv .pvt{flex:1 1 160px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pdfv .pvn{min-width:64px;text-align:center;font-variant-numeric:tabular-nums}
+#pdfv .pvbody{flex:1;overflow:auto;padding:8px;text-align:center}
+#pdfv canvas{background:#fff;box-shadow:0 2px 12px rgb(0 0 0/.4);max-width:none}
+#pdfv .pvmsg{color:#fff;margin:24px auto;max-width:520px}
+#pdfv .pvmsg a{color:#ffc21a}

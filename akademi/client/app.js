@@ -451,7 +451,75 @@ async function tOdevler() {
 }
 const pageText = p => p.page ? p.page + (p.end_page ? '–' + p.end_page : '') : '';
 const pdfHref = (bookId, page) => `/api/books/${bookId}/file${page ? '#page=' + page : ''}`;
-const pieceLink = p => p && p.has_file ? ` <a class="pdfl" href="${pdfHref(p.book_id, p.page)}" target="_blank" rel="noopener">📖 Notayı aç${p.page ? ' · s.' + pageText(p) : ''}</a>` : p ? ` <span class="mut">· ${esc(p.book)}${p.page ? ', s.' + pageText(p) : ''}</span>` : '';
+// ---------- PDF okuyucu: kitabı uygulamanın içinde, istenen sayfada açar (telefonda da sayfaya gider) ----------
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let pdfLib = null;
+function loadPdfLib() {
+  return pdfLib ||= new Promise((ok, no) => {
+    if (window.pdfjsLib) return ok(window.pdfjsLib);
+    const sc = document.createElement('script'); sc.src = PDFJS + 'pdf.min.js';
+    sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; ok(window.pdfjsLib); };
+    sc.onerror = () => { pdfLib = null; no(new Error('PDF okuyucu yüklenemedi')); };
+    document.head.append(sc);
+  });
+}
+const PV = { doc: null, page: 1, zoom: 1, href: '', task: null };
+async function openPdf(href, title) {
+  const [path, hash] = href.split('#'), want = +(/page=(\d+)/.exec(hash || '')?.[1] || 1);
+  let el = $('#pdfv');
+  if (!el) { el = document.createElement('div'); el.id = 'pdfv'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); document.body.append(el); }
+  el.innerHTML = `<div class="pvbar"><b class="pvt">${esc(title || 'Kitap')}</b>
+    <span class="row"><button class="btn sm ghost" data-pv="prev" aria-label="Önceki sayfa">‹</button><span class="pvn" aria-live="polite">…</span><button class="btn sm ghost" data-pv="next" aria-label="Sonraki sayfa">›</button>
+    <button class="btn sm ghost" data-pv="out" aria-label="Küçült">−</button><button class="btn sm ghost" data-pv="in" aria-label="Büyüt">+</button><button class="btn sm" data-pv="close">Kapat</button></span></div>
+    <div class="pvbody"><p class="mut pvmsg">Kitap açılıyor…</p><canvas></canvas></div>`;
+  el.classList.add('on'); document.body.style.overflow = 'hidden';
+  Object.assign(PV, { doc: null, page: want, zoom: 1, href: path });
+  try {
+    const [lib, buf] = await Promise.all([loadPdfLib(), fetch(path).then(r => { if (!r.ok) throw new Error(r.status === 403 ? 'Bu kitabı açma izniniz yok.' : 'Kitap bulunamadı.'); return r.arrayBuffer(); })]);
+    if (PV.href !== path) return;
+    PV.doc = await lib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+    PV.page = Math.min(Math.max(1, want), PV.doc.numPages);
+    $('#pdfv .pvmsg').hidden = true; await drawPdf();
+  } catch (e) {
+    const m = $('#pdfv .pvmsg'); if (!m) return;
+    m.innerHTML = `${esc(e.message || 'Kitap açılamadı.')} <a href="${esc(href)}" target="_blank" rel="noopener">Yeni sekmede açmayı deneyin</a>`;
+  }
+}
+async function drawPdf() {
+  const el = $('#pdfv'); if (!el || !PV.doc) return;
+  const pg = await PV.doc.getPage(PV.page), body = el.querySelector('.pvbody'), c = el.querySelector('canvas');
+  const base = pg.getViewport({ scale: 1 }), fit = Math.min((body.clientWidth - 16) / base.width, 2.5), dpr = window.devicePixelRatio || 1;
+  const vp = pg.getViewport({ scale: fit * PV.zoom * dpr });
+  c.width = vp.width; c.height = vp.height; c.style.width = vp.width / dpr + 'px';
+  PV.task?.cancel(); PV.task = pg.render({ canvasContext: c.getContext('2d'), viewport: vp });
+  try { await PV.task.promise; } catch {}
+  el.querySelector('.pvn').textContent = `${PV.page} / ${PV.doc.numPages}`;
+  el.querySelector('[data-pv=prev]').disabled = PV.page <= 1; el.querySelector('[data-pv=next]').disabled = PV.page >= PV.doc.numPages;
+  body.scrollTop = 0;
+}
+function closePdf() { const el = $('#pdfv'); if (!el) return; el.classList.remove('on'); el.innerHTML = ''; PV.doc?.destroy(); PV.doc = null; PV.href = ''; document.body.style.overflow = ''; }
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="/api/books/"]');
+  if (a && /\/file(#|$)/.test(a.getAttribute('href')) && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    return openPdf(a.getAttribute('href'), a.dataset.title || a.closest('.book')?.querySelector('h2')?.textContent);
+  }
+  const b = e.target.closest('[data-pv]'); if (!b) return;
+  const k = b.dataset.pv;
+  if (k === 'close') return closePdf();
+  if (!PV.doc) return;
+  if (k === 'prev' && PV.page > 1) PV.page--; else if (k === 'next' && PV.page < PV.doc.numPages) PV.page++;
+  else if (k === 'in') PV.zoom = Math.min(3, PV.zoom * 1.25); else if (k === 'out') PV.zoom = Math.max(0.5, PV.zoom / 1.25);
+  drawPdf();
+}, true);
+document.addEventListener('keydown', e => {
+  if (!$('#pdfv.on')) return;
+  if (e.key === 'Escape') { e.stopImmediatePropagation(); closePdf(); }
+  else if (e.key === 'ArrowRight' && PV.doc && PV.page < PV.doc.numPages) { PV.page++; drawPdf(); }
+  else if (e.key === 'ArrowLeft' && PV.page > 1) { PV.page--; drawPdf(); }
+}, true);
+
+const pieceLink = p => p && p.has_file ? ` <a class="pdfl" href="${pdfHref(p.book_id, p.page)}" data-title="${esc(p.book)}" target="_blank" rel="noopener">📖 Notayı aç${p.page ? ' · s.' + pageText(p) : ''}</a>` : p ? ` <span class="mut">· ${esc(p.book)}${p.page ? ', s.' + pageText(p) : ''}</span>` : '';
 let LQ = '';
 async function aKitaplik() {
   const books = await api('GET', '/api/books');
