@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rocket Engineer – Roket Oyunu</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; color: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .screen { position: fixed; inset: 0; display: none; overflow-y: auto; padding: 16px;
+    background: linear-gradient(#10183a, #070b18); }
+  .screen.show { display: block; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h1 { margin: 6px 0 2px; font-size: 28px; text-align: center; }
+  .sub { text-align: center; opacity: .75; margin-bottom: 14px; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    background: #ffffff12; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+  .gold { font-size: 22px; font-weight: 700; color: #ffd54a; }
+  .muted { opacity: .7; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+  .card { background: #ffffff10; border: 1px solid #ffffff1f; border-radius: 12px; padding: 12px; }
+  .card h3 { margin: 0 0 4px; font-size: 17px; }
+  .card p { margin: 0 0 8px; font-size: 13px; opacity: .75; min-height: 32px; }
+  .dots { display: flex; gap: 4px; margin-bottom: 8px; }
+  .dot { flex: 1; height: 8px; border-radius: 4px; background: #ffffff22; }
+  .dot.on { background: #4fd1ff; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer;
+    background: #2f6bff; color: #fff; font-weight: 600; }
+  button:disabled { background: #ffffff22; color: #ffffff77; cursor: default; }
+  button.big { display: block; width: 100%; font-size: 24px; padding: 16px; margin: 14px 0;
+    background: linear-gradient(#ff7a3d, #e8452c); box-shadow: 0 4px 0 #9b2c1a; }
+  button.ghost { background: #ffffff1a; }
+  .card button { width: 100%; }
+  .goals { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 6px 0 4px; }
+  .goal { background: #ffffff12; border-radius: 20px; padding: 6px 10px; font-size: 13px; }
+  .goal.done { background: #2e7d32; }
+  #preview { display: block; margin: 0 auto; }
+  #hud { position: fixed; top: 0; left: 0; right: 0; display: none; padding: 10px 12px; pointer-events: none;
+    font-weight: 600; text-shadow: 0 1px 3px #000; }
+  #hud.show { display: block; }
+  .hrow { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .alt { font-size: 26px; }
+  .bar { width: 160px; height: 12px; background: #0008; border-radius: 6px; overflow: hidden; border: 1px solid #fff5; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #ffb300, #ffe066); }
+  .hearts { font-size: 18px; letter-spacing: 2px; }
+  #ctrl { position: fixed; right: 12px; bottom: 16px; display: none; gap: 10px; flex-direction: column; align-items: flex-end; }
+  #ctrl.show { display: flex; }
+  #ctrl button { pointer-events: auto; }
+  #boostBtn { width: 84px; height: 84px; border-radius: 50%; font-size: 15px; background: #7b3dff; box-shadow: 0 4px 0 #4a1fa8; }
+  #pauseBtn { background: #0009; }
+  #msg { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); font-size: 64px; font-weight: 800;
+    text-shadow: 0 3px 10px #000; pointer-events: none; text-align: center; display: none; }
+  #toast { position: fixed; left: 50%; top: 90px; transform: translateX(-50%); background: #000b; padding: 10px 16px;
+    border-radius: 12px; font-weight: 700; display: none; text-align: center; pointer-events: none; }
+  .res { font-size: 18px; line-height: 1.8; background: #ffffff10; border-radius: 12px; padding: 14px 18px; }
+  .res b { color: #ffd54a; }
+  .row { display: flex; gap: 10px; }
+  .row button { flex: 1; }
+  .help { font-size: 15px; line-height: 1.6; background: #ffffff10; border-radius: 12px; padding: 14px 18px; }
+  .help kbd { background: #ffffff22; border-radius: 4px; padding: 1px 6px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hrow">
+    <div>
+      <div class="alt" id="hAlt">0 m</div>
+      <div class="muted" id="hSpd">0 km/sa</div>
+      <div class="muted" id="hZone"></div>
+    </div>
+    <div style="text-align:right">
+      <div>⛽ <span class="bar" style="display:inline-block;vertical-align:middle"><i id="hFuel"></i></span></div>
+      <div class="hearts" id="hHp"></div>
+      <div>🪙 <span id="hGold">0</span> &nbsp; ⚡ <span id="hBoost">0</span></div>
+    </div>
+  </div>
+</div>
+<div id="ctrl"><button id="pauseBtn">⏸</button><button id="boostBtn">⚡<br>TAKVİYE</button></div>
+<div id="msg"></div>
+<div id="toast"></div>
+
+<!-- GARAJ -->
+<div class="screen" id="garage">
+  <div class="wrap">
+    <h1>🚀 Rocket Engineer</h1>
+    <div class="sub">Roketini geliştir, uzaya ve ötesine uç!</div>
+    <div class="topbar">
+      <div class="gold">🪙 <span id="gGold">0</span></div>
+      <div class="muted">Rekor: <b id="gBest">0 m</b> · Uçuş: <span id="gFlights">0</span></div>
+      <div class="row" style="flex:0 0 auto">
+        <button class="ghost" id="soundBtn">🔊</button>
+        <button class="ghost" id="helpBtn">❓</button>
+      </div>
+    </div>
+    <div class="goals" id="goals"></div>
+    <canvas id="preview" width="160" height="200"></canvas>
+    <button class="big" id="launchBtn">🚀 FIRLAT</button>
+    <div class="grid" id="parts"></div>
+    <p style="text-align:center;margin-top:18px"><button class="ghost" id="resetBtn">İlerlemeyi sıfırla</button></p>
+  </div>
+</div>
+
+<!-- SONUÇ -->
+<div class="screen" id="result">
+  <div class="wrap">
+    <h1 id="rTitle">Uçuş bitti</h1>
+    <div class="sub" id="rSub"></div>
+    <div class="res" id="rBody"></div>
+    <button class="big" id="backBtn">🔧 Garaja dön</button>
+  </div>
+</div>
+
+<!-- NASIL OYNANIR -->
+<div class="screen" id="help">
+  <div class="wrap">
+    <h1>❓ Nasıl oynanır?</h1>
+    <div class="help">
+      <p>🚀 <b>FIRLAT</b> düğmesine bas. Roket yakıtı bitene kadar yükselir, sonra yavaşlar ve uçuş biter.</p>
+      <p>↔️ Engellerden kaç: <kbd>←</kbd> <kbd>→</kbd> ya da <kbd>A</kbd> <kbd>D</kbd>. Telefonda ekranın sol ya da sağ yarısına dokun.</p>
+      <p>⚡ <b>Takviye</b>: <kbd>Boşluk</kbd> ya da mor düğme. Kısa süre süper hız (Takviye parçası gerekir).</p>
+      <p>🪙 Altın ve ⛽ yakıt bidonlarını topla. Her uçuşta yüksekliğe göre de altın kazanırsın.</p>
+      <p>💥 Engele çarpınca can kaybedersin ve yavaşlarsın. Can biterse roket patlar.</p>
+      <p>🔧 Garajda altınla parçaları geliştir. Hedefler: ☁️ Bulutlar → 🌌 Uzay → 🌙 Ay → 🔴 Mars → 🪐 Satürn.</p>
+      <p>⏸ Duraklat: <kbd>P</kbd> ya da <kbd>Esc</kbd>. İlerleme bu tarayıcıda otomatik kaydedilir.</p>
+    </div>
+    <button class="big" id="helpBack">Tamam</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ---------- AYARLAR ----------
+const PARTS = [
+  { id: 'motor',   icon: '🔥', name: 'Motor',        desc: 'Daha güçlü itiş, uzayda çok daha hızlı.', cost: [40, 120, 300, 700, 1500] },
+  { id: 'yakit',   icon: '⛽', name: 'Yakıt deposu', desc: 'Motor daha uzun süre yanar.',            cost: [35, 110, 280, 650, 1400] },
+  { id: 'govde',   icon: '🛡️', name: 'Gövde',        desc: 'Daha çok can: çarpmalara dayanır.',       cost: [30, 90, 220, 500, 1100] },
+  { id: 'kanat',   icon: '🎯', name: 'Kanatçıklar',  desc: 'Sağa sola daha çevik hareket.',           cost: [25, 80, 200, 450, 1000] },
+  { id: 'miknatis',icon: '🧲', name: 'Mıknatıs',     desc: 'Altın ve yakıtı uzaktan çeker.',          cost: [50, 150, 350, 750, 1600] },
+  { id: 'takviye', icon: '⚡', name: 'Takviye',      desc: 'Boşluk tuşuyla kısa süreli süper hız.',  cost: [60, 180, 400, 850, 1800] },
+];
+const STAT = {
+  thrust: [20, 26, 33, 41, 50, 60],          // m/s² itiş
+  growth: [0.22, 0.3, 0.42, 0.62, 0.85, 1.0], // hız büyümesi (uzayda güçlenir)
+  fuel:   [5, 7, 9, 11.5, 14, 18],           // saniye
+  hp:     [1, 2, 3, 4, 5, 6],
+  steer:  [260, 320, 380, 440, 500, 570],    // px/sn
+  magnet: [0, 70, 100, 135, 175, 220],       // px
+  boosts: [0, 1, 1, 2, 2, 3],
+  boostT: [0, 2, 2.5, 2.5, 3, 3.5],
+};
+const KM = 1000;
+const GOALS = [
+  { id: 'bulut', icon: '☁️', name: 'Bulutlar',  h: 1 * KM,        bonus: 30 },
+  { id: 'gok',   icon: '✈️', name: 'Yüksek gök', h: 10 * KM,      bonus: 80 },
+  { id: 'uzay',  icon: '🌌', name: 'Uzay',      h: 100 * KM,      bonus: 250 },
+  { id: 'ay',    icon: '🌙', name: 'Ay',        h: 384400 * KM,   bonus: 1000 },
+  { id: 'mars',  icon: '🔴', name: 'Mars',      h: 54.6e6 * KM,   bonus: 2500 },
+  { id: 'saturn',icon: '🪐', name: 'Satürn',    h: 1.2e9 * KM,    bonus: 6000 },
+];
+// Bölgeler: engeller ve altın değeri yüksekliğe göre değişir
+const ZONES = [
+  { upTo: 1 * KM,       name: 'Gökyüzü',         obs: ['🐦'],        coin: 2 },
+  { upTo: 10 * KM,      name: 'Bulutların üstü', obs: ['✈️', '🎈'],  coin: 4 },
+  { upTo: 100 * KM,     name: 'Atmosfer sınırı', obs: ['☄️'],        coin: 8 },
+  { upTo: 384400 * KM,  name: 'Dünya yörüngesi', obs: ['🛰️', '🔩'],  coin: 15 },
+  { upTo: 54.6e6 * KM,  name: 'Derin uzay',      obs: ['☄️', '🪨'],  coin: 30 },
+  { upTo: Infinity,     name: 'Gezegenler arası', obs: ['🪨', '☄️'], coin: 60 },
+];
+
+// ---------- KAYIT ----------
+const SAVE_KEY = 'rocket_engineer_basic_v1';
+function freshSave() { return { gold: 0, lv: { motor: 0, yakit: 0, govde: 0, kanat: 0, miknatis: 0, takviye: 0 }, best: 0, flights: 0, goals: {}, sound: true }; }
+let save = freshSave();
+try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.lv) save = Object.assign(freshSave(), s, { lv: Object.assign(freshSave().lv, s.lv) }); } catch (e) {}
+function store() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+
+// ---------- YARDIMCILAR ----------
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const nf = (x, d = 0) => x.toLocaleString('tr-TR', { maximumFractionDigits: d, minimumFractionDigits: d });
+function fmtDist(m) {
+  if (m < KM) return nf(Math.floor(m)) + ' m';
+  const km = m / KM;
+  if (km < 1e6) return nf(km, km < 100 ? 1 : 0) + ' km';
+  if (km < 1e9) return nf(km / 1e6, 1) + ' milyon km';
+  return nf(km / 1e9, 2) + ' milyar km';
+}
+function fmtSpeed(v) {
+  const kmh = v * 3.6;
+  if (kmh < 100000) return nf(kmh) + ' km/sa';
+  const kms = v / KM;
+  if (kms < 1e6) return nf(kms) + ' km/sn';
+  return nf(kms / 1e6, 1) + ' milyon km/sn';
+}
+function zoneOf(h) { return ZONES.findIndex(z => h < z.upTo); }
+function flightReward(h) { const l = Math.log10(1 + h / 50); return 10 + Math.round(25 * l * l); }
+
+// ---------- SES ----------
+let actx = null;
+function beep(freq, dur = 0.12, type = 'sine', vol = 0.15, slide = 0) {
+  if (!save.sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur);
+  } catch (e) {}
+}
+const sfx = {
+  tick: () => beep(660, 0.12, 'square', 0.08),
+  go: () => beep(990, 0.35, 'square', 0.1),
+  coin: () => beep(1200, 0.08, 'triangle', 0.12, 400),
+  fuel: () => beep(500, 0.15, 'sine', 0.15, 300),
+  hit: () => beep(160, 0.25, 'sawtooth', 0.2, -100),
+  boom: () => { beep(90, 0.6, 'sawtooth', 0.25, -60); beep(60, 0.8, 'square', 0.15, -30); },
+  goal: () => { beep(523, 0.15, 'triangle', 0.15); setTimeout(() => beep(659, 0.15, 'triangle', 0.15), 140); setTimeout(() => beep(784, 0.3, 'triangle', 0.15), 280); },
+  buy: () => beep(880, 0.1, 'triangle', 0.12, 300),
+};
+
+// ---------- ROKET ÇİZİMİ ----------
+const HULL = ['#e6e9ef', '#f5d76e', '#5dade2', '#58d68d', '#af7ac5', '#ff8a65'];
+function drawRocket(g, x, y, s, lv, flame, boost) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  // alev
+  if (flame > 0) {
+    const fl = (18 + lv.motor * 6) * flame * (0.85 + Math.random() * 0.3);
+    const grd = g.createLinearGradient(0, 30, 0, 30 + fl);
+    grd.addColorStop(0, boost ? '#e0f7ff' : '#fff3b0');
+    grd.addColorStop(0.4, boost ? '#4fc3f7' : '#ffa726');
+    grd.addColorStop(1, boost ? 'rgba(80,80,255,0)' : 'rgba(255,60,0,0)');
+    g.fillStyle = grd; g.beginPath();
+    g.moveTo(-9, 30); g.quadraticCurveTo(0, 30 + fl * 1.1, 9, 30); g.fill();
+  }
+  // kanatçıklar
+  const fw = 10 + lv.kanat * 3, fh = 16 + lv.kanat * 2;
+  g.fillStyle = '#e53935';
+  g.beginPath(); g.moveTo(-12, 8); g.lineTo(-12 - fw, 30); g.lineTo(-12, 26); g.fill();
+  g.beginPath(); g.moveTo(12, 8); g.lineTo(12 + fw, 30); g.lineTo(12, 26); g.fill();
+  if (lv.kanat >= 3) { g.fillRect(-2, 18, 4, fh - 4); }
+  // gövde
+  g.fillStyle = HULL[lv.govde];
+  g.beginPath(); g.moveTo(-12, 30); g.lineTo(-12, -14); g.quadraticCurveTo(0, -52, 12, -14); g.lineTo(12, 30); g.closePath(); g.fill();
+  g.strokeStyle = '#0004'; g.lineWidth = 2; g.stroke();
+  // burun
+  g.fillStyle = '#e53935';
+  g.beginPath(); g.moveTo(-9, -24); g.quadraticCurveTo(0, -52, 9, -24); g.closePath(); g.fill();
+  // pencere
+  g.fillStyle = '#1e3a5f'; g.beginPath(); g.arc(0, -6, 6.5, 0, 7); g.fill();
+  g.fillStyle = '#7fd3ff'; g.beginPath(); g.arc(-1.5, -7.5, 3.5, 0, 7); g.fill();
+  // şeritler (gövde seviyesi)
+  g.fillStyle = '#0003';
+  for (let i = 0; i < lv.govde; i++) g.fillRect(-12, 10 + i * 3.5, 24, 1.6);
+  // mıknatıs
+  if (lv.miknatis > 0) { g.font = '12px sans-serif'; g.textAlign = 'center'; g.fillText('🧲', 0, 24); }
+  // motor nozulu
+  g.fillStyle = '#555'; g.fillRect(-8, 28, 16, 5 + lv.motor);
+  g.restore();
+}
+
+// ---------- OYUN DURUMU ----------
+const cv = $('c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize); resize();
+
+let mode = 'garage';   // garage | countdown | flight | result | help
+let F = null;          // aktif uçuş
+let paused = false;
+const keys = {};
+let touchDir = 0;
+const stars = Array.from({ length: 140 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.6 + 0.3, p: Math.random() * 0.8 + 0.2 }));
+
+function newFlight() {
+  const lv = save.lv;
+  return {
+    h: 0, v: 0, x: W / 2, vx: 0,
+    fuel: STAT.fuel[lv.yakit], fuelMax: STAT.fuel[lv.yakit],
+    hp: STAT.hp[lv.govde], hpMax: STAT.hp[lv.govde],
+    boosts: STAT.boosts[lv.takviye], boostLeft: 0,
+    inv: 0, coins: 0, coinCount: 0, cans: 0, hits: 0, time: 0,
+    scroll: 0, objs: [], fx: [], spawnT: 0.8, coinT: 0.5,
+    goalsNew: [], bonus: 0, ended: false, endReason: '', endT: 0, crashed: false,
+    deco: [],
+  };
+}
+
+// Fizik: yakıt yanarken hız büyür (uzayda çok daha hızlı), yakıt bitince hızla yavaşlar.
+function physics(f, dt) {
+  const lv = save.lv;
+  const sp = Math.min(1, f.h / (100 * KM));
+  const growth = STAT.growth[lv.motor] * (0.5 + 2.2 * sp) / (1 + 0.35 * Math.log10(Math.max(1, f.h / (100 * KM))));
+  const boosting = f.boostLeft > 0;
+  let a;
+  if (f.fuel > 0) {
+    const th = STAT.thrust[lv.motor] * (boosting ? 1.8 : 1);
+    a = th - 9.8 * (1 - sp) + f.v * growth * (boosting ? 1.5 : 1);
+    f.fuel -= dt;
+  } else if (boosting) {
+    a = STAT.thrust[lv.motor] - 9.8 * (1 - sp) + f.v * growth;
+  } else {
+    a = -9.8 * (1 - sp) - f.v * 1.1;
+  }
+  if (boosting) f.boostLeft -= dt;
+  f.v = Math.max(0, f.v + a * dt);
+  f.h += f.v * dt;
+}
+
+function startFlight() {
+  F = newFlight(); paused = false;
+  F.objs = []; F.deco = [];
+  for (let i = 0; i < 6; i++) F.deco.push({ kind: 'cloud', x: rand(0, W), y: rand(-H, H * 0.4), s: rand(0.6, 1.4) });
+  show('none'); mode = 'countdown';
+  $('hud').classList.add('show'); $('ctrl').classList.add('show');
+  $('boostBtn').style.display = save.lv.takviye > 0 ? '' : 'none';
+  let n = 3; message(String(n)); sfx.tick();
+  const t = setInterval(() => {
+    n--;
+    if (n > 0) { message(String(n)); sfx.tick(); }
+    else { clearInterval(t); message('KALKIŞ!'); sfx.go(); setTimeout(() => message(''), 700); mode = 'flight'; }
+  }, 800);
+}
+
+function message(s) { const m = $('msg'); m.textContent = s; m.style.display = s ? 'block' : 'none'; }
+let toastT = 0;
+function toast(s) { const t = $('toast'); t.innerHTML = s; t.style.display = 'block'; toastT = 2.6; }
+
+function spawn(f) {
+  const z = ZONES[zoneOf(f.h)];
+  const r = Math.random();
+  if (r < 0.62) {
+    const e = pick(z.obs);
+    const big = e === '🪨' || e === '☄️' || e === '🛰️';
+    f.objs.push({ t: 'obs', e, x: rand(20, W - 20), y: -40, vx: e === '🐦' || e === '✈️' ? rand(-90, 90) : rand(-30, 30),
+      r: big ? 22 : 18, size: big ? 40 : 34, rot: rand(0, 6), vr: big ? rand(-2, 2) : 0 });
+  } else if (r < 0.9) {
+    // altın dizisi
+    const x0 = rand(40, W - 40), n = 3 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) f.objs.push({ t: 'coin', x: x0 + Math.sin(i) * 20, y: -30 - i * 36, r: 14, val: z.coin });
+  } else {
+    f.objs.push({ t: 'fuel', x: rand(30, W - 30), y: -40, r: 16 });
+  }
+}
+
+function hitObs(f, o) {
+  o.dead = true;
+  if (f.inv > 0) return;
+  f.hp--; f.hits++; f.inv = 1.2; f.v *= 0.7;
+  burst(f, o.x, o.y, '#ffb74d', 14);
+  if (f.hp <= 0) { f.crashed = true; sfx.boom(); burst(f, f.x, H * 0.65, '#ff5722', 50); endFlight('💥 Roket patladı!'); }
+  else { sfx.hit(); toast('💥 Çarptın! Can: ' + f.hp); }
+}
+
+function burst(f, x, y, color, n) {
+  for (let i = 0; i < n; i++) f.fx.push({ x, y, vx: rand(-220, 220), vy: rand(-220, 220), life: rand(0.4, 1), color });
+}
+
+function endFlight(reason) {
+  if (F.ended) return;
+  F.ended = true; F.endReason = reason; F.endT = 1.6;
+}
+
+function finishFlight() {
+  const f = F;
+  const alt = flightReward(f.h);
+  const total = alt + f.coins + f.bonus;
+  const record = f.h > save.best;
+  save.gold += total; save.flights++;
+  if (record) save.best = f.h;
+  store();
+  $('hud').classList.remove('show'); $('ctrl').classList.remove('show');
+  $('rTitle').textContent = f.crashed ? '💥 Roket patladı' : '🏁 Uçuş bitti';
+  $('rSub').textContent = record ? '🏆 YENİ REKOR!' : 'Rekor: ' + fmtDist(save.best);
+  const goalsTxt = f.goalsNew.length ? '<br>🎯 Yeni hedefler: ' + f.goalsNew.map(g => g.icon + ' ' + g.name).join(', ') : '';
+  $('rBody').innerHTML =
+    'Ulaşılan yükseklik: <b>' + fmtDist(f.h) + '</b><br>' +
+    'Yükseklik ödülü: <b>🪙 ' + nf(alt) + '</b><br>' +
+    'Toplanan altın: <b>🪙 ' + nf(f.coins) + '</b> (' + f.coinCount + ' adet)<br>' +
+    (f.bonus ? 'Hedef bonusu: <b>🪙 ' + nf(f.bonus) + '</b><br>' : '') +
+    'Toplanan yakıt bidonu: ' + f.cans + ' · Çarpma: ' + f.hits + '<br>' +
+    '<span style="font-size:22px">Toplam: <b>🪙 ' + nf(total) + '</b></span>' + goalsTxt +
+    (save.goals.saturn && f.goalsNew.some(g => g.id === 'saturn') ? '<br><br>🎉🪐 <b>TEBRİKLER! Satürn\'e ulaştın, oyunu bitirdin!</b> 🎉' : '');
+  mode = 'result'; show('result');
+}
+
+// ---------- GÜNCELLEME ----------
+function update(dt) {
+  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.display = 'none';
+  if (mode !== 'flight' || paused) return;
+  const f = F, lv = save.lv;
+  f.time += dt;
+
+  if (f.ended) {
+    f.endT -= dt;
+    f.v *= 0.95;
+    updateFx(f, dt);
+    if (f.endT <= 0) finishFlight();
+    return;
+  }
+
+  physics(f, dt);
+
+  // yönlendirme
+  let dir = touchDir;
+  if (keys.ArrowLeft || keys.KeyA) dir = -1;
+  if (keys.ArrowRight || keys.KeyD) dir = 1;
+  const steer = STAT.steer[lv.kanat];
+  f.vx += (dir * steer - f.vx) * Math.min(1, dt * (6 + lv.kanat * 1.5));
+  f.x = clamp(f.x + f.vx * dt, 24, W - 24);
+
+  // ekran kayma hızı (gerçek hızın sıkıştırılmış hâli)
+  const scrollSpd = Math.min(f.v * 6, clamp(60 + 120 * Math.log10(1 + f.v), 0, 720));
+  f.scroll += scrollSpd * dt;
+  f.scrollSpd = scrollSpd;
+
+  // nesne üretimi
+  if (f.h > 30) {
+    const dens = scrollSpd / 300;
+    f.spawnT -= dt * dens * (1 + Math.min(1.2, zoneOf(f.h) * 0.2));
+    if (f.spawnT <= 0) { spawn(f); f.spawnT = rand(0.45, 1.0); }
+  }
+
+  const ry = H * 0.65, mag = STAT.magnet[lv.miknatis];
+  for (const o of f.objs) {
+    o.y += scrollSpd * dt;
+    if (o.vx) o.x += o.vx * dt;
+    if (o.vr) o.rot += o.vr * dt;
+    if (o.t !== 'obs' && mag > 0) {
+      const dx = f.x - o.x, dy = ry - o.y, d = Math.hypot(dx, dy);
+      if (d < mag && d > 1) { o.x += dx / d * 520 * dt; o.y += dy / d * 520 * dt; }
+    }
+    const d = Math.hypot(f.x - o.x, ry - o.y);
+    if (o.t === 'obs' && d < o.r + 12) hitObs(f, o);
+    else if (o.t === 'coin' && d < o.r + 16) { o.dead = true; f.coins += o.val; f.coinCount++; sfx.coin(); }
+    else if (o.t === 'fuel' && d < o.r + 16) {
+      o.dead = true; f.cans++; sfx.fuel();
+      f.fuel = Math.min(f.fuelMax + 6, Math.max(f.fuel, 0) + 1.5);
+      toast('⛽ +1,5 sn yakıt');
+    }
+    if (o.y > H + 60) o.dead = true;
+  }
+  f.objs = f.objs.filter(o => !o.dead);
+  if (f.inv > 0) f.inv -= dt;
+
+  // dekor (bulutlar ve geçilen gezegenler)
+  for (const d of f.deco) d.y += scrollSpd * dt * (d.kind === 'cloud' ? 0.6 : 0.35);
+  f.deco = f.deco.filter(d => d.y < H + 400);
+  if (f.h > 300 && f.h < 9 * KM && Math.random() < dt * 0.8) f.deco.push({ kind: 'cloud', x: rand(-50, W), y: -100, s: rand(0.6, 1.5) });
+
+  // hedefler
+  for (const g of GOALS) {
+    if (f.h >= g.h && !f['g_' + g.id]) {
+      f['g_' + g.id] = true;
+      if (g.id === 'ay' || g.id === 'mars' || g.id === 'saturn') f.deco.push({ kind: 'planet', id: g.id, x: f.x < W / 2 ? W * 0.75 : W * 0.25, y: -260 });
+      if (!save.goals[g.id]) {
+        save.goals[g.id] = true; f.bonus += g.bonus; f.goalsNew.push(g); store();
+        sfx.goal(); toast(g.icon + ' ' + g.name + ' hedefine ulaştın! +🪙 ' + nf(g.bonus));
+      }
+    }
+  }
+
+  updateFx(f, dt);
+
+  // bitiş
+  if (f.fuel <= 0 && f.boostLeft <= 0 && f.v < 1) endFlight('Yakıt bitti');
+}
+
+function updateFx(f, dt) {
+  for (const p of f.fx) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+  f.fx = f.fx.filter(p => p.life > 0);
+  if (!f.ended && (f.fuel > 0 || f.boostLeft > 0)) {
+    f.fx.push({ x: f.x + rand(-5, 5), y: H * 0.65 + 40, vx: rand(-30, 30), vy: rand(80, 200), life: rand(0.3, 0.7), color: f.boostLeft > 0 ? '#9be7ff' : '#cfcfcf', smoke: true });
+  }
+}
+
+// ---------- ÇİZİM ----------
+function lerpColor(a, b, t) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const r = ((pa >> 16) & 255) + (((pb >> 16) & 255) - ((pa >> 16) & 255)) * t;
+  const g = ((pa >> 8) & 255) + (((pb >> 8) & 255) - ((pa >> 8) & 255)) * t;
+  const bl = (pa & 255) + ((pb & 255) - (pa & 255)) * t;
+  return '#' + (((r | 0) << 16) | ((g | 0) << 8) | (bl | 0)).toString(16).padStart(6, '0');
+}
+
+function drawPlanet(id, x, y) {
+  const g = ctx;
+  if (id === 'ay') {
+    g.fillStyle = '#d7d7d7'; g.beginPath(); g.arc(x, y, 120, 0, 7); g.fill();
+    g.fillStyle = '#b9b9b9';
+    [[-40, -30, 22], [30, 20, 28], [-10, 50, 14], [50, -45, 12]].forEach(([a, b, r]) => { g.beginPath(); g.arc(x + a, y + b, r, 0, 7); g.fill(); });
+  } else if (id === 'mars') {
+    const gr = g.createRadialGradient(x - 40, y - 40, 20, x, y, 140);
+    gr.addColorStop(0, '#ff8a50'); gr.addColorStop(1, '#a3321a');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, 130, 0, 7); g.fill();
+  } else {
+    g.save(); g.translate(x, y); g.rotate(-0.35);
+    g.strokeStyle = '#e8d5a0'; g.lineWidth = 14; g.beginPath(); g.ellipse(0, 0, 230, 55, 0, Math.PI, 2 * Math.PI); g.stroke();
+    const gr = g.createLinearGradient(0, -120, 0, 120);
+    gr.addColorStop(0, '#f3dca2'); gr.addColorStop(0.5, '#d9b26f'); gr.addColorStop(1, '#a8834a');
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 120, 0, 7); g.fill();
+    g.beginPath(); g.ellipse(0, 0, 230, 55, 0, 0, Math.PI); g.stroke();
+    g.restore();
+  }
+}
+
+function render() {
+  const g = ctx;
+  if (mode === 'garage' || mode === 'result' || mode === 'help' || !F) { g.fillStyle = '#0b1020'; g.fillRect(0, 0, W, H); return; }
+  const f = F;
+  // gökyüzü rengi: yükseldikçe maviden laciverte, sonra siyaha
+  const t = clamp(Math.log10(1 + f.h) / 5, 0, 1);
+  const deep = clamp((Math.log10(1 + f.h) - 5) / 4, 0, 1);
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, lerpColor(lerpColor('#4aa3ff', '#05051a', t), '#000000', deep));
+  sky.addColorStop(1, lerpColor(lerpColor('#bfe6ff', '#0d1340', t), '#0a0418', deep));
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+
+  // yıldızlar
+  const sa = clamp((Math.log10(1 + f.h) - 3.6) / 1.2, 0, 1);
+  if (sa > 0) {
+    for (const s of stars) {
+      const y = ((s.y * H + f.scroll * s.p * 0.3) % H + H) % H;
+      g.globalAlpha = sa * (0.5 + s.p / 2); g.fillStyle = '#fff';
+      g.fillRect(s.x * W, y, s.r, s.r * (1 + Math.min(4, (f.scrollSpd || 0) / 200) * s.p));
+    }
+    g.globalAlpha = 1;
+  }
+
+  // dekor
+  for (const d of f.deco) {
+    if (d.kind === 'cloud') {
+      g.globalAlpha = 0.85 * (1 - t * 0.8); g.fillStyle = '#fff';
+      g.beginPath();
+      g.arc(d.x, d.y, 30 * d.s, 0, 7); g.arc(d.x + 34 * d.s, d.y + 6, 24 * d.s, 0, 7); g.arc(d.x - 32 * d.s, d.y + 8, 22 * d.s, 0, 7);
+      g.fill(); g.globalAlpha = 1;
+    } else drawPlanet(d.id, d.x, d.y);
+  }
+
+  // yer ve rampa (başlangıçta)
+  const ry = H * 0.65;
+  const groundY = ry + 46 + f.scroll;
+  if (groundY < H + 20) {
+    g.fillStyle = '#3d8b3d'; g.fillRect(0, groundY, W, H - groundY + 400);
+    g.fillStyle = '#2e6b2e'; g.fillRect(0, groundY, W, 8);
+    g.fillStyle = '#666'; g.fillRect(W / 2 - 40, groundY - 6, 80, 8);
+    g.fillStyle = '#888'; g.fillRect(W / 2 + 28, groundY - 120, 8, 116);
+    g.fillRect(W / 2 + 12, groundY - 80, 20, 5);
+  }
+
+  // nesneler
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const o of f.objs) {
+    if (o.t === 'obs') {
+      g.save(); g.translate(o.x, o.y); if (o.rot) g.rotate(o.rot);
+      if (o.e === '🐦' && o.vx < 0) g.scale(-1, 1);
+      g.font = o.size + 'px sans-serif'; g.fillText(o.e, 0, 0); g.restore();
+    } else if (o.t === 'coin') {
+      g.fillStyle = '#ffd54a'; g.beginPath(); g.arc(o.x, o.y, 11, 0, 7); g.fill();
+      g.strokeStyle = '#c79100'; g.lineWidth = 3; g.stroke();
+      g.fillStyle = '#c79100'; g.font = 'bold 12px sans-serif'; g.fillText('₺', o.x, o.y + 1);
+    } else {
+      g.font = '30px sans-serif'; g.fillText('⛽', o.x, o.y);
+    }
+  }
+
+  // efektler
+  for (const p of f.fx) {
+    g.globalAlpha = clamp(p.life, 0, 1) * (p.smoke ? 0.5 : 1);
+    g.fillStyle = p.color; g.beginPath(); g.arc(p.x, p.y, p.smoke ? 6 * (1.2 - p.life) + 3 : 3, 0, 7); g.fill();
+  }
+  g.globalAlpha = 1;
+
+  // roket
+  if (!f.crashed) {
+    const blink = f.inv > 0 && Math.floor(f.inv * 10) % 2 === 0;
+    if (!blink) {
+      const burning = mode === 'flight' && (f.fuel > 0 || f.boostLeft > 0) && !f.ended;
+      g.save(); g.translate(f.x, ry); g.rotate(clamp(f.vx / 1500, -0.3, 0.3));
+      drawRocket(g, 0, 0, 1, save.lv, burning ? (f.boostLeft > 0 ? 1.6 : 1) : 0, f.boostLeft > 0);
+      g.restore();
+    }
+  }
+
+  // hız çizgileri
+  if ((f.scrollSpd || 0) > 350) {
+    g.strokeStyle = '#ffffff40'; g.lineWidth = 2;
+    for (let i = 0; i < 10; i++) {
+      const x = (i * 97 + f.scroll * 0.13) % W, y = (i * 173 + f.scroll * 1.7) % H;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + f.scrollSpd / 8); g.stroke();
+    }
+  }
+
+  if (paused) {
+    g.fillStyle = '#0008'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.fillText('⏸ DURAKLADI', W / 2, H * 0.4);
+    g.font = '18px sans-serif'; g.fillText('Devam etmek için P / Esc ya da ⏸', W / 2, H * 0.4 + 44);
+  }
+
+  // HUD
+  $('hAlt').textContent = fmtDist(f.h);
+  $('hSpd').textContent = fmtSpeed(f.v);
+  $('hZone').textContent = ZONES[zoneOf(f.h)].name;
+  $('hFuel').style.width = clamp(f.fuel / f.fuelMax, 0, 1) * 100 + '%';
+  $('hHp').textContent = '❤️'.repeat(Math.max(0, f.hp)) + '🖤'.repeat(Math.max(0, f.hpMax - f.hp));
+  $('hGold').textContent = nf(f.coins);
+  $('hBoost').textContent = f.boostLeft > 0 ? 'AKTİF' : f.boosts;
+}
+
+// ---------- GARAJ ----------
+function show(id) {
+  for (const s of ['garage', 'result', 'help']) $(s).classList.toggle('show', s === id);
+}
+function renderGarage() {
+  $('gGold').textContent = nf(save.gold);
+  $('gBest').textContent = fmtDist(save.best);
+  $('gFlights').textContent = save.flights;
+  $('soundBtn').textContent = save.sound ? '🔊' : '🔇';
+  $('goals').innerHTML = GOALS.map(g => '<span class="goal' + (save.goals[g.id] ? ' done' : '') + '">' + (save.goals[g.id] ? '✅ ' : '') + g.icon + ' ' + g.name + ' · ' + fmtDist(g.h) + '</span>').join('');
+  $('parts').innerHTML = PARTS.map(p => {
+    const l = save.lv[p.id], max = l >= 5, c = max ? 0 : p.cost[l];
+    return '<div class="card"><h3>' + p.icon + ' ' + p.name + ' <span class="muted">Sv ' + l + '/5</span></h3>' +
+      '<p>' + p.desc + '</p><div class="dots">' + [0, 1, 2, 3, 4].map(i => '<div class="dot' + (i < l ? ' on' : '') + '"></div>').join('') + '</div>' +
+      '<button data-buy="' + p.id + '"' + (max || save.gold < c ? ' disabled' : '') + '>' + (max ? 'EN YÜKSEK SEVİYE' : 'Geliştir · 🪙 ' + nf(c)) + '</button></div>';
+  }).join('');
+  const pg = $('preview').getContext('2d');
+  pg.clearRect(0, 0, 160, 200);
+  drawRocket(pg, 80, 110, 1.6, save.lv, 0, false);
+}
+$('parts').addEventListener('click', e => {
+  const id = e.target.dataset && e.target.dataset.buy; if (!id) return;
+  const p = PARTS.find(x => x.id === id), l = save.lv[id];
+  if (l >= 5 || save.gold < p.cost[l]) return;
+  save.gold -= p.cost[l]; save.lv[id]++; store(); sfx.buy(); renderGarage();
+});
+$('launchBtn').onclick = () => startFlight();
+$('backBtn').onclick = () => { mode = 'garage'; F = null; renderGarage(); show('garage'); };
+$('soundBtn').onclick = () => { save.sound = !save.sound; store(); renderGarage(); };
+$('helpBtn').onclick = () => { mode = 'help'; show('help'); };
+$('helpBack').onclick = () => { mode = 'garage'; renderGarage(); show('garage'); };
+$('resetBtn').onclick = () => {
+  if (confirm('Tüm ilerleme (altın, geliştirmeler, rekor) silinsin mi?')) { const s = save.sound; save = freshSave(); save.sound = s; store(); renderGarage(); }
+};
+
+// ---------- KONTROLLER ----------
+function useBoost() {
+  if (mode !== 'flight' || paused || !F || F.ended) return;
+  if (F.boosts > 0 && F.boostLeft <= 0) { F.boosts--; F.boostLeft = STAT.boostT[save.lv.takviye]; beep(300, 0.5, 'sawtooth', 0.12, 600); }
+}
+function togglePause() { if (mode === 'flight' && F && !F.ended) paused = !paused; }
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') { e.preventDefault(); if (mode === 'garage') startFlight(); else useBoost(); }
+  if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
+  if (e.code === 'Enter' && mode === 'result') $('backBtn').click();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; touchDir = 0; if (mode === 'flight') paused = true; });
+function touchUpdate(e) {
+  if (mode !== 'flight' && mode !== 'countdown') return;
+  e.preventDefault();
+  let d = 0;
+  for (const t of e.touches) d = t.clientX < W / 2 ? -1 : 1;
+  touchDir = d;
+}
+cv.addEventListener('touchstart', touchUpdate, { passive: false });
+cv.addEventListener('touchmove', touchUpdate, { passive: false });
+cv.addEventListener('touchend', touchUpdate, { passive: false });
+cv.addEventListener('mousedown', e => { if (mode === 'flight') touchDir = e.clientX < W / 2 ? -1 : 1; });
+window.addEventListener('mouseup', () => { touchDir = 0; });
+$('boostBtn').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); useBoost(); });
+$('pauseBtn').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); togglePause(); });
+
+// ---------- DÖNGÜ ----------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); render();
+  requestAnimationFrame(loop);
+}
+renderGarage(); show('garage');
+requestAnimationFrame(loop);
+
+// Test ve denge için: tarayıcı konsolundan erişilebilir
+window.__roket = { save: () => save, flight: () => F, physics, STAT, GOALS, flightReward };
+</script>
+</body>
+</html>
