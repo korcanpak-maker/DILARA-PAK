@@ -40,6 +40,7 @@ main{max-width:1240px;margin:auto;padding:24px max(4vw,16px) 64px}
 .card{background:var(--panel);border-radius:16px;padding:18px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:10px;padding:10px 16px;min-height:44px;font-weight:600;background:var(--blue);color:#fff;text-decoration:none;white-space:nowrap}
 .btn.ghost{background:transparent;color:var(--blue);border:2px solid var(--blue)}
+.btn.ghost.danger{color:var(--red);border-color:var(--red)}
 .btn.red{background:var(--red)}
 .btn.wa{background:var(--wa)}
 .btn.sm{min-height:36px;padding:6px 12px;font-size:14px}

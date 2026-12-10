@@ -336,7 +336,7 @@ async function classDialog(id) {
    <div><label for="c7">Derslik</label><input id="c7" name="room" value="${esc(c.room)}"></div></div>
    <fieldset><legend>Öğrenciler (${students.filter(s => s.active).length})</legend><input type="search" id="cq" placeholder="Öğrenci ara" aria-label="Öğrenci ara" style="margin-bottom:8px">
    <div class="checks list" id="cstu">${students.filter(s => s.active || ids.has(s.id)).map(s => `<label data-s="${esc(s.name.toLocaleLowerCase('tr'))}"><input type="checkbox" name="student" value="${s.id}" ${ids.has(s.id) ? 'checked' : ''}> ${esc(s.name)}</label>`).join('')}</div></fieldset>
-   <p class="err" id="ferr"></p><div class="row"><button class="btn">Kaydet</button>${id ? `<button class="btn ghost red" type="button" data-act="delClass" data-id="${id}" style="color:var(--red);border-color:var(--red)">Dersi kaldır</button>` : ''}</div></form>`, { wide: true });
+   <p class="err" id="ferr"></p><div class="row"><button class="btn">Kaydet</button>${id ? `<button class="btn ghost danger" type="button" data-act="delClass" data-id="${id}">Dersi kaldır</button>` : ''}</div></form>`, { wide: true });
 }
 
 async function aOgretmenler() {
@@ -697,7 +697,7 @@ const A = {
     } catch (e) { fail(e); }
   },
   editClass: b => classDialog(b.dataset.id).catch(fail),
-  delClass: async b => { try { await api('DELETE', `/api/classes/${b.dataset.id}`); closeModal(); toast('Ders programdan kaldırıldı'); route(); } catch (e) { fail(e); } },
+  delClass: async b => { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Emin misiniz? Tekrar basın'; return; } try { await api('DELETE', `/api/classes/${b.dataset.id}`); closeModal(); toast('Ders programdan kaldırıldı'); route(); } catch (e) { fail(e); } },
   lesson: b => { LS.sel = +b.dataset.id; route(); },
   mark: b => { LS.marks[b.dataset.s] = b.dataset.v; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
   saveAtt: async () => {
