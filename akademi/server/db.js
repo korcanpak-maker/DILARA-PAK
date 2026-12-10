@@ -91,6 +91,8 @@ export function openDb(dir) {
     insert into attendance_new select * from attendance; drop table attendance; alter table attendance_new rename to attendance; commit`);
   if (!cols('homework').includes('piece_id')) db.exec('alter table homework add column piece_id integer');
   if (!cols('installments').includes('class_id')) db.exec('alter table installments add column class_id integer');
+  // paket/peşin yenilenince yeni dönem bu taksit numarasından (id) başlar; eski dönemin ödemeleri hakedişe tekrar girmez
+  if (!cols('class_students').includes('inst_from')) db.exec('alter table class_students add column inst_from integer not null default 0');
   const ins = db.prepare('insert or ignore into settings(k, v) values (?, ?)');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) ins.run(k, v);
   return db;

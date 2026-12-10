@@ -254,6 +254,43 @@ test('ders ücreti: aylık, paket ve yıllık ödemeden öğretmen payı', async
   assert.equal((await admin('POST', '/api/attendance', { class_id: G, marks: { [sid]: 'Z' } })).data.absent.length, 0);
 });
 
+test('paket yenileme, öğretmene ücret gizliliği, indirim ve pasif öğretmen hakedişi', async () => {
+  const m = today().slice(0, 7), day = new Date(today() + 'T12:00:00Z').getUTCDay() || 7;
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Can Ay', phone: '5320000070', branch: 'Keman' })).data.user.id;
+  await admin('PUT', `/api/teachers/${t}/rates`, { default_rate: 50 });
+  const sid = (await admin('POST', '/api/users', { role: 'student', name: 'Nil Ay', branch: 'Keman', parent_name: 'Ece Ay', parent_phone: '5320000071' })).data.user.id;
+  const K = (await admin('POST', '/api/classes', { name: 'Keman · Nil', branch: 'Keman', teacher_id: t, day, time: '15:00', student_ids: [sid] })).data.id;
+  const row = async () => (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(x => x.teacher_id === t)?.rows.find(r => r.class_id === K);
+  const pay = async () => { for (const i of (await admin('GET', `/api/students/${sid}`)).data.installments.filter(i => i.class_id === K && !i.paid_on)) await admin('PUT', `/api/installments/${i.id}`, { paid_on: today() }); };
+  await admin('PUT', `/api/classes/${K}/students/${sid}`, { fee_type: 'paket', fee: 1000, lessons: 10, start: today(), installments: 1 });
+  await pay();
+  await admin('POST', '/api/attendance', { class_id: K, marks: { [sid]: 'G' } });
+  assert.equal((await row()).collected, 10000);
+  // aynı paket yenilenip yeniden ödenir: ders başı tutar ikiye katlanmaz
+  await admin('PUT', `/api/classes/${K}/students/${sid}`, { fee_type: 'paket', fee: 1000, lessons: 10, start: today(), installments: 1 });
+  await pay();
+  const c = (await admin('GET', `/api/students/${sid}`)).data.classes.find(x => x.id === K);
+  assert.deepEqual([c.prepaid_paid, c.prepaid_due], [100000, 100000], 'yalnız yeni dönemin ödemesi');
+  // öğretmen ücret ve ödeme tutarını görmez
+  const tc = client(), pw = (await admin('POST', `/api/users/${t}/reset`)).data.password;
+  await tc('POST', '/api/login', { login: '5320000070', password: pw });
+  assert.equal((await tc('GET', `/api/books`)).status, 403, 'şifre değişmeden devam edilmez');
+  await tc('POST', '/api/me/password', { old: pw, new: 'kemanci1' });
+  const k = (await tc('GET', `/api/students/${sid}`)).data.classes.find(x => x.id === K);
+  assert.deepEqual([k.fee, k.prepaid_paid, k.lessons, k.fee_type], [undefined, undefined, 10, 'paket']);
+  // sabit indirim peşin toplamdan bir kez düşülür
+  await admin('POST', `/api/students/${sid}/discounts`, { name: 'Kardeş', kind: 'amount', value: 100 });
+  await admin('PUT', `/api/classes/${K}/students/${sid}`, { fee_type: 'paket', fee: 1000, lessons: 10, start: today(), installments: 4 });
+  const parts = (await admin('GET', `/api/students/${sid}`)).data.installments.filter(i => i.class_id === K && !i.paid_on);
+  assert.equal(parts.reduce((a, i) => a + i.amount, 0), 90000);
+  assert.equal(parts.reduce((a, i) => a + i.discount, 0), 10000);
+  // öğretmen pasife alınsa da ödenmemiş hakedişi listede kalır
+  await pay();
+  await admin('PUT', `/api/users/${t}`, { active: false });
+  assert.ok(await row(), 'pasif öğretmen hakedişi görünür');
+  assert.equal((await admin('POST', '/api/payouts', { teacher_id: t, month: m })).status, 200);
+});
+
 test('logo: yalnız küçük PNG/JPG/WEBP kabul edilir, girişte görünür', async () => {
   const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
   assert.equal((await teacher('PUT', '/api/settings', { logo: png })).status, 403);
@@ -298,7 +335,8 @@ test('kitaplık: PDF kitap, eserler, eserden ödev ve erişim', async () => {
 
 test('kitaplık: başkasının kitabından eser yalnız yönetici siler', async () => {
   const b = (await admin('POST', '/api/books', { title: 'Beyer', branch: 'Piyano' })).data;
-  const p = (await teacher('POST', `/api/books/${b.id}/pieces`, { title: 'No. 5', page: 3 })).data.pieces[0];
+  assert.equal((await teacher('POST', `/api/books/${b.id}/pieces`, { title: 'No. 5', page: 3 })).status, 403, 'başkasının kitabına eser eklenmez');
+  const p = (await admin('POST', `/api/books/${b.id}/pieces`, { title: 'No. 5', page: 3 })).data.pieces[0];
   assert.deepEqual([p.title, p.page], ['No. 5', 3]);
   assert.equal((await teacher('DELETE', `/api/pieces/${p.id}`)).status, 403);
   assert.equal((await teacher('DELETE', `/api/books/${b.id}`)).status, 403);

@@ -91,7 +91,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const set = settings();
     const out = {
       student: pub(s), parent: p ? { id: p.id, name: p.name, phone: p.phone } : null,
-      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n, cs.fee_type, cs.fee, cs.lessons, cs.months, cs.start, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and paid_on is not null) prepaid_paid, (select count(*) from attendance a where a.class_id = c.id and a.student_id = cs.student_id and a.status in ('G', 'Y', 'X') and a.date >= coalesce(cs.start, '')) used from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid),
+      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n, cs.fee_type, cs.fee, cs.lessons, cs.months, cs.start, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and paid_on is not null and id >= cs.inst_from) prepaid_paid, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and id >= cs.inst_from) prepaid_due, (select count(*) from attendance a where a.class_id = c.id and a.student_id = cs.student_id and a.status in ('G', 'Y', 'X') and a.date >= coalesce(cs.start, '')) used from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid),
       xp, ...level(xp),
       stars: Object.fromEntries(q('select level, stars from stars where student_id = ?', sid).map(r => [r.level, r.stars])),
       cards: q('select deck from cards where student_id = ?', sid).map(r => r.deck),
@@ -103,6 +103,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       criteria: criteriaFor(s.branch, set), term: set.term,
     };
     if (money) { out.installments = q('select i.*, c.name class_name from installments i left join classes c on c.id = i.class_id where i.student_id = ? order by i.due', sid); out.discounts = q('select * from student_discounts where student_id = ? order by id', sid); }
+    if (!money) for (const c of out.classes) { delete c.fee; delete c.prepaid_paid; delete c.prepaid_due; }
     return out;
   }
 
@@ -325,9 +326,12 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     tx(db, () => {
       run('update class_students set fee_type = ?, fee = ?, lessons = ?, months = ?, start = ? where class_id = ? and student_id = ?', type, fee, lessons, months, start, cid, sid);
       if (parts) {
+        run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
+        // indirim peşin toplamdan bir kez düşülür, sonra taksitlere bölünür (sabit TL indirim her parçada tekrarlanmaz)
         const no0 = q1('select coalesce(max(no), 0) m from installments where student_id = ?', sid).m, each = Math.round(fee / parts);
+        const tot = applyDiscounts(fee, discountsOf(sid)), eachD = Math.round(tot.discount / parts);
         for (let k = 0; k < parts; k++) {
-          const g = k === parts - 1 ? fee - each * (parts - 1) : each, { amount, discount } = applyDiscounts(g, discountsOf(sid));
+          const last = k === parts - 1, g = last ? fee - each * (parts - 1) : each, discount = last ? tot.discount - eachD * (parts - 1) : eachD, amount = g - discount;
           run('insert into installments(student_id, no, amount, gross, discount, due, class_id) values (?, ?, ?, ?, ?, ?, ?)', sid, no0 + k + 1, amount, g, discount, addMonths(start, k), cid);
         }
       }
@@ -389,8 +393,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const where = { late: 'i.paid_on is null and i.due < ?', soon: 'i.paid_on is null and i.due between ? and ?', paid: 'i.paid_on >= ?', all: '1 = 1' }[f] || '1 = 1';
     const args = { late: [t], soon: [t, addDays(t, 15)], paid: [addDays(t, -30)], all: [] }[f] || [];
     const sid = int(query.student_id);
-    return q(`select i.*, s.name student, s.active, p.name parent, p.phone, p.id parent_id from installments i join users s on s.id = i.student_id
-      left join users p on p.id = s.parent_id where ${where} ${sid ? 'and i.student_id = ' + sid : ''} ${f === 'late' ? 'and s.active = 1' : ''}
+    return q(`select i.*, s.name student, s.active, p.name parent, p.phone, p.id parent_id, c.name class_name from installments i join users s on s.id = i.student_id
+      left join users p on p.id = s.parent_id left join classes c on c.id = i.class_id where ${where} ${sid ? 'and i.student_id = ' + sid : ''} ${f === 'late' ? 'and s.active = 1' : ''}
       order by ${f === 'paid' ? 'i.paid_on desc' : 'i.due'} limit 500`, ...args);
   });
   route('POST', '/api/installments/plan', ['admin'], ({ body }) => {
@@ -451,7 +455,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       const tot = all.reduce((a, x) => a + x.fee, 0);
       return { collected: Math.round(tot ? got * e.fee / tot : got / (all.length || 1)), detail: got ? (all.length > 1 ? `tahsilat ${all.length} derse bölündü` : 'bu ay tahsil edilen') : 'bu ay tahsilat yok' };
     }
-    const paid = q1('select coalesce(sum(amount), 0) s from installments where class_id = ? and student_id = ? and paid_on is not null', e.class_id, e.student_id).s;
+    // paket/yıllık yenilenince eski dönemin ödemeleri sayılmaz (inst_from: yeni dönemin ilk taksiti)
+    const paid = q1('select coalesce(sum(amount), 0) s from installments where class_id = ? and student_id = ? and paid_on is not null and id >= ?', e.class_id, e.student_id, e.inst_from || 0).s;
     if (!paid) return { collected: 0, detail: 'peşin ödeme henüz alınmadı' };
     const from = e.start || '';
     if (e.fee_type === 'paket') {
@@ -465,7 +470,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     return { collected: Math.round(paid / m), detail: `${idx + 1}. ay / ${m}` };
   }
   function payroll(month) {
-    return q(`select * from users where role = 'teacher' and (active = 1 or id in (select teacher_id from payouts where month = ?)) order by name`, month).map(t => {
+    return q(`select * from users where role = 'teacher' order by name`).map(t => {
       const rates = Object.fromEntries(q('select student_id, percent from teacher_rates where teacher_id = ?', t.id).map(r => [r.student_id, r.percent]));
       const rows = q(`select u.id, u.name, c.id class_id, c.name class_name, cs.* from class_students cs join classes c on c.id = cs.class_id join users u on u.id = cs.student_id
         where c.teacher_id = ? and c.active = 1 order by u.name, c.name`, t.id).map(e => {
@@ -475,8 +480,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       const gross = rows.reduce((a, r) => a + r.share, 0), deductions = q('select * from deductions where teacher_id = ? and month = ? order by id', t.id, month);
       const dt = deductions.reduce((a, d) => a + d.amount, 0);
       return { teacher_id: t.id, name: t.name, default_rate: t.default_rate, rows, gross, deductions, deduction_total: dt, net: gross - dt,
-        payout: q1('select * from payouts where teacher_id = ? and month = ?', t.id, month) || null };
-    });
+        payout: q1('select * from payouts where teacher_id = ? and month = ?', t.id, month) || null, active: !!t.active };
+    }).filter(t => t.active || t.payout || t.gross || t.deductions.length);
   }
   route('GET', '/api/payroll', ['admin'], ({ query }) => { const m = isMonth(query.month) ? query.month : today().slice(0, 7); return { month: m, teachers: payroll(m) }; });
   route('PUT', '/api/teachers/:id/rates', ['admin'], ({ params, body }) => {
@@ -587,8 +592,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     return { ok: true };
   });
   // eserler tek tek ya da toplu eklenir: her satır "Eser adı ; sayfa" ya da "Eser adı ; 14-15"
-  route('POST', '/api/books/:id/pieces', STAFF, ({ params, body }) => {
-    const b = q1('select * from books where id = ?', int(params.id)); if (!b) throw notFound();
+  route('POST', '/api/books/:id/pieces', STAFF, ({ user, params, body }) => {
+    const b = myBook(user, int(params.id));
     const rows = [];
     const pg = v => { const n = int(v); return n >= 1 && n <= 5000 ? n : null; };
     for (const line of String(body.text ?? `${body.title ?? ''};${body.page ?? ''}`).split('\n').map(x => x.trim()).filter(Boolean).slice(0, 300)) {
@@ -786,12 +791,12 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       if (req.method !== 'GET' && req.headers['x-akademi'] !== '1') throw deny();
       const user = sessionUser(req);
       let m = /^\/api\/files\/(\d+)\/(\d+)$/.exec(path);
-      if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); return download(res, user, +m[1], +m[2]); }
+      if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); if (user.must_change) throw deny(); return download(res, user, +m[1], +m[2]); }
       m = /^\/api\/books\/(\d+)\/file$/.exec(path);
-      if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); return bookFile(res, user, +m[1]); }
+      if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); if (user.must_change) throw deny(); return bookFile(res, user, +m[1]); }
       if (m && req.method === 'PUT') { if (!STAFF.includes(user?.role) || user.must_change) throw deny(); return send(res, 200, await bookUpload(req, user, +m[1])); }
       m = /^\/api\/student\/upload\/(\d+)$/.exec(path);
-      if (m && req.method === 'PUT') { if (user?.role !== 'student') throw deny(); return send(res, 200, await upload(req, user, +m[1])); }
+      if (m && req.method === 'PUT') { if (user?.role !== 'student' || user.must_change) throw deny(); return send(res, 200, await upload(req, user, +m[1])); }
       if (path === '/api/backup' && req.method === 'GET') {
         if (user?.role !== 'admin') throw deny();
         const f = backup(db, dataDir); if (!f) throw bad('Bellek içi veritabanı yedeklenemez.');

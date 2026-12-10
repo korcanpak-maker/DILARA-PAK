@@ -58,8 +58,11 @@ async function loadLogo(v) {
   try { c = JSON.parse(localStorage.getItem('akademi-logo') || 'null'); } catch {}
   if (c?.v === v) LOGO = c.d;
   else {
-    try { LOGO = (await (await fetch('/api/logo')).json()).logo || ''; } catch { LOGO = ''; }
-    try { localStorage.setItem('akademi-logo', JSON.stringify({ v, d: LOGO })); } catch {}
+    try {
+      const r = await fetch('/api/logo'); if (!r.ok) throw 0;
+      LOGO = (await r.json()).logo || '';
+      try { localStorage.setItem('akademi-logo', JSON.stringify({ v, d: LOGO })); } catch {}
+    } catch { LOGO = ''; LOGO_V = null; } // indirilemezse önbelleğe yazılmaz, sonraki açılışta yeniden denenir
   }
   brand(LOGO);
 }
@@ -69,6 +72,7 @@ function brand(logo) {
   el.innerHTML = logo ? `<img src="${logo}" alt="">` : '♪';
   let ic = document.querySelector('link[rel=icon]');
   if (logo) { if (!ic) { ic = document.createElement('link'); ic.rel = 'icon'; document.head.append(ic); } ic.href = logo; }
+  else ic?.remove();
 }
 // seçilen resmi tarayıcıda küçültür (en fazla 600x300), saydamlık korunur
 function shrinkImage(file) {
@@ -89,6 +93,7 @@ function shrinkImage(file) {
 
 // ---------- giriş / kurulum ----------
 async function boot() {
+  PC = { kids: null, sel: null, msgs: [] };
   $('.sub').hidden = true; $('#userbox').innerHTML = ''; $('#who').textContent = '';
   try {
     const me = await fetch('/api/me', { headers: { 'x-akademi': '1' } });
@@ -197,8 +202,11 @@ function feeFields(p, c = {}) {
 }
 const feeBody = d => ({ fee_type: d.fee_type, fee: d.fee, lessons: d.lessons, months: d.months, start: d.start, installments: d.installments });
 function feeText(c) {
-  if (c.fee_type === 'paket') return `Paket: ${c.lessons} ders · ${tl(c.fee)} · ${Math.min(c.used, c.lessons)} ders yapıldı${c.prepaid_paid < c.fee ? ` · ödenen ${tl(c.prepaid_paid)}` : ''}`;
-  if (c.fee_type === 'yillik') return `Peşin: ${tl(c.fee)} · ${c.months} aya yayılır${c.prepaid_paid < c.fee ? ` · ödenen ${tl(c.prepaid_paid)}` : ''}`;
+  // öğretmene ücret gönderilmez (fee yok): yalnız ders/dönem bilgisi
+  const money = c.fee !== undefined, due = c.prepaid_due || c.fee, paid = money && c.prepaid_paid < due ? ` · ödenen ${tl(c.prepaid_paid)} / ${tl(due)}` : '';
+  if (c.fee_type === 'paket') return `Paket: ${c.lessons} ders${money ? ` · ${tl(c.fee)}` : ''} · ${Math.min(c.used, c.lessons)} ders yapıldı${paid}`;
+  if (c.fee_type === 'yillik') return `Peşin${money ? `: ${tl(c.fee)}` : ''} · ${c.months} aya yayılır${paid}`;
+  if (!money) return 'Aylık';
   return c.fee ? `Aylık ${tl(c.fee)}` : 'Aylık ücret yazılmadı';
 }
 async function newLesson(d, sid, name) {
