@@ -93,7 +93,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const set = settings();
     const out = {
       student: pub(s), parent: p ? { id: p.id, name: p.name, phone: p.phone } : null,
-      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n, cs.fee_type, cs.fee, cs.lessons, cs.months, cs.start, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and paid_on is not null and id >= cs.inst_from) prepaid_paid, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and id >= cs.inst_from) prepaid_due, (select count(*) from attendance a where a.class_id = c.id and a.student_id = cs.student_id and a.status in ('G', 'Y', 'X') and a.date >= coalesce(cs.start, '')) used from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid),
+      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.slots, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n, cs.fee_type, cs.fee, cs.lessons, cs.months, cs.start, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and paid_on is not null and id >= cs.inst_from) prepaid_paid, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and id >= cs.inst_from) prepaid_due, (select count(*) from attendance a where a.class_id = c.id and a.student_id = cs.student_id and a.status in ('G', 'Y', 'X') and a.date >= coalesce(cs.start, '')) used from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid).map(c => ({ ...c, times: slotsOf(c) })),
       xp, ...level(xp),
       stars: Object.fromEntries(q('select level, stars from stars where student_id = ?', sid).map(r => [r.level, r.stars])),
       cards: q('select deck from cards where student_id = ?', sid).map(r => r.deck),
@@ -203,9 +203,9 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       late: q1(`select coalesce(sum(amount), 0) s, count(*) n from installments i join users u on u.id = i.student_id where i.paid_on is null and i.due < ? and u.active = 1`, t),
       homework: { total: hw.n || 0, done: hw.d || 0 },
       branches,
-      lessons: q(`select c.*, u.name teacher, (select count(*) from class_students where class_id = c.id) n,
+      lessons: onDay(q(`select c.*, u.name teacher, (select count(*) from class_students where class_id = c.id) n,
         (select count(*) from attendance where class_id = c.id and date = ?) taken from classes c left join users u on u.id = c.teacher_id
-        where c.active = 1 and c.day = ? order by c.time`, t, wd),
+        where c.active = 1`, t), wd),
       messages: q('select m.*, u.name to_name from messages m left join users u on u.id = m.user_id order by m.id desc limit 6'),
     };
   });
@@ -283,7 +283,11 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   });
 
   // ----- dersler -----
-  const classOut = c => ({ ...c, students: q('select u.id, u.name from class_students cs join users u on u.id = cs.student_id where cs.class_id = ? order by u.name', c.id) });
+  // ders saatleri: ana gün/saat + ek günler. onDay: o haftanın gününde dersi olanlar, saat o günün saatiyle
+  const slotsOf = c => [{ day: c.day, time: c.time }, ...String(c.slots || '').split(',').filter(Boolean).map(x => { const [d, t] = x.split(' '); return { day: +d, time: t }; })]
+    .sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
+  const onDay = (list, wd) => list.flatMap(c => slotsOf(c).filter(x => x.day === wd).slice(0, 1).map(x => ({ ...c, time: x.time }))).sort((a, b) => a.time.localeCompare(b.time));
+  const classOut = c => ({ ...c, times: slotsOf(c), students: q('select u.id, u.name from class_students cs join users u on u.id = cs.student_id where cs.class_id = ? order by u.name', c.id) });
   route('GET', '/api/classes', STAFF, ({ user }) => q(`select c.*, u.name teacher from classes c left join users u on u.id = c.teacher_id
     where c.active = 1 ${user.role === 'teacher' ? 'and c.teacher_id = ' + user.id : ''} order by c.day, c.time`).map(classOut));
   function saveClass(body, id) {
@@ -292,10 +296,18 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (!(day >= 1 && day <= 7)) throw bad('Gün geçersiz.');
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw bad('Saat SS:DD biçiminde olmalı.');
     if (getUser(tid)?.role !== 'teacher') throw bad('Öğretmen seçin.');
-    const a = [name, str(body.branch, 40), tid, day, time, Math.min(240, Math.max(15, int(body.minutes) || 45)), str(body.room, 40)];
+    const extra = [];
+    for (const x of Array.isArray(body.extra) ? body.extra.slice(0, 6) : []) {
+      const d = int(x?.day), t = str(x?.time, 5);
+      if (!(d >= 1 && d <= 7)) continue;
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw bad('Ek günün saati SS:DD biçiminde olmalı.');
+      if (d === day || extra.some(e => e.startsWith(d + ' '))) throw bad('Aynı gün iki kez seçilmiş; her gün bir kez seçilebilir.');
+      extra.push(d + ' ' + t);
+    }
+    const a = [name, str(body.branch, 40), tid, day, time, Math.min(240, Math.max(15, int(body.minutes) || 45)), str(body.room, 40), extra.join(',')];
     return tx(db, () => {
-      if (id) { if (!q1('select 1 from classes where id = ?', id)) throw notFound(); run('update classes set name=?, branch=?, teacher_id=?, day=?, time=?, minutes=?, room=? where id = ?', ...a, id); }
-      else id = Number(run('insert into classes(name, branch, teacher_id, day, time, minutes, room) values (?,?,?,?,?,?,?)', ...a).lastInsertRowid);
+      if (id) { if (!q1('select 1 from classes where id = ?', id)) throw notFound(); run('update classes set name=?, branch=?, teacher_id=?, day=?, time=?, minutes=?, room=?, slots=? where id = ?', ...a, id); }
+      else id = Number(run('insert into classes(name, branch, teacher_id, day, time, minutes, room, slots) values (?,?,?,?,?,?,?,?)', ...a).lastInsertRowid);
       if (Array.isArray(body.student_ids)) {
         const keep = [...new Set(body.student_ids.map(int))].filter(sid => getUser(sid)?.role === 'student');
         // ücret bilgisi kalsın diye yalnız çıkarılanlar silinir
@@ -350,8 +362,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   // ----- yoklama -----
   route('GET', '/api/lessons', STAFF, ({ user, query }) => {
     const date = isDate(query.date) ? query.date : today();
-    return { date, lessons: q(`select c.*, u.name teacher from classes c left join users u on u.id = c.teacher_id where c.active = 1 and c.day = ?
-      ${user.role === 'teacher' ? 'and c.teacher_id = ' + user.id : ''} order by c.time`, weekday(date)).map(c => ({
+    return { date, lessons: onDay(q(`select c.*, u.name teacher from classes c left join users u on u.id = c.teacher_id where c.active = 1
+      ${user.role === 'teacher' ? 'and c.teacher_id = ' + user.id : ''}`), weekday(date)).map(c => ({
         ...c, marks: Object.fromEntries(q('select student_id, status from attendance where class_id = ? and date = ?', c.id, date).map(r => [r.student_id, r.status])),
         students: q('select u.id, u.name from class_students cs join users u on u.id = cs.student_id where cs.class_id = ? and u.active = 1 order by u.name', c.id) })) };
   });

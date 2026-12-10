@@ -370,3 +370,26 @@ test('hazır kitaplar: açılışta eserleriyle eklenir, PDF açılır, silinen 
   assert.ok(!again.db.prepare("select 1 from books where catalog = 'czerny-599'").get(), 'silinen kitap geri eklenmez');
   assert.equal(again.db.prepare("select count(*) n from books where catalog = 'hanon'").get().n, 1, 'iki kez eklenmez');
 });
+
+test('haftada birden çok gün: ders her gününde kendi saatiyle görünür, yoklama o gün alınır', async () => {
+  const t = today(), wd = new Date(t + 'T12:00').getDay() || 7, d2 = wd % 7 + 1, d3 = (wd + 1) % 7 + 1;
+  const r = await admin('POST', '/api/classes', { name: 'Keman · çok gün', branch: 'Keman', teacher_id: S.teacher.user.id, day: d2, time: '10:00',
+    extra: [{ day: wd, time: '18:30' }, { day: d3, time: '09:15' }, { day: '', time: '' }], student_ids: [S.student.user.id] });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.times.length, 3);
+  assert.deepEqual(r.data.times.find(x => x.day === wd), { day: wd, time: '18:30' });
+  // bugünün dersleri: ek gün bugünse ders bugünün saatiyle gelir
+  const ls = (await teacher('GET', '/api/lessons')).data.lessons.find(l => l.id === r.data.id);
+  assert.ok(ls, 'ek günü bugün olan ders bugünün listesinde');
+  assert.equal(ls.time, '18:30');
+  assert.ok((await admin('GET', '/api/overview')).data.lessons.some(l => l.id === r.data.id && l.time === '18:30'));
+  assert.equal((await teacher('POST', '/api/attendance', { class_id: r.data.id, date: t, marks: { [S.student.user.id]: 'G' } })).status, 200);
+  // aynı gün iki kez seçilemez, saat biçimi denetlenir
+  assert.equal((await admin('PUT', `/api/classes/${r.data.id}`, { name: 'K', branch: 'Keman', teacher_id: S.teacher.user.id, day: d2, time: '10:00', extra: [{ day: d2, time: '11:00' }] })).status, 400);
+  assert.equal((await admin('PUT', `/api/classes/${r.data.id}`, { name: 'K', branch: 'Keman', teacher_id: S.teacher.user.id, day: d2, time: '10:00', extra: [{ day: wd, time: '25:00' }] })).status, 400);
+  // ek gün kaldırılınca bugünden düşer; öğrenci kartında günler listelenir
+  const u = await admin('PUT', `/api/classes/${r.data.id}`, { name: 'Keman · çok gün', branch: 'Keman', teacher_id: S.teacher.user.id, day: d2, time: '10:00', extra: [] });
+  assert.equal(u.data.times.length, 1);
+  assert.ok(!(await teacher('GET', '/api/lessons')).data.lessons.some(l => l.id === r.data.id));
+  await admin('DELETE', `/api/classes/${r.data.id}`);
+});
