@@ -55,6 +55,37 @@ window.fetch = (input, init = {}) => {
 };
 const j = async (m, u, b) => { const r = await call(m, u, { 'x-akademi': '1', 'content-type': 'application/json' }, b === undefined ? undefined : JSON.stringify(b)); const d = await r.json(); if (!r.ok) throw new Error(u + ': ' + d.error); return d; };
 
+// ---------- örnek kitaplar: küçük, gerçek PDF'ler üretilir ----------
+function makePdf(title, pages) {
+  const e = t => t.replace(/[\\()]/g, m => '\\' + m), n = pages.length, font = 3 + 2 * n, o = [];
+  o[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  o[2] = `<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + 2 * i} 0 R`).join(' ')}] /Count ${n} >>`;
+  pages.forEach((lines, i) => {
+    let c = `BT /F1 11 Tf 60 800 Td (${e(title)}  -  sayfa ${i + 1}) Tj ET\n`;
+    lines.forEach((l, j) => { const y = 740 - j * 190; c += `BT /F1 20 Tf 60 ${y} Td (${e(l)}) Tj ET\n0.6 w\n`; for (let k = 0; k < 5; k++) c += `60 ${y - 40 - k * 9} m 535 ${y - 40 - k * 9} l S\n`; for (let k = 0; k < 5; k++) c += `60 ${y - 110 - k * 9} m 535 ${y - 110 - k * 9} l S\n`; });
+    o[3 + 2 * i] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${4 + 2 * i} 0 R >>`;
+    o[4 + 2 * i] = `<< /Length ${c.length} >>\nstream\n${c}endstream`;
+  });
+  o[font] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+  let out = '%PDF-1.4\n'; const off = [];
+  for (let k = 1; k < o.length; k++) { off[k] = out.length; out += `${k} 0 obj\n${o[k]}\nendobj\n`; }
+  const x = out.length;
+  out += `xref\n0 ${o.length}\n0000000000 65535 f \n${off.slice(1).map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${o.length} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+  return Buffer.from(out, 'latin1');
+}
+const SAMPLE_BOOKS = {
+  'ornek-czerny.pdf': ['Czerny - Op. 599 (onizleme ornegi)', 'Piyano', Array.from({ length: 12 }, (_, i) => [`No. ${2 * i + 1}`, `No. ${2 * i + 2}`])],
+  'ornek-beyer.pdf': ['Beyer - Op. 101 (onizleme ornegi)', 'Piyano', Array.from({ length: 8 }, (_, i) => [`No. ${2 * i + 1}`, `No. ${2 * i + 2}`])],
+};
+// bellekteki dosyalar sayfa yenilenince silinir; örnek PDF'ler her açılışta yeniden yazılır
+async function restoreSamples() {
+  const fs = await import('node:fs');
+  for (const [key, [t, , pages]] of Object.entries(SAMPLE_BOOKS)) {
+    const path = app.uploads + '/' + key;
+    if (!fs.existsSync(path)) { const w = fs.createWriteStream(path); w.write(makePdf(t, pages)); w.end(); }
+  }
+}
+
 // ---------- örnek okul ----------
 async function seed() {
   const { hashPass, today, addDays } = await import('./server/db.js');
@@ -83,6 +114,16 @@ async function seed() {
   const pat = { Defne: 'GGYGGMG', Zeynep: 'GGGGYGG', Mira: 'GGGGGGG', Kerem: 'GXGGYGX', Ada: 'GGMGGGY', Nehir: 'GGGGGGG', Duru: 'GYGGGGG', Arda: 'GGXGGGG', Elif: 'GGGGGGG' };
   for (const [k, names] of [['pd', ['Defne']], ['sol', ['Defne', 'Zeynep', 'Mira', 'Kerem']], ['res', ['Ada', 'Nehir', 'Duru']], ['git', ['Kerem', 'Arda']], ['ke', ['Elif']]])
     for (let w = 1; w <= 7; w++) await j('POST', '/api/attendance', { class_id: C[k], date: addDays(T, -7 * w), marks: Object.fromEntries(names.map(n => [S[n].id, pat[n][w - 1]])) });
+  // kitaplık: iki örnek piyano kitabı ve eserleri
+  await restoreSamples();
+  const BK = {};
+  for (const [key, [t, br, pages]] of Object.entries(SAMPLE_BOOKS)) {
+    const b = await j('POST', '/api/books', { title: t.replace(' (onizleme ornegi)', '').replace(' - ', ' · '), branch: br });
+    run('update books set file_key = ?, file_name = ?, size = ? where id = ?', key, key, makePdf(t, pages).length, b.id);
+    const text = pages.flatMap((p, i) => p.map(x => `${x} ; ${i + 1}`)).join('\n');
+    BK[key] = (await j('POST', `/api/books/${b.id}/pieces`, { text })).pieces;
+  }
+  const no12 = BK['ornek-czerny.pdf'].find(p => p.title === 'No. 12');
   // indirimler (taksit planından önce, planda kendiliğinden düşülür)
   for (const [n, name, kind, value] of [['Mira', 'Çift dal indirimi', 'percent', 10], ['Kerem', 'Arkadaş indirimi', 'percent', 5], ['Nehir', 'Kardeş indirimi', 'percent', 10], ['Duru', 'Burs', 'amount', 250]])
     await j('POST', `/api/students/${S[n].id}/discounts`, { name, kind, value });
@@ -108,7 +149,7 @@ async function seed() {
   await as('5320000010', async () => {
     H.n1 = (await j('POST', '/api/homework', { title: 'Nota okuma seviyesini geç', type: 'oyun', level: 1, due: addDays(T, 2), student_ids: ids('Defne', 'Zeynep', 'Mira', 'Kerem') })).id;
     H.ear = (await j('POST', '/api/homework', { title: 'Kulak eğitimi seviyesini geç', type: 'oyun', level: 3, due: addDays(T, 5), student_ids: ids('Defne', 'Zeynep', 'Mira') })).id;
-    H.pr = (await j('POST', '/api/homework', { title: 'Czerny Op. 599 No. 12, bu hafta 120 dakika', type: 'pratik', target: 120, due: addDays(T, 4), student_ids: ids('Defne', 'Zeynep') })).id;
+    H.pr = (await j('POST', '/api/homework', { title: 'Czerny Op. 599 No. 12, bu hafta 120 dakika', piece_id: no12.id, type: 'pratik', target: 120, due: addDays(T, 4), student_ids: ids('Defne', 'Zeynep') })).id;
     H.kt = (await j('POST', '/api/homework', { title: 'Tempo terimleri destesini bitir', type: 'kart', deck: 'tempo', due: addDays(T, 3), student_ids: ids('Defne', 'Mira', 'Kerem') })).id;
     await j('POST', '/api/homework', { title: 'Do majör gamı söyle, ses kaydını yükle', type: 'dosya', due: addDays(T, 6), student_ids: ids('Defne', 'Zeynep', 'Mira', 'Kerem') });
     for (const [n, d, note] of [['Defne', { Teknik: 4, Ritim: 5, 'Müzikalite': 4, 'Nota okuma': 5, 'Çalışma düzeni': 4 }, 'Defne parmak bağımsızlığında çok ilerledi. Sol el eşliklerinde acele ediyor; metronomla 72’de çalışmasını öneriyorum.'],
@@ -161,6 +202,15 @@ bar.addEventListener('click', async e => {
   if (b.id === 'pvreset') { try { localStorage.removeItem(STORE); sessionStorage.removeItem(STORE + '-sid'); } catch {} location.reload(); }
 });
 // dosya indirme ve yedek önizlemede çalışmaz
+document.addEventListener('click', async e => {
+  const a = e.target.closest('a[href^="/api/books/"]'); if (!a) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const [path, hash] = a.getAttribute('href').split('#'), r = await call('GET', path);
+  if (!r.ok) return note('Bu PDF önizlemede açılamadı (sayfa yenilenince önizlemeye yüklenen dosyalar silinir).');
+  const url = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'application/pdf' }));
+  const w = window.open(url + (hash ? '#' + hash : ''), '_blank');
+  if (!w) { const d = document.createElement('a'); d.href = url; d.download = 'kitap.pdf'; d.click(); note('Tarayıcı yeni sekmeyi engelledi; PDF indirildi.'); }
+}, true);
 document.addEventListener('click', e => { const a = e.target.closest('a[href^="/api/"]'); if (a) { e.preventDefault(); note('Önizlemede dosya indirilemez; gerçek sistemde öğretmen yüklenen kaydı indirir.'); } }, true);
 
 (async () => {
@@ -170,7 +220,7 @@ document.addEventListener('click', e => { const a = e.target.closest('a[href^="/
     const { createApp } = await import('./server/server.js');
     app = createApp({ dataDir: ':memory:' });
     if (!globalThis.__DB.restored) { note('Örnek okul verileri oluşturuluyor…'); sid = ''; defne = await seed(); save(); }
-    else { try { defne = localStorage.getItem(STORE + '-defne') || defne; } catch {} }
+    else { try { defne = localStorage.getItem(STORE + '-defne') || defne; } catch {} await restoreSamples(); }
     const who = (await call('GET', '/api/me')).ok;
     if (!who) bar.querySelector('[data-role=admin]').click();
     else note('Bir rol seçin. Değişiklikleriniz yalnız bu tarayıcıda saklanır.');

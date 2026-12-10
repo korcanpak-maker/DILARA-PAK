@@ -10,6 +10,7 @@ import { openDb, tx, hashPass, checkPass, tempPass, today, addDays, addMonths, w
 const HERE = dirname(fileURLToPath(import.meta.url));
 const LEVELS = 5, DECKS = ['tempo', 'nuans', 'calgi', 'resim', 'aralik'];
 const UPLOAD_MAX = 25 * 1024 * 1024;
+const BOOK_MAX = 150 * 1024 * 1024;
 const UPLOAD_EXT = new Set(['mp3', 'm4a', 'wav', 'ogg', 'aac', 'webm', 'mp4', 'mov', '3gp', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'pdf']);
 const SESSION_DAYS = 30;
 
@@ -73,11 +74,12 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     return n;
   }
   const hwMinutes = (hw, sid) => q1('select coalesce(sum(minutes), 0) m from practice where student_id = ? and date between ? and ?', sid, hw.created_at.slice(0, 10), hw.due).m;
+  const pieceOf = id => id ? q1(`select p.id, p.title, p.page, p.end_page, b.id book_id, b.title book, b.file_key is not null has_file from pieces p join books b on b.id = p.book_id where p.id = ?`, id) || null : null;
   function homeworkOf(sid) {
     return q(`select h.*, hs.done_at, hs.file_name, u.name teacher from homework h join homework_students hs on hs.hw_id = h.id
       left join users u on u.id = h.teacher_id where hs.student_id = ? order by (hs.done_at is not null), h.due desc limit 60`, sid)
       .map(h => ({ id: h.id, title: h.title, type: h.type, level: h.level, deck: h.deck, target: h.target, due: h.due, teacher: h.teacher,
-        done: !!h.done_at, done_at: h.done_at, file_name: h.file_name, minutes: h.type === 'pratik' ? hwMinutes(h, sid) : undefined }));
+        done: !!h.done_at, done_at: h.done_at, file_name: h.file_name, minutes: h.type === 'pratik' ? hwMinutes(h, sid) : undefined, piece: pieceOf(h.piece_id) }));
   }
   function summary(sid, { money = false } = {}) {
     const s = getUser(sid), p = s.parent_id ? getUser(s.parent_id) : null;
@@ -519,13 +521,15 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
 
   // ----- ödevler -----
   function hwOut(h) {
-    return { ...h, students: q(`select u.id, u.name, hs.done_at, hs.file_name from homework_students hs join users u on u.id = hs.student_id where hs.hw_id = ? order by u.name`, h.id)
+    return { ...h, piece: pieceOf(h.piece_id), students: q(`select u.id, u.name, hs.done_at, hs.file_name from homework_students hs join users u on u.id = hs.student_id where hs.hw_id = ? order by u.name`, h.id)
       .map(s => ({ ...s, done: !!s.done_at, minutes: h.type === 'pratik' ? hwMinutes(h, s.id) : undefined })) };
   }
   route('GET', '/api/homework', STAFF, ({ user }) => q(`select h.*, u.name teacher from homework h left join users u on u.id = h.teacher_id
     ${user.role === 'teacher' ? 'where h.teacher_id = ' + user.id : ''} order by h.id desc limit 100`).map(hwOut));
   route('POST', '/api/homework', STAFF, ({ user, body }) => {
-    const title = str(body.title, 160), type = body.type;
+    const piece = body.piece_id ? pieceOf(int(body.piece_id)) : null;
+    if (body.piece_id && !piece) throw bad('Seçilen eser bulunamadı.');
+    const title = str(body.title, 160) || (piece ? `${piece.book} · ${piece.title}` : ''), type = body.type;
     if (!title) throw bad('Ödev başlığı gerekli.');
     if (!['oyun', 'pratik', 'dosya', 'kart'].includes(type)) throw bad('Ödev türü geçersiz.');
     const lvl = type === 'oyun' ? int(body.level) : null, deck = type === 'kart' ? str(body.deck, 20) : null, target = type === 'pratik' ? int(body.target) : null;
@@ -537,7 +541,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const ids = [...new Set((body.student_ids || []).map(int))].filter(id => getUser(id)?.role === 'student' && (!allowed || allowed.has(id)));
     if (!ids.length) throw bad('En az bir öğrenci seçin.');
     const out = tx(db, () => {
-      const id = Number(run('insert into homework(teacher_id, title, type, level, deck, target, due, created_at) values (?,?,?,?,?,?,?,?)', user.id, title, type, lvl, deck, target, body.due, today() + 'T' + new Date().toISOString().slice(11)).lastInsertRowid);
+      const id = Number(run('insert into homework(teacher_id, title, type, level, deck, target, due, created_at, piece_id) values (?,?,?,?,?,?,?,?,?)', user.id, title, type, lvl, deck, target, body.due, today() + 'T' + new Date().toISOString().slice(11), piece?.id ?? null).lastInsertRowid);
       for (const sid of ids) run('insert into homework_students(hw_id, student_id) values (?, ?)', id, sid);
       return hwOut(q1('select * from homework where id = ?', id));
     });
@@ -554,6 +558,80 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     tx(db, () => { run('delete from homework_students where hw_id = ?', h.id); run('delete from homework where id = ?', h.id); });
     return { ok: true };
   });
+
+  // ----- kitaplık: PDF kitaplar ve içindeki eserler -----
+  const bookOut = b => ({ ...b, file_key: undefined, has_file: !!b.file_key, pieces: q('select * from pieces where book_id = ? order by coalesce(page, 99999), id', b.id),
+    used: q1('select count(*) n from homework h join pieces p on p.id = h.piece_id where p.book_id = ?', b.id).n });
+  const myBook = (user, id) => { const b = q1('select * from books where id = ?', id); if (!b) throw notFound(); if (user.role !== 'admin' && b.uploaded_by !== user.id) throw new HttpError(403, 'Bu kitabı yalnız yükleyen öğretmen ya da yönetici değiştirebilir.'); return b; };
+  route('GET', '/api/books', STAFF, () => q(`select b.*, u.name uploader from books b left join users u on u.id = b.uploaded_by order by b.branch, b.title`).map(bookOut));
+  route('POST', '/api/books', STAFF, ({ user, body }) => {
+    const title = str(body.title, 120); if (!title) throw bad('Kitap adı gerekli.');
+    const id = Number(run('insert into books(title, branch, uploaded_by, created_at) values (?, ?, ?, ?)', title, str(body.branch, 40), user.id, new Date().toISOString()).lastInsertRowid);
+    return bookOut(q1('select * from books where id = ?', id));
+  });
+  route('PUT', '/api/books/:id', STAFF, ({ user, params, body }) => {
+    const b = myBook(user, int(params.id)), title = body.title !== undefined ? str(body.title, 120) : b.title;
+    if (!title) throw bad('Kitap adı gerekli.');
+    run('update books set title = ?, branch = ? where id = ?', title, body.branch !== undefined ? str(body.branch, 40) : b.branch, b.id);
+    return bookOut(q1('select * from books where id = ?', b.id));
+  });
+  route('DELETE', '/api/books/:id', STAFF, ({ user, params }) => {
+    const b = myBook(user, int(params.id));
+    if (b.file_key) try { unlinkSync(join(uploads, b.file_key)); } catch {}
+    tx(db, () => { run('update homework set piece_id = null where piece_id in (select id from pieces where book_id = ?)', b.id); run('delete from pieces where book_id = ?', b.id); run('delete from books where id = ?', b.id); });
+    return { ok: true };
+  });
+  // eserler tek tek ya da toplu eklenir: her satır "Eser adı ; sayfa" ya da "Eser adı ; 14-15"
+  route('POST', '/api/books/:id/pieces', STAFF, ({ params, body }) => {
+    const b = q1('select * from books where id = ?', int(params.id)); if (!b) throw notFound();
+    const rows = [];
+    const pg = v => { const n = int(v); return n >= 1 && n <= 5000 ? n : null; };
+    for (const line of String(body.text ?? `${body.title ?? ''};${body.page ?? ''}`).split('\n').map(x => x.trim()).filter(Boolean).slice(0, 300)) {
+      const m = /^(.*?)(?:\s*[;\t|]\s*(?:s\.?\s*)?(\d+)(?:\s*[-–]\s*(\d+))?)?\s*$/i.exec(line);
+      const title = str(m[1].replace(/[;|]+$/, ''), 120); if (!title) continue;
+      const page = pg(m[2]), end = pg(m[3]);
+      rows.push([title, page, end && page && end >= page ? end : null]);
+    }
+    if (!rows.length) throw bad('Eser adı yazın. Toplu eklemede her satıra “Eser adı ; sayfa” yazın.');
+    tx(db, () => { for (const r of rows) run('insert into pieces(book_id, title, page, end_page) values (?, ?, ?, ?)', b.id, ...r); });
+    return bookOut(b);
+  });
+  route('DELETE', '/api/pieces/:id', STAFF, ({ user, params }) => {
+    const p = q1('select * from pieces where id = ?', int(params.id)); if (!p) throw notFound();
+    myBook(user, p.book_id);
+    tx(db, () => { run('update homework set piece_id = null where piece_id = ?', p.id); run('delete from pieces where id = ?', p.id); });
+    return { ok: true };
+  });
+  async function bookUpload(req, user, id) {
+    const b = myBook(user, id);
+    if (+req.headers['content-length'] > BOOK_MAX) throw new HttpError(413, 'PDF 150 MB’den büyük olamaz.');
+    const name = str(decodeURIComponent(req.headers['x-file-name'] || 'kitap.pdf'), 120).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+    if (extname(name).toLowerCase() !== '.pdf') throw bad('Yalnız PDF dosyası yüklenebilir.');
+    const key = `kitap-${b.id}-${randomBytes(6).toString('hex')}.pdf`, path = join(uploads, key);
+    let size = 0, first = true, notPdf = false;
+    req.on('data', c => {
+      if (first) { first = false; notPdf = !Buffer.from(c).subarray(0, 5).toString('latin1').startsWith('%PDF'); }
+      size += c.length; if (size > BOOK_MAX) req.destroy(new HttpError(413, 'PDF 150 MB’den büyük olamaz.'));
+    });
+    try { await pipeline(req, createWriteStream(path)); } catch (e) { try { unlinkSync(path); } catch {} throw e instanceof HttpError ? e : bad('Yükleme yarıda kesildi.'); }
+    if (first || !size || notPdf) { try { unlinkSync(path); } catch {} throw bad(notPdf ? 'Dosya geçerli bir PDF değil.' : 'Dosya boş.'); }
+    if (b.file_key) try { unlinkSync(join(uploads, b.file_key)); } catch {}
+    run('update books set file_key = ?, file_name = ?, size = ? where id = ?', key, name, size, b.id);
+    return bookOut(q1('select * from books where id = ?', b.id));
+  }
+  // PDF'i yönetici ve öğretmenler, öğrenci ve veli ise yalnız bu kitaptan ödev aldıysa açar
+  function bookFile(res, user, id) {
+    const b = q1('select * from books where id = ?', id); if (!b?.file_key) throw notFound();
+    if (!STAFF.includes(user.role)) {
+      const ok = q1(`select 1 from homework h join pieces p on p.id = h.piece_id join homework_students hs on hs.hw_id = h.id join users s on s.id = hs.student_id
+        where p.book_id = ? and (s.id = ? or s.parent_id = ?) limit 1`, b.id, user.id, user.id);
+      if (!ok) throw deny();
+    }
+    const path = join(uploads, b.file_key); if (!existsSync(path)) throw notFound();
+    res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': statSync(path).size, 'Cache-Control': 'private, max-age=3600',
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(b.file_name || 'kitap.pdf')}`, 'X-Content-Type-Options': 'nosniff' });
+    createReadStream(path).pipe(res);
+  }
 
   // ----- karne -----
   route('PUT', '/api/grades', STAFF, ({ user, body }) => {
@@ -693,6 +771,9 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       const user = sessionUser(req);
       let m = /^\/api\/files\/(\d+)\/(\d+)$/.exec(path);
       if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); return download(res, user, +m[1], +m[2]); }
+      m = /^\/api\/books\/(\d+)\/file$/.exec(path);
+      if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); return bookFile(res, user, +m[1]); }
+      if (m && req.method === 'PUT') { if (!STAFF.includes(user?.role) || user.must_change) throw deny(); return send(res, 200, await bookUpload(req, user, +m[1])); }
       m = /^\/api\/student\/upload\/(\d+)$/.exec(path);
       if (m && req.method === 'PUT') { if (user?.role !== 'student') throw deny(); return send(res, 200, await upload(req, user, +m[1])); }
       if (path === '/api/backup' && req.method === 'GET') {
@@ -719,7 +800,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       send(res, e.status || 500, { error: e instanceof HttpError ? e.message : 'Sunucu hatası. Lütfen tekrar deneyin.', must_change: e.must_change || undefined });
     }
   }
-  return { db, handler, backupNow: () => backup(db, dataDir) };
+  return { db, handler, uploads, backupNow: () => backup(db, dataDir) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

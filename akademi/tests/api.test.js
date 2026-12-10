@@ -264,3 +264,38 @@ test('logo: yalnız küçük PNG/JPG/WEBP kabul edilir, girişte görünür', as
   assert.equal((await admin('PUT', '/api/settings', { logo: '' })).status, 200);
   assert.equal((await other('GET', '/api/setup')).data.logo, '');
 });
+
+test('kitaplık: PDF kitap, eserler, eserden ödev ve erişim', async () => {
+  const pdf = new TextEncoder().encode('%PDF-1.4\n% örnek\n%%EOF');
+  const b = await teacher('POST', '/api/books', { title: 'Czerny Op. 599', branch: 'Piyano' });
+  assert.equal(b.status, 200); const bid = b.data.id;
+  assert.equal((await student('POST', '/api/books', { title: 'x' })).status, 403);
+  assert.equal((await teacher('PUT', `/api/books/${bid}/file`, new TextEncoder().encode('merhaba'), { 'content-type': 'application/octet-stream', 'x-file-name': 'a.pdf' })).status, 400, 'PDF olmayan reddedilir');
+  assert.equal((await teacher('PUT', `/api/books/${bid}/file`, pdf, { 'content-type': 'application/octet-stream', 'x-file-name': 'a.txt' })).status, 400);
+  const up = await teacher('PUT', `/api/books/${bid}/file`, pdf, { 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent('Czerny 599.pdf') });
+  assert.equal(up.status, 200, JSON.stringify(up.data)); assert.equal(up.data.has_file, true);
+  const pc = await teacher('POST', `/api/books/${bid}/pieces`, { text: 'No. 1 ; 3\nNo. 12; s.14-15\nAlıştırma\n  \n' });
+  assert.deepEqual(pc.data.pieces.map(p => [p.title, p.page, p.end_page]), [['No. 1', 3, null], ['No. 12', 14, 15], ['Alıştırma', null, null]]);
+  assert.equal((await student('GET', `/api/books/${bid}/file`)).status, 403, 'ödev almadan açılmaz');
+  const no12 = pc.data.pieces.find(p => p.title === 'No. 12');
+  const hw = await teacher('POST', '/api/homework', { title: '', type: 'pratik', target: 60, due: addDays(today(), 7), piece_id: no12.id, student_ids: [S.student.user.id] });
+  assert.equal(hw.status, 200, JSON.stringify(hw.data)); assert.equal(hw.data.title, 'Czerny Op. 599 · No. 12');
+  const mine = (await student('GET', '/api/student')).data.homework.find(h => h.id === hw.data.id);
+  assert.deepEqual([mine.piece.book_id, mine.piece.page, mine.piece.has_file], [bid, 14, 1]);
+  const f = await student('GET', `/api/books/${bid}/file`);
+  assert.equal(f.status, 200); assert.equal(new TextDecoder().decode(f.data).slice(0, 5), '%PDF-');
+  const np = (await admin('POST', `/api/users/${S.parent.user.id}/reset`)).data.password;
+  await parent('POST', '/api/login', { login: '5320000020', password: np }); await parent('POST', '/api/me/password', { old: np, new: 'veli12345' });
+  assert.equal((await parent('GET', `/api/books/${bid}/file`)).status, 200, 'veli de açar');
+  assert.equal((await admin('DELETE', `/api/books/${bid}`)).status, 200);
+  assert.equal((await student('GET', '/api/student')).data.homework.find(h => h.id === hw.data.id).piece, null, 'kitap silinince ödev kalır');
+});
+
+test('kitaplık: başkasının kitabından eser yalnız yönetici siler', async () => {
+  const b = (await admin('POST', '/api/books', { title: 'Beyer', branch: 'Piyano' })).data;
+  const p = (await teacher('POST', `/api/books/${b.id}/pieces`, { title: 'No. 5', page: 3 })).data.pieces[0];
+  assert.deepEqual([p.title, p.page], ['No. 5', 3]);
+  assert.equal((await teacher('DELETE', `/api/pieces/${p.id}`)).status, 403);
+  assert.equal((await teacher('DELETE', `/api/books/${b.id}`)).status, 403);
+  assert.equal((await admin('DELETE', `/api/pieces/${p.id}`)).status, 200);
+});

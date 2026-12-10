@@ -107,8 +107,8 @@ function vChangePw() {
 
 // ---------- yönlendirme ----------
 const TABS = {
-  admin: [['genel', 'Genel bakış'], ['ogrenciler', 'Öğrenciler'], ['dersler', 'Ders programı'], ['taksitler', 'Taksitler'], ['hakedis', 'Öğretmen ödemeleri'], ['odevler', 'Ödevler'], ['ogretmenler', 'Öğretmenler'], ['mesajlar', 'Mesajlar'], ['ayarlar', 'Ayarlar']],
-  teacher: [['yoklama', 'Yoklama'], ['ogrencilerim', 'Öğrencilerim'], ['odevler', 'Ödevler'], ['hesap', 'Hesabım']],
+  admin: [['genel', 'Genel bakış'], ['ogrenciler', 'Öğrenciler'], ['dersler', 'Ders programı'], ['taksitler', 'Taksitler'], ['hakedis', 'Öğretmen ödemeleri'], ['odevler', 'Ödevler'], ['kitaplik', 'Kitaplık'], ['ogretmenler', 'Öğretmenler'], ['mesajlar', 'Mesajlar'], ['ayarlar', 'Ayarlar']],
+  teacher: [['yoklama', 'Yoklama'], ['ogrencilerim', 'Öğrencilerim'], ['odevler', 'Ödevler'], ['kitaplik', 'Kitaplık'], ['hesap', 'Hesabım']],
   student: [['yol', 'Seviye yolu'], ['kartlar', 'Hafıza kartları'], ['odevlerim', 'Ödevlerim'], ['pratik', 'Pratik günlüğü'], ['hesap', 'Hesabım']],
   parent: [['durum', 'Durum'], ['odemeler', 'Ödemeler'], ['mesajlar', 'Mesajlar'], ['hesap', 'Hesabım']],
 };
@@ -124,6 +124,7 @@ async function route() {
   $('#sub').innerHTML = TABS[ME.role].map(([k, l]) => `<button role="tab" data-act="tab" data-t="${k}" aria-selected="${k === t}">${l}</button>`).join('');
   $('#app').innerHTML = '<p class="mut">Yükleniyor…</p>';
   try { $('#app').innerHTML = await VIEWS[ME.role][t](); } catch (e) { $('#app').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  if (t === 'kitaplik' && LQ) filterBooks();
 }
 addEventListener('hashchange', () => { closeModal(); route(); });
 
@@ -266,7 +267,7 @@ function discHtml(s) {
 }
 function hwListRO(list, sid) {
   if (!list.length) return '<p class="mut">Ödev yok.</p>';
-  return list.map(h => `<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(h.title)} <span class="mut">· ${HW_TYPE[h.type]}${h.type === 'pratik' ? ` · ${h.minutes} / ${h.target} dk` : ''}</span>${h.file_name && sid ? ` · <a href="/api/files/${h.id}/${sid}">${esc(h.file_name)}</a>` : ''}</span><span class="tag ${h.done ? 't-ok' : h.due < TODAY ? 't-late' : 't-wait'}">${h.done ? 'Bitti' : fd(h.due)}</span></div>`).join('');
+  return list.map(h => `<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(h.title)}${pieceLink(h.piece)} <span class="mut">· ${HW_TYPE[h.type]}${h.type === 'pratik' ? ` · ${h.minutes} / ${h.target} dk` : ''}</span>${h.file_name && sid ? ` · <a href="/api/files/${h.id}/${sid}">${esc(h.file_name)}</a>` : ''}</span><span class="tag ${h.done ? 't-ok' : h.due < TODAY ? 't-late' : 't-wait'}">${h.done ? 'Bitti' : fd(h.due)}</span></div>`).join('');
 }
 const instStatus = i => i.paid_on ? ['Ödendi', 't-ok'] : i.due < TODAY ? ['Gecikti', 't-late'] : ['Bekliyor', 't-wait'];
 function instRow(i, compact) {
@@ -404,22 +405,58 @@ async function tOgrencilerim() {
   return `<div class="head"><div><h1>${ME.role === 'admin' ? 'Tüm öğrenciler' : 'Öğrencilerim'}</h1><p>Karne yazmak, ödevleri ve devamı görmek için öğrenciye tıklayın.</p></div></div>
   <div class="card scroll">${s.length ? `<table class="stack"><thead><tr><th>Öğrenci</th><th>Branş</th><th class="n">Bu hafta pratik</th><th class="n">Açık ödev</th><th class="n">XP</th></tr></thead><tbody>${s.map(x => `<tr><td><button class="link" data-act="student" data-id="${x.id}">${esc(x.name)}</button></td><td>${esc(x.branch)}</td><td class="n">${x.week} dk</td><td class="n">${x.open}</td><td class="n">${x.xp}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Size bağlı bir ders ya da öğrenci yok. Yönetici ders programından ekler.</p>'}</div>`;
 }
+let HWPRE = null;
 async function tOdevler() {
-  const [hw, mine] = await Promise.all([api('GET', '/api/homework'), api('GET', '/api/my-students')]);
+  const [hw, mine, books] = await Promise.all([api('GET', '/api/homework'), api('GET', '/api/my-students'), api('GET', '/api/books')]);
+  const pre = HWPRE; HWPRE = null;
+  const withP = books.filter(b => b.pieces.length);
   return `<div class="head"><div><h1>Ödevler</h1><p>Oyun seviyesi, kart destesi ve pratik ödevleri öğrenci yaptıkça kendiliğinden tamamlanır; dosya ödevlerinde kaydı buradan dinler ya da indirirsiniz.</p></div></div>
   <div class="grid g2"><form class="card form" data-form="hw"><h2>Yeni ödev</h2>
-   <div><label for="h1">Başlık</label><input id="h1" name="title" required placeholder="Örn. Czerny No. 12, günde 20 dakika"></div>
-   <div class="f2"><div><label for="h2">Tür</label><select id="h2" name="type">${Object.entries(HW_TYPE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
-    <div data-for="oyun"><label for="h3">Seviye</label><select id="h3" name="level">${LEVELS.map(l => `<option value="${l.n}">${l.n}. ${l.name}</option>`).join('')}</select></div>
+   ${withP.length ? `<div><label for="h0">Kitaptan eser (isteğe bağlı)</label><select id="h0" name="piece_id"><option value="">Eser seçmeden ödev ver</option>${withP.map(b => `<optgroup label="${esc(b.title)}">${b.pieces.map(p => `<option value="${p.id}" ${pre === p.id ? 'selected' : ''}>${esc(p.title)}${p.page ? ' · s.' + pageText(p) : ''}</option>`).join('')}</optgroup>`).join('')}</select></div>` : ''}
+   <div><label for="h1">Başlık${withP.length ? ' (eser seçtiyseniz boş bırakabilirsiniz)' : ''}</label><input id="h1" name="title" ${withP.length ? '' : 'required'} placeholder="Örn. Czerny No. 12, günde 20 dakika"></div>
+   <div class="f2"><div><label for="h2">Tür</label><select id="h2" name="type">${Object.entries(HW_TYPE).map(([k, v]) => `<option value="${k}" ${pre && k === 'pratik' ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div data-for="oyun" ${pre ? 'hidden' : ''}><label for="h3">Seviye</label><select id="h3" name="level">${LEVELS.map(l => `<option value="${l.n}">${l.n}. ${l.name}</option>`).join('')}</select></div>
     <div data-for="kart" hidden><label for="h4">Deste</label><select id="h4" name="deck">${DECKS.map(d => `<option value="${d.id}">${d.name}</option>`).join('')}</select></div>
-    <div data-for="pratik" hidden><label for="h5">Toplam hedef (dk)</label><input id="h5" name="target" type="number" min="5" step="5" value="120"></div>
+    <div data-for="pratik" ${pre ? '' : 'hidden'}><label for="h5">Toplam hedef (dk)</label><input id="h5" name="target" type="number" min="5" step="5" value="120"></div>
     <div><label for="h6">Son gün</label><input id="h6" name="due" type="date" min="${TODAY}" value="${addDaysC(TODAY, 7)}" required></div></div>
    <fieldset><legend>Öğrenciler</legend>${mine.length ? `<div class="row" style="margin-bottom:6px"><button type="button" class="link" data-act="checkAll">Tümünü seç</button></div><div class="checks list">${mine.map(s => `<label><input type="checkbox" name="student" value="${s.id}"> ${esc(s.name)}</label>`).join('')}</div>` : '<p class="mut">Size bağlı öğrenci yok.</p>'}</fieldset>
    <p class="err" id="ferr"></p><button class="btn">Ödevi ver</button></form>
-  <section class="card"><h2>Verilen ödevler</h2>${hw.length ? hw.map(h => { const d = h.students.filter(s => s.done).length; return `<div class="hw"><div class="ico mus">${HW_ICON[h.type]}</div><div><b>${esc(h.title)}</b><p>${HW_TYPE[h.type]} · son gün ${fd(h.due)}${ME.role === 'admin' ? ' · ' + esc(h.teacher || '') : ''}</p>
+  <section class="card"><h2>Verilen ödevler</h2>${hw.length ? hw.map(h => { const d = h.students.filter(s => s.done).length; return `<div class="hw"><div class="ico mus">${HW_ICON[h.type]}</div><div><b>${esc(h.title)}</b>${pieceLink(h.piece)}<p>${HW_TYPE[h.type]} · son gün ${fd(h.due)}${ME.role === 'admin' ? ' · ' + esc(h.teacher || '') : ''}</p>
     <details><summary class="mut">${d} / ${h.students.length} tamamladı</summary>${h.students.map(s => `<div class="row between" style="padding:4px 0"><span>${esc(s.name)}${h.type === 'pratik' ? ` <span class="mut">${s.minutes} / ${h.target} dk</span>` : ''}</span>${s.file_name ? `<a href="/api/files/${h.id}/${s.id}">${esc(s.file_name)}</a>` : `<span class="tag ${s.done ? 't-ok' : 't-wait'}">${s.done ? 'Bitti' : 'Bekliyor'}</span>`}</div>`).join('')}</details>
     <div class="meter" style="margin-top:6px"><i style="width:${d / h.students.length * 100}%"></i></div></div><button class="btn sm ghost" data-act="delHw" data-id="${h.id}" aria-label="Ödevi sil">Sil</button></div>`; }).join('') : '<p class="empty">Henüz ödev vermediniz.</p>'}</section></div>`;
 }
+const pageText = p => p.page ? p.page + (p.end_page ? '–' + p.end_page : '') : '';
+const pdfHref = (bookId, page) => `/api/books/${bookId}/file${page ? '#page=' + page : ''}`;
+const pieceLink = p => p && p.has_file ? ` <a class="pdfl" href="${pdfHref(p.book_id, p.page)}" target="_blank" rel="noopener">📖 Notayı aç${p.page ? ' · s.' + pageText(p) : ''}</a>` : p ? ` <span class="mut">· ${esc(p.book)}${p.page ? ', s.' + pageText(p) : ''}</span>` : '';
+let LQ = '';
+async function aKitaplik() {
+  const books = await api('GET', '/api/books');
+  const can = b => ME.role === 'admin' || b.uploaded_by === ME.id;
+  const card = b => `<section class="card book" data-t="${esc((b.title + ' ' + b.branch).toLocaleLowerCase('tr'))}" data-s="${esc((b.title + ' ' + b.branch + ' ' + b.pieces.map(p => p.title).join(' ')).toLocaleLowerCase('tr'))}">
+   <div class="row between"><div><h2 style="margin:0">${esc(b.title)}</h2><p class="mut" style="margin:2px 0 0">${esc(b.branch || 'Branş yok')} · ${b.pieces.length} eser${b.uploader ? ' · ' + esc(b.uploader) : ''}${b.has_file ? ` · ${b.size >= 1048576 ? (b.size / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b.size / 1024)) + ' KB'}` : ''}</p></div>
+    <div class="row">${b.has_file ? `<a class="btn sm" href="${pdfHref(b.id)}" target="_blank" rel="noopener">PDF’i aç</a>` : '<span class="tag t-late">PDF yüklenmedi</span>'}
+    ${can(b) ? `<label class="btn sm ghost" style="cursor:pointer">${b.has_file ? 'PDF değiştir' : 'PDF yükle'}<input type="file" accept="application/pdf,.pdf" data-bookfile="${b.id}" hidden></label><button class="btn sm ghost" data-act="delBook" data-id="${b.id}">Sil</button>` : ''}</div></div>
+   ${b.pieces.length ? `<div class="pieces">${b.pieces.map(p => `<div class="piece row between" data-s="${esc((b.title + ' ' + p.title).toLocaleLowerCase('tr'))}"><span><b>${esc(p.title)}</b>${p.page ? ` <span class="mut">s.${pageText(p)}</span>` : ''}</span>
+     <span class="row">${b.has_file ? `<a class="btn sm ghost" href="${pdfHref(b.id, p.page)}" target="_blank" rel="noopener">Aç</a>` : ''}<button class="btn sm" data-act="hwPiece" data-id="${p.id}">Ödev ver</button>${can(b) ? `<button class="btn sm ghost" data-act="delPiece" data-id="${p.id}" aria-label="Eseri sil">Sil</button>` : ''}</span></div>`).join('')}</div>` : '<p class="mut">Henüz eser eklenmedi. Aşağıya kitaptaki eserleri ve sayfalarını yazın.</p>'}
+   <details ${b.pieces.length ? '' : 'open'}><summary class="link" style="margin-top:8px">Eser ekle</summary><form class="form" data-form="pieces" data-id="${b.id}" style="margin-top:8px"><div><label for="pc${b.id}">Her satıra bir eser: <b>Eser adı ; sayfa</b> (ör. “No. 12 – Allegro ; 14” ya da “Sonatina Op. 36 No. 1 ; 22-25”)</label><textarea id="pc${b.id}" name="text" rows="5" required></textarea></div><button class="btn ghost">Eserleri ekle</button></form></details></section>`;
+  return `<div class="head"><div><h1>Kitaplık</h1><p>Derslerde kullanılan kitapları PDF olarak yükleyin, içindeki eserleri sayfalarıyla yazın. Öğretmen eseri seçip ödev verir; öğrenci ödevde “Notayı aç” deyince kitap o sayfada açılır.</p></div>
+   <div style="width:min(280px,100%)"><label for="lq">Kitap ya da eser ara</label><input id="lq" type="search" value="${esc(LQ)}" placeholder="Czerny, sonatina…"></div></div>
+   <div class="grid g2" style="align-items:start"><div class="grid" id="books">${books.length ? books.map(card).join('') : '<div class="card"><p class="empty">Henüz kitap yok. Yandaki formdan ilk kitabı ekleyin.</p></div>'}</div>
+   <form class="card form" data-form="book"><h2>Yeni kitap</h2><div><label for="bk1">Kitap adı</label><input id="bk1" name="title" required placeholder="Ör. Czerny Op. 599"></div>
+    <div><label for="bk2">Branş</label><select id="bk2" name="branch">${SET.branches.map(b => `<option>${esc(b)}</option>`).join('')}</select></div>
+    <div><label for="bk3">PDF dosyası (150 MB’a kadar)</label><input id="bk3" name="file" type="file" accept="application/pdf,.pdf" required></div>
+    <p class="mut">Telif hakkı olan kitapları yalnız okul içinde, kendi öğrencilerinizle kullanın. Öğrenci ve veli, kitabı ancak o kitaptan ödev aldığında açabilir.</p>
+    <p class="err" id="ferr"></p><button class="btn">Kitabı yükle</button></form></div>`;
+}
+const filterBooks = () => {
+  const q = LQ.toLocaleLowerCase('tr').trim();
+  document.querySelectorAll('#books .book').forEach(c => {
+    const whole = !q || c.dataset.t.includes(q);
+    c.querySelectorAll('.piece').forEach(p => { p.hidden = !whole && !p.dataset.s.includes(q); });
+    c.hidden = !whole && !c.dataset.s.includes(q);
+  });
+};
+const uploadPdf = (id, file) => api('PUT', `/api/books/${id}/file`, file, { 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(file.name) });
 const addDaysC = (k, n) => { const d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const hesap = async () => `<div class="grid g2">${pwCard()}<section class="card"><h2>Hesabım</h2><p>${esc(ME.name)}</p><p class="mut">${ME.phone ? 'Giriş telefonu: ' + ph(ME.phone) : 'Öğrenci kodu: ' + esc(ME.code)}</p></section></div>`;
 
@@ -466,7 +503,7 @@ async function sOdevlerim() {
     else if (h.type === 'kart') act = `<button class="btn sm" data-act="deckGo" data-d="${h.deck}">Kartlara git</button>`;
     else if (h.type === 'pratik') act = `<span class="nw"><b>${h.minutes}</b> / ${h.target} dk</span>`;
     else act = `<label class="btn sm" style="margin:0;color:#fff">Dosya seç<input type="file" accept="audio/*,video/*,image/*,application/pdf" data-hw="${h.id}" hidden></label>`;
-    return `<div class="hw"><div class="ico mus">${HW_ICON[h.type]}</div><div><b>${esc(h.title)}</b><p>${esc(h.teacher || '')} · son gün ${fd(h.due)}${!h.done && h.due < TODAY ? ' · <span style="color:var(--red)">süresi geçti</span>' : ''}${h.type === 'oyun' ? ` · ${LEVELS[h.level - 1]?.name}` : ''}${h.type === 'kart' ? ` · ${DECKS.find(d => d.id === h.deck)?.name}` : ''}</p></div>${act}</div>`;
+    return `<div class="hw"><div class="ico mus">${HW_ICON[h.type]}</div><div><b>${esc(h.title)}</b>${pieceLink(h.piece)}<p>${esc(h.teacher || '')} · son gün ${fd(h.due)}${!h.done && h.due < TODAY ? ' · <span style="color:var(--red)">süresi geçti</span>' : ''}${h.type === 'oyun' ? ` · ${LEVELS[h.level - 1]?.name}` : ''}${h.type === 'kart' ? ` · ${DECKS.find(d => d.id === h.deck)?.name}` : ''}</p></div>${act}</div>`;
   }).join('') : '<p class="empty">Ödevin yok.</p>'}</div>`;
 }
 async function sPratik() {
@@ -524,8 +561,8 @@ async function pMesajlar() {
 }
 
 const VIEWS = {
-  admin: { genel: aGenel, ogrenciler: aOgrenciler, dersler: aDersler, taksitler: aTaksitler, hakedis: aHakedis, odevler: tOdevler, ogretmenler: aOgretmenler, mesajlar: aMesajlar, ayarlar: aAyarlar },
-  teacher: { yoklama: tYoklama, ogrencilerim: tOgrencilerim, odevler: tOdevler, hesap },
+  admin: { genel: aGenel, ogrenciler: aOgrenciler, dersler: aDersler, taksitler: aTaksitler, hakedis: aHakedis, odevler: tOdevler, kitaplik: aKitaplik, ogretmenler: aOgretmenler, mesajlar: aMesajlar, ayarlar: aAyarlar },
+  teacher: { yoklama: tYoklama, ogrencilerim: tOgrencilerim, odevler: tOdevler, kitaplik: aKitaplik, hesap },
   student: { yol: sYol, kartlar: sKartlar, odevlerim: sOdevlerim, pratik: sPratik, hesap },
   parent: { durum: pDurum, odemeler: pOdemeler, mesajlar: pMesajlar, hesap },
 };
@@ -579,6 +616,9 @@ const A = {
     } catch (e) { fail(e); }
   },
   checkAll: b => b.closest('fieldset').querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = true; }),
+  hwPiece: b => { HWPRE = +b.dataset.id; location.hash = 'odevler'; },
+  delPiece: async b => { try { await api('DELETE', `/api/pieces/${b.dataset.id}`); route(); } catch (e) { fail(e); } },
+  delBook: async b => { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Emin misiniz?'; return; } try { await api('DELETE', `/api/books/${b.dataset.id}`); toast('Kitap silindi'); route(); } catch (e) { fail(e); } },
   delHw: async b => { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Emin misiniz?'; return; } try { await api('DELETE', `/api/homework/${b.dataset.id}`); toast('Ödev silindi'); route(); } catch (e) { fail(e); } },
   play: b => { const l = +b.dataset.l; if (!unlocked(l)) return toast('Bu seviye için önce bir öncekini geç'); P = { l, qs: LEVELS[l - 1].gen(), i: 0, ok: 0, res: [], picked: null }; renderGame(); },
   ans: b => { if (P.picked != null) return; const q = P.qs[P.i]; P.picked = b.dataset.v; P.res[P.i] = P.picked === q.a; if (P.res[P.i]) P.ok++; renderGame(); },
@@ -628,6 +668,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal'
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'sq') { stuQ = t.value.toLocaleLowerCase('tr').trim(); document.querySelectorAll('#stuRows tr').forEach(r => { r.hidden = !r.dataset.s.includes(stuQ); }); }
+  if (t.id === 'lq') { LQ = t.value; filterBooks(); }
   if (t.id === 'cq') { const v = t.value.toLocaleLowerCase('tr').trim(); document.querySelectorAll('#cstu label').forEach(l => { l.hidden = !l.dataset.s.includes(v); }); }
 });
 document.addEventListener('change', async e => {
@@ -639,6 +680,7 @@ document.addEventListener('change', async e => {
   if (t.id === 'logoFile' && t.files[0]) {
     try { const logo = await shrinkImage(t.files[0]); await api('PUT', '/api/settings', { logo }); SET.logo = logo; brand(logo); toast('Logo kaydedildi'); route(); } catch (err) { fail(err); }
   }
+  if (t.dataset.bookfile && t.files[0]) { toast('Yükleniyor…'); try { await uploadPdf(t.dataset.bookfile, t.files[0]); toast('PDF yüklendi'); route(); } catch (err) { fail(err); } }
   if (t.id === 'pmon' && t.value) { PM = t.value; route(); }
   if (t.dataset.rateDefault || t.dataset.rateT) {
     try {
@@ -697,6 +739,15 @@ const FORMS = {
     toast('Ders eklendi'); refresh();
   },
   async fee(f, d) { await api('PUT', `/api/classes/${f.dataset.cid}/students/${f.dataset.sid}`, feeBody(d)); toast('Ücret kaydedildi'); refresh(); },
+  async book(f, d) {
+    const file = f.querySelector('[name=file]').files[0];
+    if (!file || !/\.pdf$/i.test(file.name)) throw new Error('PDF dosyası seçin.');
+    const b = await api('POST', '/api/books', { title: d.title, branch: d.branch });
+    toast('Yükleniyor… büyük dosyalarda biraz sürebilir');
+    try { await uploadPdf(b.id, file); } catch (e) { toast('Kitap eklendi ama PDF yüklenemedi: ' + e.message); }
+    route();
+  },
+  async pieces(f, d) { const r = await api('POST', `/api/books/${f.dataset.id}/pieces`, { text: d.text }); toast(`${r.pieces.length} eser kayıtlı`); route(); },
   async disc(f, d) { await api('POST', `/api/students/${f.dataset.sid}/discounts`, { name: d.name, kind: d.kind, value: d.value }); toast('İndirim eklendi'); refresh(); },
   async ded(f, d) { await api('POST', '/api/deductions', { teacher_id: +f.dataset.tid, month: PM, label: d.label, amount: d.amount }); toast('Kesinti eklendi'); route(); },
   async pay(f, d) { await api('PUT', `/api/installments/${f.dataset.id}`, { paid_on: d.paid_on, method: d.method, note: d.note }); toast('Ödeme kaydedildi'); closeModal(); if (f.dataset.back) { route(); return studentDialog(f.dataset.back); } route(); },
@@ -714,7 +765,7 @@ const FORMS = {
   },
   async msgParent(f, d) { waDialog('Veliye mesaj', [{ name: f.dataset.name, phone: f.dataset.phone, user_id: +f.dataset.uid, text: d.text, kind: 'genel' }]); },
   async hw(f, d) {
-    const r = await api('POST', '/api/homework', { title: d.title, type: d.type, level: +d.level, deck: d.deck, target: +d.target, due: d.due, student_ids: [...f.querySelectorAll('[name=student]:checked')].map(c => +c.value) });
+    const r = await api('POST', '/api/homework', { title: d.title, piece_id: +d.piece_id || undefined, type: d.type, level: +d.level, deck: d.deck, target: +d.target, due: d.due, student_ids: [...f.querySelectorAll('[name=student]:checked')].map(c => +c.value) });
     toast(`Ödev ${r.students.length} öğrenciye verildi`);
     waDialog('Velilere haber vermek ister misiniz?', r.notify.map(n => ({ name: `${n.parent || 'Veli'} · ${n.student}`, phone: n.phone, user_id: n.parent_id, text: n.text, kind: 'odev' })), 'İsterseniz kapatabilirsiniz; ödev öğrenci ve veli panelinde zaten görünüyor.');
     onClose = route;
