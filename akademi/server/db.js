@@ -1,0 +1,119 @@
+// Veritabanı: Node'un yerleşik SQLite'ı, tek dosya (DATA_DIR/akademi.db).
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync, readdirSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+
+export const TZ = process.env.SCHOOL_TZ || 'Europe/Istanbul';
+
+const SCHEMA = `
+create table if not exists settings(k text primary key, v text);
+create table if not exists users(
+  id integer primary key,
+  role text not null check(role in ('admin','teacher','student','parent')),
+  name text not null,
+  phone text unique,
+  code text unique,
+  pass text not null,
+  parent_id integer references users(id),
+  branch text not null default '',
+  active integer not null default 1,
+  must_change integer not null default 1,
+  created_at text not null default (datetime('now')));
+create table if not exists sessions(token text primary key, user_id integer not null, expires integer not null);
+create table if not exists classes(
+  id integer primary key, name text not null, branch text not null default '',
+  teacher_id integer references users(id), day integer not null check(day between 1 and 7),
+  time text not null, minutes integer not null default 45, room text not null default '', active integer not null default 1);
+create table if not exists class_students(class_id integer not null, student_id integer not null, primary key(class_id, student_id));
+create table if not exists attendance(class_id integer not null, student_id integer not null, date text not null,
+  status text not null check(status in ('G','Y','X')), primary key(class_id, student_id, date));
+create table if not exists installments(id integer primary key, student_id integer not null, no integer not null,
+  amount integer not null, due text not null, paid_on text, method text, note text not null default '');
+create table if not exists homework(id integer primary key, teacher_id integer not null, title text not null,
+  type text not null check(type in ('oyun','pratik','dosya','kart')), level integer, deck text, target integer,
+  due text not null, created_at text not null);
+create table if not exists homework_students(hw_id integer not null, student_id integer not null, done_at text,
+  file_name text, file_key text, primary key(hw_id, student_id));
+create table if not exists stars(student_id integer not null, level integer not null, stars integer not null, primary key(student_id, level));
+create table if not exists xp(id integer primary key, student_id integer not null, amount integer not null, reason text not null, at text not null default (datetime('now')));
+create table if not exists cards(student_id integer not null, deck text not null, primary key(student_id, deck));
+create table if not exists practice(id integer primary key, student_id integer not null, date text not null, minutes integer not null, note text not null default '');
+create table if not exists grades(student_id integer not null, teacher_id integer not null, term text not null, data text not null,
+  note text not null default '', updated_at text not null, primary key(student_id, teacher_id, term));
+create table if not exists messages(id integer primary key, user_id integer, phone text, text text not null, kind text not null, by_id integer, at text not null default (datetime('now')));
+create index if not exists i_inst_student on installments(student_id);
+create index if not exists i_prac_student on practice(student_id, date);
+create index if not exists i_xp_student on xp(student_id);
+`;
+
+export const DEFAULT_SETTINGS = {
+  school: 'DİLARA PAK SANAT AKADEMİ',
+  branches: JSON.stringify(['Piyano', 'Gitar', 'Keman', 'Bateri', 'Bağlama', 'Şan', 'Solfej', 'Resim']),
+  criteria: JSON.stringify({ genel: ['Teknik', 'Ritim', 'Müzikalite', 'Nota okuma', 'Çalışma düzeni'], Resim: ['Çizim', 'Renk kullanımı', 'Kompozisyon', 'Yaratıcılık', 'Çalışma düzeni'] }),
+  term: '2026–2027 1. dönem',
+  payment_info: '',
+};
+
+export function openDb(dir) {
+  mkdirSync(dir, { recursive: true });
+  const db = new DatabaseSync(dir === ':memory:' ? ':memory:' : join(dir, 'akademi.db'));
+  db.exec('pragma journal_mode = wal; pragma foreign_keys = on; pragma busy_timeout = 3000;');
+  db.exec(SCHEMA);
+  const ins = db.prepare('insert or ignore into settings(k, v) values (?, ?)');
+  for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) ins.run(k, v);
+  return db;
+}
+
+export function tx(db, fn) {
+  db.exec('begin');
+  try { const r = fn(); db.exec('commit'); return r; } catch (e) { db.exec('rollback'); throw e; }
+}
+
+// ---- şifreler ----
+export function hashPass(p) {
+  const salt = randomBytes(16);
+  return 's1$' + salt.toString('hex') + '$' + scryptSync(String(p), salt, 32).toString('hex');
+}
+export function checkPass(p, stored) {
+  const [v, s, h] = String(stored).split('$');
+  if (v !== 's1' || !s || !h) return false;
+  const a = scryptSync(String(p), Buffer.from(s, 'hex'), 32), b = Buffer.from(h, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+export const tempPass = () => String(100000 + (randomBytes(4).readUInt32BE() % 900000));
+
+// ---- tarih ----
+const dfmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+export const today = (d = new Date()) => dfmt.format(d);
+export const addDays = (k, n) => { const d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+export const addMonths = (k, n) => {
+  const [y, m, d] = k.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1 + n, 1, 12));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0, 12)).getUTCDate();
+  t.setUTCDate(Math.min(d, last));
+  return t.toISOString().slice(0, 10);
+};
+export const weekday = k => { const w = new Date(k + 'T12:00:00Z').getUTCDay(); return w === 0 ? 7 : w; }; // 1 = Pazartesi
+export const isDate = k => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && !isNaN(new Date(k + 'T12:00:00Z'));
+
+// ---- telefon ----
+export function normPhone(p) {
+  let d = String(p || '').replace(/\D/g, '');
+  if (d.startsWith('90') && d.length === 12) d = d.slice(2);
+  if (d.startsWith('0') && d.length === 11) d = d.slice(1);
+  return /^5\d{9}$/.test(d) ? d : null;
+}
+
+// ---- günlük yedek: son 14 gün ----
+export function backup(db, dir) {
+  if (dir === ':memory:') return null;
+  const bdir = join(dir, 'backups');
+  mkdirSync(bdir, { recursive: true });
+  const file = join(bdir, `akademi-${today()}.db`);
+  try { unlinkSync(file); } catch {}
+  db.exec(`vacuum into '${file.replace(/'/g, "''")}'`);
+  const old = readdirSync(bdir).filter(f => /^akademi-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort().slice(0, -14);
+  for (const f of old) try { unlinkSync(join(bdir, f)); } catch {}
+  return file;
+}

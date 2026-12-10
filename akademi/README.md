@@ -1,0 +1,60 @@
+# DİLARA PAK SANAT AKADEMİ – okul yönetim sistemi
+
+Okulun kendi kullanımı için yönetim sistemi. Dört ayrı panel var:
+
+| Panel | Neler yapılır |
+|---|---|
+| **Yönetici** | Öğrenci, veli ve öğretmen ekleme; haftalık ders programı; taksit planı ve ödeme kaydı; WhatsApp ile ödeme hatırlatması; mesaj kaydı; ayarlar ve yedek |
+| **Öğretmen** | Günün derslerinde yoklama (gelmeyenin velisine WhatsApp mesajı hazırlanır); ödev verme; karne yazma; öğrencinin pratik süresini ve ödevlerini görme |
+| **Öğrenci** | Seviye yolu oyunu (nota okuma, nota değerleri, kulak eğitimi, tempo ve nüans, renk ve resim); hafıza kartları; ödevler ve ses kaydı/fotoğraf yükleme; pratik günlüğü; XP, seviye ve rozetler |
+| **Veli** | Devam durumu, ödevler, pratik süresi, karne, ders programı, ödeme planı, okuldan gelen mesajlar |
+
+## Nasıl çalışır
+
+- **Giriş:** Öğretmen ve veli cep telefonu numarasıyla, öğrenci öğrenci koduyla (ör. `DP1004`) girer. Yönetici birini eklediğinde 6 haneli geçici bir şifre oluşur. Şifre WhatsApp’tan tek tıkla gönderilir ve ilk girişte değiştirilir.
+- **Ödemeler:** Sistem para çekmez, yalnız kayıt tutar. Nakit, havale ya da POS ile alınan ödemeyi yönetici “Ödendi” diye işaretler. Ayarlar’a yazılan IBAN bilgisi hatırlatma mesajlarına eklenir.
+- **Mesajlar:** SMS firması gerekmez. Sistem mesajı hazırlar, “WhatsApp’ta aç” deyince WhatsApp açılır ve gönder tuşuna siz basarsınız. Gönderilen mesajlar kayda geçer, veli de kendi panelinde görür.
+- **Ödevler:**
+  - Oyun seviyesi, kart destesi ve pratik süresi ödevleri öğrenci yaptıkça kendiliğinden tamamlanır.
+  - Dosya ödevinde öğrenci ses kaydı, video ya da fotoğraf yükler (25 MB’a kadar); öğretmen indirir.
+- **Yedek:** Sunucu her gün kendiliğinden yedek alır ve son 14 günü saklar. Yönetici Ayarlar’dan kopyayı bilgisayarına indirebilir.
+
+## Bilgisayarda deneme
+
+Node.js 22.13 ya da üstü gerekir; başka hiçbir paket kurulmaz.
+
+```bash
+cd akademi
+npm start
+```
+
+Tarayıcıda `http://localhost:8080` açılır. İlk açılışta “İlk kurulum” ekranı çıkar ve yönetici hesabı oluşturulur. Veriler `akademi/data/` klasöründe tutulur. Bu klasör git’e girmez.
+
+Testler:
+
+```bash
+npm test
+```
+
+## İnternete açma
+
+Veliler ve öğrenciler evden gireceği için sistemin internette bir sunucuda çalışması gerekir. Henüz karar verilmedi. Seçenekler:
+
+1. **Render** (roket oyunu da orada): `akademi/Dockerfile` hazır. Kalıcı disk (`/data`) eklenmeli; ücretsiz planda veriler silinir.
+2. **Kendi sunucunuz ya da okuldaki bir bilgisayar:** `DATA_DIR=/veri/klasoru npm start`. HTTPS için önüne bir ters vekil (ör. Caddy) konmalı.
+
+Ayarlanabilen ortam değişkenleri:
+
+| Değişken | Varsayılan | Anlamı |
+|---|---|---|
+| `PORT` | `8080` | Sunucunun dinlediği port |
+| `DATA_DIR` | `akademi/data` | Veritabanı, yüklenen dosyalar ve yedekler |
+| `SCHOOL_TZ` | `Europe/Istanbul` | “Bugün” hesabı için saat dilimi |
+| `COOKIE_SECURE` | – | HTTPS arkasında `1` yapılır (Dockerfile’da açık) |
+
+## Yapı
+
+- `server/db.js`: SQLite şeması, şifre özeti, tarih ve telefon yardımcıları, günlük yedek
+- `server/server.js`: API ve yetki kuralları (öğretmen yalnız kendi öğrencisini, veli yalnız kendi çocuğunu görür)
+- `client/`: arayüz (`app.js`), oyun içerikleri (`games.js`), stil
+- `tests/api.test.js`: giriş, yetkiler, taksit, yoklama, ödev, oyun, dosya ve karne testleri

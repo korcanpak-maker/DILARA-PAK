@@ -1,0 +1,591 @@
+// DİLARA PAK SANAT AKADEMİ – okul yönetim sunucusu. Dış paket yok: node:http + node:sqlite.
+import http from 'node:http';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync, unlinkSync, readFileSync } from 'node:fs';
+import { join, extname, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomBytes, createHash } from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
+import { openDb, tx, hashPass, checkPass, tempPass, today, addDays, addMonths, weekday, isDate, normPhone, backup } from './db.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const LEVELS = 5, DECKS = ['tempo', 'nuans', 'calgi', 'resim', 'aralik'];
+const UPLOAD_MAX = 25 * 1024 * 1024;
+const UPLOAD_EXT = new Set(['mp3', 'm4a', 'wav', 'ogg', 'aac', 'webm', 'mp4', 'mov', '3gp', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'pdf']);
+const SESSION_DAYS = 30;
+
+class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const bad = m => new HttpError(400, m);
+const deny = () => new HttpError(403, 'Bu işlem için yetkiniz yok.');
+const notFound = () => new HttpError(404, 'Kayıt bulunamadı.');
+const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
+const int = v => (Number.isInteger(+v) ? +v : NaN);
+const kurus = tl => { const n = Math.round(Number(String(tl).replace(',', '.')) * 100); if (!(n > 0)) throw bad('Tutar geçersiz.'); return n; };
+const wa = (phone, text) => phone ? `https://wa.me/90${phone}?text=${encodeURIComponent(text)}` : null;
+const tl = k => (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL';
+const trDate = k => k ? k.split('-').reverse().join('.') : '';
+const first = n => String(n).split(' ')[0];
+
+export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', 'data'), clientDir = join(HERE, '..', 'client') } = {}) {
+  const db = openDb(dataDir);
+  const uploads = dataDir === ':memory:' ? join(HERE, '..', 'data', 'test-uploads') : join(dataDir, 'uploads');
+  mkdirSync(uploads, { recursive: true });
+  const q = (sql, ...a) => db.prepare(sql).all(...a);
+  const q1 = (sql, ...a) => db.prepare(sql).get(...a);
+  const run = (sql, ...a) => db.prepare(sql).run(...a);
+
+  // ---------- ayarlar ----------
+  const settings = () => {
+    const s = Object.fromEntries(q('select k, v from settings').map(r => [r.k, r.v]));
+    s.branches = JSON.parse(s.branches || '[]'); s.criteria = JSON.parse(s.criteria || '{}');
+    return s;
+  };
+  const criteriaFor = (branch, s = settings()) => {
+    for (const [k, v] of Object.entries(s.criteria)) if (k !== 'genel' && String(branch).toLocaleLowerCase('tr').includes(k.toLocaleLowerCase('tr'))) return v;
+    return s.criteria.genel || [];
+  };
+
+  // ---------- kullanıcılar ----------
+  const pub = u => u && ({ id: u.id, role: u.role, name: u.name, phone: u.phone, code: u.code, branch: u.branch, parent_id: u.parent_id, active: !!u.active, must_change: !!u.must_change });
+  const getUser = id => q1('select * from users where id = ?', id);
+  const teacherStudents = tid => q('select distinct cs.student_id id from class_students cs join classes c on c.id = cs.class_id where c.teacher_id = ? and c.active = 1', tid).map(r => r.id);
+  function canSee(u, sid) {
+    const s = getUser(sid);
+    if (!s || s.role !== 'student') return false;
+    if (u.role === 'admin') return true;
+    if (u.role === 'student') return u.id === sid;
+    if (u.role === 'parent') return s.parent_id === u.id;
+    return teacherStudents(u.id).includes(sid);
+  }
+  const mustSee = (u, sid) => { if (!canSee(u, sid)) throw deny(); return getUser(sid); };
+
+  // ---------- öğrenci özeti ----------
+  const xpOf = sid => q1('select coalesce(sum(amount), 0) x from xp where student_id = ?', sid).x;
+  const level = xp => ({ level: Math.floor(xp / 250) + 1, into: xp % 250, next: 250 });
+  function practiceDays(sid, n = 14) {
+    const t = today(), from = addDays(t, -(n - 1));
+    const m = Object.fromEntries(q('select date, sum(minutes) m from practice where student_id = ? and date between ? and ? group by date', sid, from, t).map(r => [r.date, r.m]));
+    return Array.from({ length: n }, (_, i) => { const d = addDays(from, i); return { date: d, minutes: m[d] || 0 }; });
+  }
+  function streak(days) {
+    let n = 0, i = days.length - 1;
+    if (!days[i].minutes) i--;
+    while (i >= 0 && days[i].minutes > 0) { n++; i--; }
+    return n;
+  }
+  const hwMinutes = (hw, sid) => q1('select coalesce(sum(minutes), 0) m from practice where student_id = ? and date between ? and ?', sid, hw.created_at.slice(0, 10), hw.due).m;
+  function homeworkOf(sid) {
+    return q(`select h.*, hs.done_at, hs.file_name, u.name teacher from homework h join homework_students hs on hs.hw_id = h.id
+      left join users u on u.id = h.teacher_id where hs.student_id = ? order by (hs.done_at is not null), h.due desc limit 60`, sid)
+      .map(h => ({ id: h.id, title: h.title, type: h.type, level: h.level, deck: h.deck, target: h.target, due: h.due, teacher: h.teacher,
+        done: !!h.done_at, done_at: h.done_at, file_name: h.file_name, minutes: h.type === 'pratik' ? hwMinutes(h, sid) : undefined }));
+  }
+  function summary(sid, { money = false } = {}) {
+    const s = getUser(sid), p = s.parent_id ? getUser(s.parent_id) : null;
+    const xp = xpOf(sid), days = practiceDays(sid);
+    const att = q(`select a.date, a.status, c.name class from attendance a join classes c on c.id = a.class_id where a.student_id = ? order by a.date desc limit 20`, sid);
+    const set = settings();
+    const out = {
+      student: pub(s), parent: p ? { id: p.id, name: p.name, phone: p.phone } : null,
+      classes: q(`select c.id, c.name, c.day, c.time, c.room, u.name teacher from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid),
+      xp, ...level(xp),
+      stars: Object.fromEntries(q('select level, stars from stars where student_id = ?', sid).map(r => [r.level, r.stars])),
+      cards: q('select deck from cards where student_id = ?', sid).map(r => r.deck),
+      practice: days, week: days.slice(-7).reduce((a, d) => a + d.minutes, 0), streak: streak(days),
+      homework: homeworkOf(sid),
+      attendance: att, attendanceRate: att.length ? Math.round(att.filter(a => a.status !== 'X').length / att.length * 100) : null,
+      grades: q(`select g.teacher_id, g.term, g.data, g.note, g.updated_at, u.name teacher from grades g left join users u on u.id = g.teacher_id where g.student_id = ? order by g.updated_at desc`, sid)
+        .map(g => ({ ...g, data: JSON.parse(g.data) })),
+      criteria: criteriaFor(s.branch, set), term: set.term,
+    };
+    if (money) out.installments = q('select * from installments where student_id = ? order by due', sid);
+    return out;
+  }
+
+  // ---------- ödev tamamlama ----------
+  const markDone = (hwId, sid) => run('update homework_students set done_at = ? where hw_id = ? and student_id = ? and done_at is null', new Date().toISOString(), hwId, sid);
+  function refreshPractice(sid) {
+    for (const h of q(`select h.* from homework h join homework_students hs on hs.hw_id = h.id where hs.student_id = ? and h.type = 'pratik' and hs.done_at is null`, sid))
+      if (hwMinutes(h, sid) >= (h.target || 0)) markDone(h.id, sid);
+  }
+
+  // ---------- oturum ----------
+  const tokHash = t => createHash('sha256').update(t).digest('hex');
+  const fails = new Map();
+  function sessionUser(req) {
+    const m = /(?:^|;\s*)sid=([a-f0-9]{64})/.exec(req.headers.cookie || '');
+    if (!m) return null;
+    const s = q1('select * from sessions where token = ?', tokHash(m[1]));
+    if (!s || s.expires < Date.now()) return null;
+    const u = getUser(s.user_id);
+    return u && u.active ? u : null;
+  }
+  function startSession(req, res, u) {
+    const t = randomBytes(32).toString('hex');
+    run('insert into sessions(token, user_id, expires) values (?, ?, ?)', tokHash(t), u.id, Date.now() + SESSION_DAYS * 864e5);
+    run('delete from sessions where expires < ?', Date.now());
+    const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.COOKIE_SECURE === '1' ? '; Secure' : '';
+    res.setHeader('Set-Cookie', `sid=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}`);
+  }
+
+  // ---------- rotalar ----------
+  const R = [];
+  const route = (method, path, roles, fn) => R.push({ method, re: new RegExp('^' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), roles, fn });
+  const ANY = ['admin', 'teacher', 'student', 'parent'], STAFF = ['admin', 'teacher'];
+
+  route('GET', '/api/health', null, () => ({ ok: true }));
+  route('GET', '/api/setup', null, () => ({ needed: !q1('select 1 from users where role = ?', 'admin'), school: settings().school }));
+  route('POST', '/api/setup', null, ({ body, req, res }) => {
+    if (q1('select 1 from users where role = ?', 'admin')) throw deny();
+    const phone = normPhone(body.phone), name = str(body.name, 80), pw = String(body.password || '');
+    if (!name || !phone) throw bad('Ad ve geçerli bir cep telefonu girin.');
+    if (pw.length < 8) throw bad('Şifre en az 8 karakter olmalı.');
+    if (body.school) run('update settings set v = ? where k = ?', str(body.school, 80), 'school');
+    const id = run('insert into users(role, name, phone, pass, must_change) values (?, ?, ?, ?, 0)', 'admin', name, phone, hashPass(pw)).lastInsertRowid;
+    startSession(req, res, getUser(id));
+    return { ok: true };
+  });
+  route('POST', '/api/login', null, ({ body, req, res }) => {
+    const login = str(body.login, 40), key = (req.socket.remoteAddress || '') + '|' + login.toLowerCase();
+    const f = fails.get(key);
+    if (f && f.n >= 8 && Date.now() - f.t < 15 * 60e3) throw new HttpError(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
+    const phone = normPhone(login);
+    const u = phone ? q1('select * from users where phone = ?', phone) : q1('select * from users where upper(code) = upper(?)', login);
+    if (!u || !u.active || !checkPass(body.password, u.pass)) {
+      fails.set(key, { n: (f && Date.now() - f.t < 15 * 60e3 ? f.n : 0) + 1, t: Date.now() });
+      throw new HttpError(401, 'Telefon/öğrenci kodu ya da şifre hatalı.');
+    }
+    fails.delete(key);
+    startSession(req, res, u);
+    return { user: pub(u) };
+  });
+  route('POST', '/api/logout', ANY, ({ req, res }) => {
+    const m = /(?:^|;\s*)sid=([a-f0-9]{64})/.exec(req.headers.cookie || '');
+    if (m) run('delete from sessions where token = ?', tokHash(m[1]));
+    res.setHeader('Set-Cookie', 'sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
+    return { ok: true };
+  });
+  route('GET', '/api/me', ANY, ({ user }) => {
+    const s = settings();
+    return { user: pub(user), settings: { school: s.school, branches: s.branches, criteria: s.criteria, term: s.term, payment_info: s.payment_info }, today: today() };
+  });
+  route('POST', '/api/me/password', ANY, ({ user, body }) => {
+    if (!checkPass(body.old, user.pass)) throw bad('Mevcut şifre hatalı.');
+    const pw = String(body.new || '');
+    if (pw.length < 6) throw bad('Yeni şifre en az 6 karakter olmalı.');
+    if (pw === String(body.old)) throw bad('Yeni şifre eskisiyle aynı olamaz.');
+    run('update users set pass = ?, must_change = 0 where id = ?', hashPass(pw), user.id);
+    return { ok: true };
+  });
+
+  // ----- yönetici -----
+  route('GET', '/api/overview', ['admin'], () => {
+    const t = today(), month = t.slice(0, 7), wd = weekday(t);
+    const students = q(`select branch from users where role = 'student' and active = 1`);
+    const branches = {};
+    for (const s of students) for (const b of s.branch.split(',').map(x => x.trim()).filter(Boolean)) branches[b] = (branches[b] || 0) + 1;
+    const hw = q1(`select count(*) n, sum(hs.done_at is not null) d from homework_students hs join homework h on h.id = hs.hw_id where h.created_at >= ?`, addDays(t, -30));
+    return {
+      today: t,
+      students: students.length,
+      teachers: q1(`select count(*) n from users where role = 'teacher' and active = 1`).n,
+      collected: q1(`select coalesce(sum(amount), 0) s from installments where paid_on like ?`, month + '%').s,
+      pending: q1(`select coalesce(sum(amount), 0) s, count(*) n from installments where paid_on is null and due >= ? and due like ?`, t, month + '%'),
+      late: q1(`select coalesce(sum(amount), 0) s, count(*) n from installments i join users u on u.id = i.student_id where i.paid_on is null and i.due < ? and u.active = 1`, t),
+      homework: { total: hw.n || 0, done: hw.d || 0 },
+      branches,
+      lessons: q(`select c.*, u.name teacher, (select count(*) from class_students where class_id = c.id) n,
+        (select count(*) from attendance where class_id = c.id and date = ?) taken from classes c left join users u on u.id = c.teacher_id
+        where c.active = 1 and c.day = ? order by c.time`, t, wd),
+      messages: q('select m.*, u.name to_name from messages m left join users u on u.id = m.user_id order by m.id desc limit 6'),
+    };
+  });
+
+  route('GET', '/api/users', ['admin'], ({ query }) => {
+    const role = ['admin', 'teacher', 'student', 'parent'].includes(query.role) ? query.role : 'student';
+    if (role === 'student') return q(`select s.*, p.name parent_name, p.phone parent_phone,
+      (select group_concat(c.name, ', ') from classes c join class_students cs on cs.class_id = c.id where cs.student_id = s.id and c.active = 1) classes,
+      (select coalesce(sum(amount), 0) from xp where student_id = s.id) xp,
+      (select count(*) from installments where student_id = s.id and paid_on is null and due < ?) late
+      from users s left join users p on p.id = s.parent_id where s.role = 'student' order by s.active desc, s.name`, today()).map(r => ({ ...pub(r), parent_name: r.parent_name, parent_phone: r.parent_phone, classes: r.classes, xp: r.xp, late: r.late }));
+    if (role === 'teacher') return q(`select u.*, (select count(*) from classes where teacher_id = u.id and active = 1) classes from users u where role = 'teacher' order by active desc, name`).map(r => ({ ...pub(r), classes: r.classes }));
+    if (role === 'parent') return q(`select u.*, (select group_concat(name, ', ') from users where parent_id = u.id) children from users u where role = 'parent' order by name`).map(r => ({ ...pub(r), children: r.children }));
+    return q(`select * from users where role = 'admin' order by name`).map(pub);
+  });
+  function createUser({ role, name, phone, branch = '', parent_id = null }) {
+    name = str(name, 80);
+    if (!name) throw bad('Ad soyad gerekli.');
+    let ph = null;
+    if (role !== 'student') { ph = normPhone(phone); if (!ph) throw bad(`${name} için geçerli bir cep telefonu girin (5xx xxx xx xx).`); }
+    else if (phone) { ph = normPhone(phone); if (!ph) throw bad('Öğrenci telefonu geçersiz.'); }
+    if (ph && q1('select 1 from users where phone = ?', ph)) throw bad(`${phone} numarası başka bir kullanıcıda kayıtlı.`);
+    const pw = tempPass();
+    const id = Number(run('insert into users(role, name, phone, pass, branch, parent_id) values (?, ?, ?, ?, ?, ?)', role, name, ph, hashPass(pw), str(branch, 120), parent_id).lastInsertRowid);
+    if (role === 'student') run('update users set code = ? where id = ?', 'DP' + (1000 + id), id);
+    return { user: pub(getUser(id)), password: pw };
+  }
+  route('POST', '/api/users', ['admin'], ({ body }) => tx(db, () => {
+    const role = body.role;
+    if (!['admin', 'teacher', 'student', 'parent'].includes(role)) throw bad('Rol geçersiz.');
+    if (role !== 'student') return createUser({ role, name: body.name, phone: body.phone, branch: body.branch });
+    let parent = null, parentId = int(body.parent_id) || null;
+    if (!parentId && body.parent_phone) {
+      const ph = normPhone(body.parent_phone);
+      if (!ph) throw bad('Veli telefonu geçersiz.');
+      const ex = q1('select * from users where phone = ?', ph);
+      if (ex && ex.role !== 'parent') throw bad('Bu telefon bir veli dışında kayıtlı.');
+      if (ex) parentId = ex.id;
+      else { parent = createUser({ role: 'parent', name: body.parent_name || 'Veli', phone: ph }); parentId = parent.user.id; }
+    }
+    if (parentId && getUser(parentId)?.role !== 'parent') throw bad('Veli bulunamadı.');
+    const st = createUser({ role, name: body.name, phone: body.phone, branch: body.branch, parent_id: parentId });
+    return { ...st, parent };
+  }));
+  route('PUT', '/api/users/:id', ['admin'], ({ params, body, user }) => {
+    const u = getUser(int(params.id)); if (!u) throw notFound();
+    const name = body.name !== undefined ? str(body.name, 80) : u.name;
+    if (!name) throw bad('Ad soyad gerekli.');
+    let phone = u.phone;
+    if (body.phone !== undefined) {
+      phone = body.phone ? normPhone(body.phone) : null;
+      if (body.phone && !phone) throw bad('Telefon geçersiz.');
+      if (!phone && u.role !== 'student') throw bad('Bu kullanıcı telefonla giriş yapar; telefon gerekli.');
+      if (phone && q1('select 1 from users where phone = ? and id <> ?', phone, u.id)) throw bad('Bu numara başka bir kullanıcıda kayıtlı.');
+    }
+    const active = body.active !== undefined ? (body.active ? 1 : 0) : u.active;
+    if (u.id === user.id && !active) throw bad('Kendi hesabınızı pasifleştiremezsiniz.');
+    let parent_id = u.parent_id;
+    if (body.parent_id !== undefined && u.role === 'student') {
+      parent_id = int(body.parent_id) || null;
+      if (parent_id && getUser(parent_id)?.role !== 'parent') throw bad('Veli bulunamadı.');
+    }
+    run('update users set name = ?, phone = ?, branch = ?, active = ?, parent_id = ? where id = ?', name, phone, body.branch !== undefined ? str(body.branch, 120) : u.branch, active, parent_id, u.id);
+    if (!active) run('delete from sessions where user_id = ?', u.id);
+    return pub(getUser(u.id));
+  });
+  route('POST', '/api/users/:id/reset', ['admin'], ({ params }) => {
+    const u = getUser(int(params.id)); if (!u) throw notFound();
+    const pw = tempPass();
+    run('update users set pass = ?, must_change = 1 where id = ?', hashPass(pw), u.id);
+    run('delete from sessions where user_id = ?', u.id);
+    return { password: pw, user: pub(u) };
+  });
+
+  // ----- dersler -----
+  const classOut = c => ({ ...c, students: q('select u.id, u.name from class_students cs join users u on u.id = cs.student_id where cs.class_id = ? order by u.name', c.id) });
+  route('GET', '/api/classes', STAFF, ({ user }) => q(`select c.*, u.name teacher from classes c left join users u on u.id = c.teacher_id
+    where c.active = 1 ${user.role === 'teacher' ? 'and c.teacher_id = ' + user.id : ''} order by c.day, c.time`).map(classOut));
+  function saveClass(body, id) {
+    const name = str(body.name, 80), day = int(body.day), time = str(body.time, 5), tid = int(body.teacher_id);
+    if (!name) throw bad('Ders adı gerekli.');
+    if (!(day >= 1 && day <= 7)) throw bad('Gün geçersiz.');
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw bad('Saat SS:DD biçiminde olmalı.');
+    if (getUser(tid)?.role !== 'teacher') throw bad('Öğretmen seçin.');
+    const a = [name, str(body.branch, 40), tid, day, time, Math.min(240, Math.max(15, int(body.minutes) || 45)), str(body.room, 40)];
+    return tx(db, () => {
+      if (id) { if (!q1('select 1 from classes where id = ?', id)) throw notFound(); run('update classes set name=?, branch=?, teacher_id=?, day=?, time=?, minutes=?, room=? where id = ?', ...a, id); }
+      else id = Number(run('insert into classes(name, branch, teacher_id, day, time, minutes, room) values (?,?,?,?,?,?,?)', ...a).lastInsertRowid);
+      if (Array.isArray(body.student_ids)) {
+        run('delete from class_students where class_id = ?', id);
+        for (const sid of new Set(body.student_ids.map(int))) if (getUser(sid)?.role === 'student') run('insert into class_students values (?, ?)', id, sid);
+      }
+      return classOut(q1('select c.*, u.name teacher from classes c left join users u on u.id = c.teacher_id where c.id = ?', id));
+    });
+  }
+  route('POST', '/api/classes', ['admin'], ({ body }) => saveClass(body));
+  route('PUT', '/api/classes/:id', ['admin'], ({ body, params }) => saveClass(body, int(params.id)));
+  route('DELETE', '/api/classes/:id', ['admin'], ({ params }) => { run('update classes set active = 0 where id = ?', int(params.id)); return { ok: true }; });
+
+  // ----- yoklama -----
+  route('GET', '/api/lessons', STAFF, ({ user, query }) => {
+    const date = isDate(query.date) ? query.date : today();
+    return { date, lessons: q(`select c.*, u.name teacher from classes c left join users u on u.id = c.teacher_id where c.active = 1 and c.day = ?
+      ${user.role === 'teacher' ? 'and c.teacher_id = ' + user.id : ''} order by c.time`, weekday(date)).map(c => ({
+        ...c, marks: Object.fromEntries(q('select student_id, status from attendance where class_id = ? and date = ?', c.id, date).map(r => [r.student_id, r.status])),
+        students: q('select u.id, u.name from class_students cs join users u on u.id = cs.student_id where cs.class_id = ? and u.active = 1 order by u.name', c.id) })) };
+  });
+  route('POST', '/api/attendance', STAFF, ({ user, body }) => {
+    const c = q1('select * from classes where id = ?', int(body.class_id));
+    if (!c) throw notFound();
+    if (user.role === 'teacher' && c.teacher_id !== user.id) throw deny();
+    const date = isDate(body.date) ? body.date : today();
+    if (date > today()) throw bad('İleri bir tarih için yoklama alınamaz.');
+    const ids = new Set(q('select student_id from class_students where class_id = ?', c.id).map(r => r.student_id));
+    const absent = [];
+    tx(db, () => {
+      for (const [sid, st] of Object.entries(body.marks || {})) {
+        if (!ids.has(+sid) || !['G', 'Y', 'X'].includes(st)) continue;
+        run('insert into attendance values (?, ?, ?, ?) on conflict(class_id, student_id, date) do update set status = excluded.status', c.id, +sid, date, st);
+        if (st === 'X') {
+          const s = getUser(+sid), p = s.parent_id ? getUser(s.parent_id) : null;
+          const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)} ${trDate(date)} tarihindeki ${c.time} ${c.name} dersine katılmadı. Bilginize. ${settings().school}`;
+          absent.push({ student: s.name, parent: p?.name, parent_id: p?.id, phone: p?.phone, text, wa: wa(p?.phone, text) });
+        }
+      }
+    });
+    return { ok: true, absent };
+  });
+
+  // ----- öğrenciler (öğretmen/yönetici görünümü) -----
+  route('GET', '/api/my-students', STAFF, ({ user }) => {
+    const ids = user.role === 'admin' ? q(`select id from users where role = 'student' and active = 1`).map(r => r.id) : teacherStudents(user.id);
+    return ids.map(id => { const s = getUser(id); if (!s.active) return null; const d = practiceDays(id, 7);
+      return { ...pub(s), xp: xpOf(id), week: d.reduce((a, x) => a + x.minutes, 0), open: q1('select count(*) n from homework_students where student_id = ? and done_at is null', id).n }; })
+      .filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  });
+  route('GET', '/api/students/:id', ['admin', 'teacher', 'parent'], ({ user, params }) => {
+    const sid = int(params.id); mustSee(user, sid);
+    return summary(sid, { money: user.role !== 'teacher' });
+  });
+
+  // ----- taksitler -----
+  route('GET', '/api/installments', ['admin'], ({ query }) => {
+    const t = today(), f = query.filter || 'late';
+    const where = { late: 'i.paid_on is null and i.due < ?', soon: 'i.paid_on is null and i.due between ? and ?', paid: 'i.paid_on >= ?', all: '1 = 1' }[f] || '1 = 1';
+    const args = { late: [t], soon: [t, addDays(t, 15)], paid: [addDays(t, -30)], all: [] }[f] || [];
+    const sid = int(query.student_id);
+    return q(`select i.*, s.name student, s.active, p.name parent, p.phone, p.id parent_id from installments i join users s on s.id = i.student_id
+      left join users p on p.id = s.parent_id where ${where} ${sid ? 'and i.student_id = ' + sid : ''} ${f === 'late' ? 'and s.active = 1' : ''}
+      order by ${f === 'paid' ? 'i.paid_on desc' : 'i.due'} limit 500`, ...args);
+  });
+  route('POST', '/api/installments/plan', ['admin'], ({ body }) => {
+    const s = getUser(int(body.student_id)); if (s?.role !== 'student') throw bad('Öğrenci seçin.');
+    const n = int(body.count); if (!(n >= 1 && n <= 24)) throw bad('Taksit sayısı 1 ile 24 arasında olmalı.');
+    if (!isDate(body.first_due)) throw bad('İlk vade tarihi geçersiz.');
+    const amt = kurus(body.amount), start = q1('select coalesce(max(no), 0) m from installments where student_id = ?', s.id).m;
+    tx(db, () => { for (let k = 0; k < n; k++) run('insert into installments(student_id, no, amount, due) values (?, ?, ?, ?)', s.id, start + k + 1, amt, addMonths(body.first_due, k)); });
+    return q('select * from installments where student_id = ? order by no', s.id);
+  });
+  route('PUT', '/api/installments/:id', ['admin'], ({ params, body }) => {
+    const i = q1('select * from installments where id = ?', int(params.id)); if (!i) throw notFound();
+    const paid_on = body.paid_on === null ? null : body.paid_on !== undefined ? (isDate(body.paid_on) ? body.paid_on : (() => { throw bad('Ödeme tarihi geçersiz.'); })()) : i.paid_on;
+    const due = body.due !== undefined ? (isDate(body.due) ? body.due : (() => { throw bad('Vade geçersiz.'); })()) : i.due;
+    const amount = body.amount !== undefined ? kurus(body.amount) : i.amount;
+    run('update installments set paid_on = ?, method = ?, due = ?, amount = ?, note = ? where id = ?', paid_on, paid_on ? str(body.method ?? i.method ?? 'Nakit', 30) : null, due, amount, body.note !== undefined ? str(body.note) : i.note, i.id);
+    return q1('select * from installments where id = ?', i.id);
+  });
+  route('DELETE', '/api/installments/:id', ['admin'], ({ params }) => { run('delete from installments where id = ? and paid_on is null', int(params.id)); return { ok: true }; });
+  route('GET', '/api/reminder/:id', ['admin'], ({ params }) => {
+    const i = q1('select * from installments where id = ?', int(params.id)); if (!i) throw notFound();
+    const s = getUser(i.student_id), p = s.parent_id ? getUser(s.parent_id) : null, set = settings();
+    const late = i.due < today();
+    const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)} için ${i.no}. taksit (${tl(i.amount)}) ${late ? `${trDate(i.due)} tarihinde ödenmesi gerekiyordu.` : `${trDate(i.due)} tarihinde ödenecek.`}${set.payment_info ? ' ' + set.payment_info : ''} Teşekkür ederiz. ${set.school}`;
+    return { text, phone: p?.phone, parent_id: p?.id, wa: wa(p?.phone, text) };
+  });
+
+  // ----- mesaj kaydı (WhatsApp elle gönderilir) -----
+  route('GET', '/api/messages', ['admin'], () => q('select m.*, u.name to_name, b.name by_name from messages m left join users u on u.id = m.user_id left join users b on b.id = m.by_id order by m.id desc limit 300'));
+  route('POST', '/api/messages', STAFF, ({ user, body }) => {
+    const text = str(body.text, 1000); if (!text) throw bad('Mesaj boş.');
+    const to = int(body.user_id) ? getUser(int(body.user_id)) : null;
+    const phone = to?.phone || normPhone(body.phone);
+    if (user.role === 'teacher' && to && !(to.role === 'parent' && teacherStudents(user.id).some(sid => getUser(sid).parent_id === to.id))) throw deny();
+    run('insert into messages(user_id, phone, text, kind, by_id) values (?, ?, ?, ?, ?)', to?.id ?? null, phone, text, str(body.kind, 20) || 'genel', user.id);
+    return { ok: true, wa: wa(phone, text) };
+  });
+
+  // ----- ödevler -----
+  function hwOut(h) {
+    return { ...h, students: q(`select u.id, u.name, hs.done_at, hs.file_name from homework_students hs join users u on u.id = hs.student_id where hs.hw_id = ? order by u.name`, h.id)
+      .map(s => ({ ...s, done: !!s.done_at, minutes: h.type === 'pratik' ? hwMinutes(h, s.id) : undefined })) };
+  }
+  route('GET', '/api/homework', STAFF, ({ user }) => q(`select h.*, u.name teacher from homework h left join users u on u.id = h.teacher_id
+    ${user.role === 'teacher' ? 'where h.teacher_id = ' + user.id : ''} order by h.id desc limit 100`).map(hwOut));
+  route('POST', '/api/homework', STAFF, ({ user, body }) => {
+    const title = str(body.title, 160), type = body.type;
+    if (!title) throw bad('Ödev başlığı gerekli.');
+    if (!['oyun', 'pratik', 'dosya', 'kart'].includes(type)) throw bad('Ödev türü geçersiz.');
+    const lvl = type === 'oyun' ? int(body.level) : null, deck = type === 'kart' ? str(body.deck, 20) : null, target = type === 'pratik' ? int(body.target) : null;
+    if (type === 'oyun' && !(lvl >= 1 && lvl <= LEVELS)) throw bad('Seviye geçersiz.');
+    if (type === 'kart' && !DECKS.includes(deck)) throw bad('Deste geçersiz.');
+    if (type === 'pratik' && !(target >= 5 && target <= 2000)) throw bad('Pratik hedefi 5–2000 dakika olmalı.');
+    if (!isDate(body.due) || body.due < today()) throw bad('Son gün bugün ya da sonrası olmalı.');
+    const allowed = user.role === 'admin' ? null : new Set(teacherStudents(user.id));
+    const ids = [...new Set((body.student_ids || []).map(int))].filter(id => getUser(id)?.role === 'student' && (!allowed || allowed.has(id)));
+    if (!ids.length) throw bad('En az bir öğrenci seçin.');
+    const out = tx(db, () => {
+      const id = Number(run('insert into homework(teacher_id, title, type, level, deck, target, due, created_at) values (?,?,?,?,?,?,?,?)', user.id, title, type, lvl, deck, target, body.due, today() + 'T' + new Date().toISOString().slice(11)).lastInsertRowid);
+      for (const sid of ids) run('insert into homework_students(hw_id, student_id) values (?, ?)', id, sid);
+      return hwOut(q1('select * from homework where id = ?', id));
+    });
+    if (type === 'pratik') ids.forEach(refreshPractice);
+    out.notify = ids.map(sid => { const s = getUser(sid), p = s.parent_id ? getUser(s.parent_id) : null;
+      const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)} için yeni ödev: ${title}. Son gün ${trDate(body.due)}. ${settings().school}`;
+      return { student: s.name, parent: p?.name, parent_id: p?.id, phone: p?.phone, text, wa: wa(p?.phone, text) }; });
+    return out;
+  });
+  route('DELETE', '/api/homework/:id', STAFF, ({ user, params }) => {
+    const h = q1('select * from homework where id = ?', int(params.id)); if (!h) throw notFound();
+    if (user.role === 'teacher' && h.teacher_id !== user.id) throw deny();
+    for (const f of q('select file_key from homework_students where hw_id = ? and file_key is not null', h.id)) try { unlinkSync(join(uploads, f.file_key)); } catch {}
+    tx(db, () => { run('delete from homework_students where hw_id = ?', h.id); run('delete from homework where id = ?', h.id); });
+    return { ok: true };
+  });
+
+  // ----- karne -----
+  route('PUT', '/api/grades', STAFF, ({ user, body }) => {
+    const sid = int(body.student_id), s = mustSee(user, sid), crit = criteriaFor(s.branch);
+    const data = {};
+    for (const c of crit) { const v = int(body.data?.[c]); if (v >= 1 && v <= 5) data[c] = v; }
+    if (!Object.keys(data).length) throw bad('En az bir puan girin.');
+    const term = settings().term;
+    run(`insert into grades values (?, ?, ?, ?, ?, ?) on conflict(student_id, teacher_id, term) do update set data = excluded.data, note = excluded.note, updated_at = excluded.updated_at`,
+      sid, user.id, term, JSON.stringify(data), str(body.note, 1500), new Date().toISOString());
+    const p = s.parent_id ? getUser(s.parent_id) : null;
+    const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)}'in ${term} değerlendirmesi veli panelinde. ${settings().school}`;
+    return { ok: true, notify: { parent: p?.name, parent_id: p?.id, text, wa: wa(p?.phone, text) } };
+  });
+
+  // ----- öğrenci -----
+  route('GET', '/api/student', ['student'], ({ user }) => summary(user.id));
+  route('POST', '/api/student/game', ['student'], ({ user, body }) => {
+    const lv = int(body.level), ok = int(body.correct);
+    if (!(lv >= 1 && lv <= LEVELS) || !(ok >= 0 && ok <= 8)) throw bad('Sonuç geçersiz.');
+    const stars = Object.fromEntries(q('select level, stars from stars where student_id = ?', user.id).map(r => [r.level, r.stars]));
+    if (lv > 1 && !stars[lv - 1]) throw bad('Bu seviye henüz kilitli.');
+    const pass = ok >= 6, st = ok === 8 ? 3 : ok === 7 ? 2 : pass ? 1 : 0;
+    const todayGame = q1(`select coalesce(sum(amount), 0) s from xp where student_id = ? and reason = 'oyun' and at >= datetime('now', '-1 day')`, user.id).s;
+    const gain = Math.max(0, Math.min(ok * 10 + (pass ? 30 : 0), 400 - todayGame));
+    tx(db, () => {
+      if (gain) run('insert into xp(student_id, amount, reason) values (?, ?, ?)', user.id, gain, 'oyun');
+      if (st > (stars[lv] || 0)) run('insert into stars values (?, ?, ?) on conflict(student_id, level) do update set stars = excluded.stars', user.id, lv, st);
+      if (pass) for (const h of q(`select h.id from homework h join homework_students hs on hs.hw_id = h.id where hs.student_id = ? and h.type = 'oyun' and h.level = ? and hs.done_at is null`, user.id, lv)) markDone(h.id, user.id);
+    });
+    return { gain, stars: st, pass, capped: gain < ok * 10 + (pass ? 30 : 0) };
+  });
+  route('POST', '/api/student/cards', ['student'], ({ user, body }) => {
+    const deck = str(body.deck, 20); if (!DECKS.includes(deck)) throw bad('Deste geçersiz.');
+    const firstTime = !q1('select 1 from cards where student_id = ? and deck = ?', user.id, deck);
+    tx(db, () => {
+      if (firstTime) { run('insert into cards values (?, ?)', user.id, deck); run('insert into xp(student_id, amount, reason) values (?, 20, ?)', user.id, 'kart'); }
+      for (const h of q(`select h.id from homework h join homework_students hs on hs.hw_id = h.id where hs.student_id = ? and h.type = 'kart' and h.deck = ? and hs.done_at is null`, user.id, deck)) markDone(h.id, user.id);
+    });
+    return { gain: firstTime ? 20 : 0 };
+  });
+  route('POST', '/api/student/practice', ['student'], ({ user, body }) => {
+    const m = int(body.minutes), t = today();
+    if (!(m >= 5 && m <= 240)) throw bad('Süre 5 ile 240 dakika arasında olmalı.');
+    const done = q1('select coalesce(sum(minutes), 0) m from practice where student_id = ? and date = ?', user.id, t).m;
+    if (done + m > 300) throw bad('Bir gün için en fazla 300 dakika girilebilir.');
+    const gain = Math.round(m / 5) * 2;
+    tx(db, () => {
+      run('insert into practice(student_id, date, minutes, note) values (?, ?, ?, ?)', user.id, t, m, str(body.note, 200));
+      run('insert into xp(student_id, amount, reason) values (?, ?, ?)', user.id, gain, 'pratik');
+    });
+    refreshPractice(user.id);
+    return { gain };
+  });
+
+  // ----- dosya teslimi -----
+  async function upload(req, user, hwId) {
+    const hs = q1('select * from homework_students where hw_id = ? and student_id = ?', hwId, user.id);
+    const h = q1('select * from homework where id = ?', hwId);
+    if (!hs || h?.type !== 'dosya') throw notFound();
+    const name = str(decodeURIComponent(req.headers['x-file-name'] || 'dosya'), 120).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+    const ext = extname(name).slice(1).toLowerCase();
+    if (!UPLOAD_EXT.has(ext)) throw bad('Bu dosya türü kabul edilmiyor. Ses, video, fotoğraf ya da PDF yükleyin.');
+    if (+req.headers['content-length'] > UPLOAD_MAX) throw new HttpError(413, 'Dosya 25 MB’den büyük olamaz.');
+    const key = `${hwId}-${user.id}-${randomBytes(6).toString('hex')}.${ext}`, path = join(uploads, key);
+    let size = 0;
+    req.on('data', c => { size += c.length; if (size > UPLOAD_MAX) req.destroy(new HttpError(413, 'Dosya 25 MB’den büyük olamaz.')); });
+    try { await pipeline(req, createWriteStream(path)); } catch (e) { try { unlinkSync(path); } catch {} throw e instanceof HttpError ? e : bad('Yükleme yarıda kesildi.'); }
+    if (hs.file_key) try { unlinkSync(join(uploads, hs.file_key)); } catch {}
+    run('update homework_students set file_name = ?, file_key = ?, done_at = coalesce(done_at, ?) where hw_id = ? and student_id = ?', name, key, new Date().toISOString(), hwId, user.id);
+    return { ok: true, file_name: name };
+  }
+  function download(res, user, hwId, sid) {
+    const h = q1('select * from homework where id = ?', hwId), hs = q1('select * from homework_students where hw_id = ? and student_id = ?', hwId, sid);
+    if (!h || !hs?.file_key) throw notFound();
+    if (!(user.role === 'admin' || (user.role === 'teacher' && h.teacher_id === user.id) || canSee(user, sid))) throw deny();
+    const path = join(uploads, hs.file_key);
+    if (!existsSync(path)) throw notFound();
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': statSync(path).size,
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(hs.file_name)}`, 'X-Content-Type-Options': 'nosniff' });
+    createReadStream(path).pipe(res);
+  }
+
+  // ----- veli -----
+  route('GET', '/api/parent', ['parent'], ({ user }) => ({
+    children: q(`select id, name, branch from users where parent_id = ? and role = 'student' and active = 1 order by name`, user.id),
+    messages: q('select text, at from messages where user_id = ? order by id desc limit 50', user.id),
+  }));
+
+  // ----- ayarlar & yedek -----
+  route('PUT', '/api/settings', ['admin'], ({ body }) => {
+    const set = (k, v) => run('insert into settings values (?, ?) on conflict(k) do update set v = excluded.v', k, v);
+    if (body.school !== undefined) { const s = str(body.school, 80); if (!s) throw bad('Okul adı boş olamaz.'); set('school', s); }
+    if (body.term !== undefined) set('term', str(body.term, 60) || '1. dönem');
+    if (body.payment_info !== undefined) set('payment_info', str(body.payment_info, 300));
+    if (Array.isArray(body.branches)) set('branches', JSON.stringify(body.branches.map(b => str(b, 40)).filter(Boolean).slice(0, 40)));
+    if (body.criteria && typeof body.criteria === 'object') {
+      const c = {};
+      for (const [k, v] of Object.entries(body.criteria)) if (Array.isArray(v)) { const l = v.map(x => str(x, 40)).filter(Boolean).slice(0, 8); if (l.length) c[str(k, 40)] = l; }
+      if (!c.genel) throw bad('Genel karne ölçütleri boş olamaz.');
+      set('criteria', JSON.stringify(c));
+    }
+    return settings();
+  });
+
+  // ---------- HTTP ----------
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+  const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+  const clientRoot = resolve(clientDir);
+  function serveStatic(req, res, path) {
+    let file = resolve(clientRoot, '.' + decodeURIComponent(path));
+    if (!file.startsWith(clientRoot) || !existsSync(file) || statSync(file).isDirectory()) file = join(clientRoot, 'index.html');
+    const ext = extname(file);
+    res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' ? 'no-cache' : 'max-age=300', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' });
+    res.end(readFileSync(file));
+  }
+  const send = (res, status, obj) => { const b = JSON.stringify(obj); res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(b); };
+  async function readJson(req) {
+    let size = 0; const chunks = [];
+    for await (const c of req) { size += c.length; if (size > 1e6) throw new HttpError(413, 'İstek çok büyük.'); chunks.push(c); }
+    if (!size) return {};
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw bad('Geçersiz JSON.'); }
+  }
+
+  async function handler(req, res) {
+    const url = new URL(req.url, 'http://x'), path = url.pathname;
+    try {
+      if (!path.startsWith('/api/')) return serveStatic(req, res, path);
+      if (req.method !== 'GET' && req.headers['x-akademi'] !== '1') throw deny();
+      const user = sessionUser(req);
+      let m = /^\/api\/files\/(\d+)\/(\d+)$/.exec(path);
+      if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); return download(res, user, +m[1], +m[2]); }
+      m = /^\/api\/student\/upload\/(\d+)$/.exec(path);
+      if (m && req.method === 'PUT') { if (user?.role !== 'student') throw deny(); return send(res, 200, await upload(req, user, +m[1])); }
+      if (path === '/api/backup' && req.method === 'GET') {
+        if (user?.role !== 'admin') throw deny();
+        const f = backup(db, dataDir); if (!f) throw bad('Bellek içi veritabanı yedeklenemez.');
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="akademi-${today()}.db"` });
+        return createReadStream(f).pipe(res);
+      }
+      for (const r of R) {
+        if (r.method !== req.method) continue;
+        const mm = r.re.exec(path); if (!mm) continue;
+        if (r.roles) {
+          if (!user) throw new HttpError(401, 'Oturum açın.');
+          if (!r.roles.includes(user.role)) throw deny();
+          if (user.must_change && !['/api/me', '/api/me/password', '/api/logout'].includes(path)) { const e = new HttpError(403, 'Devam etmeden önce şifrenizi değiştirin.'); e.must_change = true; throw e; }
+        }
+        const body = req.method === 'GET' ? {} : await readJson(req);
+        return send(res, 200, await r.fn({ req, res, user, body, params: mm.groups || {}, query: Object.fromEntries(url.searchParams) }));
+      }
+      throw notFound();
+    } catch (e) {
+      if (!(e instanceof HttpError)) console.error(e);
+      if (res.headersSent) return res.destroy();
+      send(res, e.status || 500, { error: e instanceof HttpError ? e.message : 'Sunucu hatası. Lütfen tekrar deneyin.', must_change: e.must_change || undefined });
+    }
+  }
+  return { db, handler, backupNow: () => backup(db, dataDir) };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const app = createApp();
+  const port = +process.env.PORT || 8080;
+  http.createServer(app.handler).listen(port, () => console.log(`Akademi sunucusu: http://localhost:${port}`));
+  let last = '';
+  const daily = () => { const t = today(); if (t !== last) { try { app.backupNow(); last = t; } catch (e) { console.error('Yedek alınamadı', e); } } };
+  daily(); setInterval(daily, 60 * 60e3).unref();
+}

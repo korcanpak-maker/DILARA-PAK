@@ -1,0 +1,2 @@
+# Okul verileri (öğrenci, veli, ödeme kayıtları, yüklenen dosyalar) asla git'e girmez.
+data/
