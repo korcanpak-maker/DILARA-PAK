@@ -3,7 +3,7 @@
   "short_name": "Dilara Pak",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#1f45c9",
+  "background_color": "#faf4e8",
+  "theme_color": "#efe6fb",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }
