@@ -576,4 +576,5 @@ document.addEventListener('submit', async e => {
   finally { if (btn && btn.isConnected) btn.disabled = false; }
 });
 
+window.__akademiBoot = boot; // önizleme rol değiştirirken arayüzü yeniden başlatır
 boot();

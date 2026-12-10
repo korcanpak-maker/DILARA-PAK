@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dilara Pak akademi önizleme</title>
+<meta name="claude:search" content="DİLARA PAK SANAT AKADEMİ okul yönetim sisteminin tarayıcıda çalışan önizlemesi. Üstteki düğmelerle yönetici, öğretmen, öğrenci ve veli olarak girilir; ders programı, yoklama, taksit takibi, ödevler, karne, nota okuma ve kulak eğitimi oyunu ile hafıza kartları örnek verilerle denenir. Mavi üst bant, porte çizgileri üzerinde nota başı biçiminde seviye yolu.">
+<script type="importmap">{"imports":{"node:http":"./shim/http.js","node:fs":"./shim/fs.js","node:path":"./shim/path.js","node:url":"./shim/url.js","node:crypto":"./shim/crypto.js","node:stream/promises":"./shim/stream.js","node:sqlite":"./shim/sqlite.js"}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Noto+Music&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+<style>
+#pv{background:#ffc21a;color:#141722;padding:10px max(4vw,16px);font-size:14px}
+#pv .in{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+#pv b{font-weight:800}
+#pv .roles{display:flex;flex-wrap:wrap;gap:6px}
+#pv button{border:2px solid #141722;background:transparent;border-radius:99px;padding:6px 12px;min-height:38px;font-weight:600;color:#141722}
+#pv button[aria-pressed=true]{background:#141722;color:#fff}
+#pvmsg{flex:1 1 220px}
+</style>
+</head>
+<body>
+<div id="pv"><div class="in"><b>Önizleme</b><div class="roles" role="group" aria-label="Rol seç">
+<button data-role="admin" aria-pressed="false">Yönetici</button><button data-role="teacher" aria-pressed="false">Öğretmen</button><button data-role="student" aria-pressed="false">Öğrenci</button><button data-role="parent" aria-pressed="false">Veli</button></div>
+<span id="pvmsg">Hazırlanıyor…</span><button id="pvreset" type="button">Örnek verileri sıfırla</button></div></div>
+<header class="top"><div class="in">
+ <div class="brand"><div class="logo mus" aria-hidden="true">♪</div><div><b id="school">DİLARA PAK SANAT AKADEMİ</b><small id="who"></small></div></div>
+ <div class="row" id="userbox"></div>
+</div></header>
+<nav class="sub" aria-label="Bölümler" hidden><div class="in" id="sub" role="tablist"></div></nav>
+<main id="app"><p class="mut">Yükleniyor…</p></main>
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div class="box" id="box"></div></div>
+<div id="toast" role="status"></div>
+<script type="module" src="./boot.js"></script>
+</body>
+</html>
