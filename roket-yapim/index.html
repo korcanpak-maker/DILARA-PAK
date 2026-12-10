@@ -145,14 +145,111 @@ kbd{background:#ffffff22;border-radius:4px;padding:0 5px;font:inherit;font-size:
  #btop button{font-size:13px;padding:6px 9px;min-height:36px}
  #gauge{bottom:72px;width:90px;height:90px}
 }
+/* ---- AJANS MERKEZİ ---- */
+#hub,#title{position:fixed;inset:0;overflow:hidden}
+#hcv,#tcv{position:absolute;inset:0;width:100%;height:100%}
+#htop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(180deg,#0b0f1fcc,#0b0f1f00)}
+#htop .ag{display:flex;flex-direction:column;line-height:1.1;margin-right:auto}
+#htop .ag b{font:800 24px "Exo 2",Inter,sans-serif;letter-spacing:.3px}
+#htop .ag small{color:#ffcf8a;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;font-size:12px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:#0b0f1fb3;border:1px solid #ffffff1f;font-variant-numeric:tabular-nums;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.chip.money{color:#7ff0b8}.chip.sci{color:#8fd3ff}.chip.rep{color:#ffd166}
+.chip b{color:#fff}
+#hgrid{position:absolute;left:16px;right:16px;bottom:16px;display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr 1.4fr;gap:10px}
+.hc{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left;gap:4px;padding:14px 14px 16px;border-radius:16px;background:#0b0f1fd9;border:1px solid #ffffff1f;min-height:150px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+button.hc:hover:not(:disabled){background:#1a2140f0;border-color:#ffb35c88}
+.hc i{font:700 12px "Exo 2",sans-serif;font-style:normal;color:#ffb35c;letter-spacing:2px}
+.hc b{font:800 19px "Exo 2",Inter,sans-serif}
+.hc small{color:#c3cbe6;font-weight:500;font-size:13px;line-height:1.35}
+.hc em{margin-top:auto;font-style:normal;font-size:13px;color:#ffcf8a}
+.hc.big{background:linear-gradient(160deg,#ff7a2fe6,#d9481ee6);border-color:transparent}
+.hc.big small{color:#fff3e6}.hc.big i{color:#ffe2c4}.hc.big em{color:#fff}
+button.hc.big:hover:not(:disabled){background:linear-gradient(160deg,#ff8c4a,#e0552a)}
+.hc.news ul{margin:4px 0 0;padding:0;list-style:none;font-size:13px;color:#d7dcf0;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.hc.news li span{color:#ffb35c;font-weight:700;margin-right:6px;font-variant-numeric:tabular-nums}
+.hc.news li.me span{color:#7ff0b8}
+.tbox{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100% - 32px));text-align:center;padding:26px 24px;border-radius:22px;background:#0b0f1fc7;border:1px solid #ffffff22;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.tbox h1{font:800 44px/1 "Exo 2",Inter,sans-serif;margin:6px 0 12px;background:linear-gradient(180deg,#fff,#ffcf8a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tbox small{color:#ffb35c;letter-spacing:2px;text-transform:uppercase;font-weight:700;font-size:12px}
+.tbox p{color:#d7dcf0;margin:0 0 18px}
+.tb{display:flex;gap:10px;justify-content:center;margin-bottom:10px}
+.tb button{min-width:150px;min-height:48px;font-size:17px}
+.tbox input{width:100%;font:inherit;font-size:17px;padding:11px 13px;border-radius:10px;border:1px solid #ffffff33;background:#ffffff12;color:#fff;margin:6px 0 4px;user-select:text;-webkit-user-select:text}
+/* sözleşme / araştırma / astronot listeleri */
+.cl{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+.cl small{color:var(--mut)}
+.cl button{flex:none}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;margin-right:4px;background:#ffffff18}
+.tag.m{color:#7ff0b8}.tag.s{color:#8fd3ff}.tag.r{color:#ffd166}.tag.t{color:#ffb4a0}
+.tree{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tn{border:1px solid var(--line);border-radius:12px;padding:10px;background:#ffffff0a;display:flex;flex-direction:column;gap:4px}
+.tn.has{border-color:#46d48399;background:#46d4831a}
+.tn.no{opacity:.5}
+.tn small{color:var(--mut);font-size:12px}
+.tn button{margin-top:auto}
+.av{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:800 16px "Exo 2",sans-serif;color:#0b0f1f}
+.seat{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.seat button{min-height:36px;font-size:13px}
+.box.wide{max-width:720px}
+.rep{border-radius:12px;background:#ffffff0d;padding:8px 12px;margin:8px 0}
+.rep div{display:flex;justify-content:space-between;gap:10px}
+#bCar{background:#ffffff12}
+#bBudget{font-variant-numeric:tabular-nums;color:#7ff0b8;font-weight:700;padding:0 6px;white-space:nowrap}
+@media(max-width:900px){
+ #hgrid{grid-template-columns:1fr 1fr;left:10px;right:10px;bottom:10px;gap:8px}
+ .hc{min-height:96px;padding:10px 12px}
+ .hc.big{grid-column:1/3}
+ .hc.news{grid-column:1/3;min-height:0}
+ .hc b{font-size:16px}
+ #htop{flex-wrap:wrap;padding:10px}
+ #htop .ag b{font-size:19px}
+ .chip{padding:5px 9px;font-size:13px}
+ .tree{grid-template-columns:1fr 1fr}
+ .tbox h1{font-size:34px}
+}
 </style>
 </head>
 <body>
+
+<!-- ===== AJANS MERKEZİ ===== -->
+<div id="hub" class="hide">
+  <canvas id="hcv"></canvas>
+  <div id="htop">
+    <div class="ag"><small id="hYear"></small><b id="hName"></b></div>
+    <div class="chips">
+      <span class="chip money" title="Bütçe"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg><b id="hMoney"></b></span>
+      <span class="chip sci" title="Bilim puanı"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7 15h10"/></svg><b id="hSci"></b></span>
+      <span class="chip rep" title="Ün"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg><b id="hRep"></b></span>
+    </div>
+    <button id="hMenu" title="Ana menü">Menü</button>
+  </div>
+  <div id="hgrid">
+    <button class="hc big" id="hcHangar"><i>01</i><b>Montaj hangarı</b><small>Roketini tasarla ve fırlatma rampasına çıkar.</small><em id="hcHangarT"></em></button>
+    <button class="hc" id="hcCon"><i>02</i><b>Sözleşmeler</b><small id="hcConT"></small></button>
+    <button class="hc" id="hcRes"><i>03</i><b>Araştırma</b><small id="hcResT"></small></button>
+    <button class="hc" id="hcCrew"><i>04</i><b>Astronotlar</b><small id="hcCrewT"></small></button>
+    <div class="hc news"><i>05</i><b>Dünyadan haberler</b><ul id="hNews"></ul></div>
+  </div>
+</div>
+
+<!-- ===== BAŞLANGIÇ ===== -->
+<div id="title" class="hide">
+  <canvas id="tcv"></canvas>
+  <div class="tbox">
+    <small>bir uzay ajansı oyunu</small>
+    <h1>Roket Mühendisi</h1>
+    <p>1958. Uzay yarışı başlıyor. Küçük bir ajansla yola çık, roketlerini kendin tasarla, astronotlarını yörüngeye ve ötesine taşı.</p>
+    <div class="tb"><button class="acc" id="tCareer">Kariyer</button><button id="tFree">Serbest yapım</button></div>
+    <small id="tCont"></small>
+  </div>
+</div>
 
 <!-- ===== YAPIM EKRANI ===== -->
 <div id="build">
   <div id="btop">
     <h1><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2c3 2.5 4.5 6 4.5 10v5h-9v-5C7.5 8 9 4.5 12 2z" fill="#eef4ff"/><circle cx="12" cy="9.5" r="1.8" fill="#2f6bff"/><path d="M7.5 13l-3 4.5h3zM16.5 13l3 4.5h-3z" fill="#ff7a2f"/><path d="M10 18.5h4l-2 3.5z" fill="#ffc23d"/></svg>Roket Mühendisi</h1>
+    <button id="bCar" class="hide">Merkez</button>
     <button id="bTpl">Hazır roketler</button>
     <button id="bMis">Görevler</button>
     <button id="bSym" class="on" title="Yan parçalar iki tarafa birden takılır">Simetri: 2</button>
@@ -162,6 +259,7 @@ kbd{background:#ffffff22;border-radius:4px;padding:0 5px;font:inherit;font-size:
     <button id="bShop" class="shop">Mağaza</button>
     <button id="bHelp">Nasıl oynanır?</button>
     <span class="sp"></span>
+    <span id="bBudget" class="hide"></span>
     <button id="bLaunch" class="acc">Fırlat</button>
   </div>
   <div id="pal"><div id="cats"></div><div id="plist"></div></div>
@@ -822,6 +920,7 @@ function renderStats() {
     '<span class="' + (s.twr < 1 ? 'warn' : '') + '">İtiş/ağırlık: <b>' + nf(s.twr, 2) + '</b>' + (s.twr < 1 ? ' (kalkamaz!)' : '') + '</span>' +
     '<span>Toplam Δv: <b>' + nf(s.dv) + ' m/sn</b></span>' +
     '<span>Kademe: <b>' + stageCount(parts) + '</b></span>' +
+    (CAR() ? '<span>Maliyet: <b>' + fmtM(rocketCost(parts)) + '</b></span>' : '') +
     (hasCap ? '' : '<span class="warn">Kapsül ya da uydu yok: roket dönemez</span>') +
     (parts.some(p => P[p.t].kind === 'capsule') && !parts.some(p => P[p.t].shield) ? '<span class="warn">Isı kalkanı yok: dönüşte yanabilirsin</span>' : '') +
     '<span style="color:var(--mut)">Yörünge için yaklaşık 3.300 m/sn Δv gerekir</span>';
@@ -845,9 +944,9 @@ function renderPalette() {
   $('cats').innerHTML = CATS.map(([id, n]) => '<button data-c="' + id + '" class="' + (id === curCat ? 'on' : '') + '">' + n + '</button>').join('');
   const list = PARTS.filter(p => p.cat === curCat);
   $('plist').innerHTML = list.map(p => {
-    const open = eraOpen(p.era);
+    const open = partOpen(p);
     return '<div class="pi' + (open ? '' : ' lock') + '" data-p="' + p.id + '"><canvas width="56" height="56" data-ic="' + p.id + '"></canvas><div><b>' + esc(p.name) + '</b><small>' +
-      (open ? esc(p.desc) + '<br>' + nf(p.dry + (p.fuel || 0), 2) + ' t' + (p.th ? ' · ' + p.th + ' kN' : '') : 'Kilitli: ' + esc(ERAS[p.era - 1].name) + ' dönemi') + '</small></div></div>';
+      (open ? esc(p.desc) + '<br>' + nf(p.dry + (p.fuel || 0), 2) + ' t' + (p.th ? ' · ' + p.th + ' kN' : '') + (CAR() ? ' · ' + fmtM(partCost(p)) : '') : esc(partLockText(p))) + '</small></div></div>';
   }).join('');
   for (const c of $('plist').querySelectorAll('canvas')) {
     const d = P[c.dataset.ic], g = c.getContext('2d');
@@ -916,7 +1015,7 @@ function showModalMsg(s) { openModal('<p>' + esc(s) + '</p><div class="row"><but
 $('plist').addEventListener('pointerdown', e => {
   const it = e.target.closest('.pi'); if (!it) return;
   const def = P[it.dataset.p];
-  if (!eraOpen(def.era)) { lockedEra(def.era, def.name); return; }
+  if (!partOpen(def)) { if (CAR()) { const t = TECH_OF[def.id]; if (t && save.c.tech[t.id]) openShop('donem3'); else openResearch(); } else lockedEra(def.era, def.name); return; }
   startDrag([{ id: uid++, t: def.id, x: 0, y: 0, side: 1 }], e.clientX, e.clientY, true);
 });
 $('bwrap').addEventListener('pointerdown', e => {
@@ -1002,7 +1101,8 @@ const TEMPLATES = [
   { id: 'saturn', era: 3, name: 'Saturn V tipi', desc: 'Ay roketi gibi üç kademeli dev. Altta 3 F-1 tipi motor.' },
 ];
 $('bTpl').onclick = () => openModal('<h2>Hazır roketler</h2>' + TEMPLATES.map(t => {
-  const open = eraOpen(t.era);
+  let open = eraOpen(t.era);
+  if (CAR()) { const u0 = uid; open = tpl(t.id).every(p => partOpen(P[p.t])); uid = u0; }
   return '<div class="era' + (open ? '' : ' lock') + '"><b>' + esc(t.name) + '</b> · ' + esc(ERAS[t.era - 1].name) + '<br><small>' + esc(t.desc) + '</small><br>' +
     (open ? '<button data-t="' + t.id + '" style="margin-top:6px">Bunu kullan</button>' : t.era === 3 ? '<button data-shop style="margin-top:6px">Mağazada aç</button>' : '<small>Kilitli: Görevler\'e bak</small>') + '</div>';
 }).join('') + '<p style="color:var(--mut)">Seçince mevcut roketin yerine geçer.</p><div class="row"><button data-close>Kapat</button></div>', () => {
@@ -1028,7 +1128,7 @@ $('bHelp').onclick = () => openModal('<h2>Nasıl oynanır?</h2>' +
   '<div class="row"><button data-close>Tamam</button></div>');
 
 // ================= MODAL =================
-function openModal(html, after) { $('mbox').innerHTML = html; $('modal').classList.remove('hide'); if (after) after(); }
+function openModal(html, after) { $('mbox').className = 'box'; $('mbox').innerHTML = html; $('modal').classList.remove('hide'); if (after) after(); }
 function closeModal() { $('modal').classList.add('hide'); if (mode === 'flight' && F && F.modalPause) { F.modalPause = false; paused = false; } }
 $('modal').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeModal(); });
 
@@ -1058,7 +1158,7 @@ function vAero(v) {
   return { A, cd };
 }
 
-function startFlight(force) {
+function startFlight(force, ok) {
   if (!parts.length) { showModalMsg('Önce bir roket yap.'); return; }
   if (force !== true && mode === 'build') {
     const st = stats(parts);
@@ -1074,10 +1174,11 @@ function startFlight(force) {
       return;
     }
   }
+  if (CAR() && ok !== true) { openLaunch(); return; }
   const v = makeVessel(parts);
   const com = vCom(v);
   v.y = R + vBottom(v, com) + 0.01;
-  F = { rcs: true, stTotal: stageCount(parts), v, debris: [], fx: [], smoke: [], t: 0, launched: false, throttle: 1, sas: 'hold', warp: 0, maxAlt: 0, reachedSpace: false, msgs: [], cam: 1, landedT: 0, over: false };
+  F = { rcs: true, stTotal: stageCount(parts), v, debris: [], fx: [], smoke: [], t: 0, launched: false, throttle: 1, sas: 'hold', warp: 0, maxAlt: 0, reachedSpace: false, msgs: [], cam: 1, landedT: 0, over: false, ach: { maxAlt: 0 }, crew: CAR() ? flightCrew.map(n => save.c.crew.find(a => a.n === n)).filter(Boolean) : [] };
   updateRefuel(); setSas('hold'); $('rcsBtn').classList.add('on'); $('rcsBtn').classList.toggle('hide', !parts.some(p => P[p.t].kind === 'rcs'));
   setPaused(false); mapView = false; $('fMap').classList.remove('on'); mode = 'flight';
   $('build').classList.add('hide'); $('flight').classList.remove('hide');
@@ -1086,8 +1187,10 @@ function startFlight(force) {
   toast('Boşluk ya da KALKIŞ ile motorları ateşle');
 }
 function backToBuild() {
+  const rp = settleFlight(false);
   mode = 'build'; F = null; $('flight').classList.add('hide'); $('build').classList.remove('hide'); closeModal();
-  bResize(); refreshBuild();
+  updateBuildBar(); bResize(); refreshBuild();
+  if (rp) openModal('<h2>Uçuş raporu</h2>' + rp + '<div class="row"><button data-close>Hangarda kal</button><button class="acc" id="eHub2">Merkeze dön</button></div>', () => { $('eHub2').onclick = () => { closeModal(); showScreen('hub'); }; });
 }
 
 function ignite(v) {
@@ -1154,7 +1257,7 @@ function vSpin(v) {
     const d = P[p.t], m = dryOf(d) + p.f, dx = p.x - com.x, dy = p.y - com.y;
     I += m * (dx * dx + dy * dy) + m * d.h * d.h / 12;
     const a = Math.abs(dy) + 0.3; arm[p.id] = a;
-    ctrlTq += (d.ctrl || 0) * 15;
+    ctrlTq += (d.ctrl || 0) * 15 * (1 + crewMul('pilot'));
     if (d.kind === 'fin') finTq += 0.45 * a;
     if (d.kind === 'rcs' && p.f > 0) rcsTq += 4 * a * U.rcs;
   }
@@ -1295,6 +1398,15 @@ function crash(why) {
 }
 function endPanel(title, why) {
   if (mode !== 'flight') return;
+  if (CAR()) {
+    const rp = settleFlight(title === 'Yere indin');
+    openModal('<h2>' + esc(title) + '</h2><p>' + esc(why) + '</p><p>En yüksek nokta: <b>' + fmtD(F.maxAlt) + '</b></p><h3>Uçuş raporu</h3>' + rp +
+      '<div class="row"><button id="eBack">Hangara dön</button><button class="acc" id="eHub">Merkeze dön</button></div>', () => {
+        $('eBack').onclick = backToBuild;
+        $('eHub').onclick = () => { backToBuild(); showScreen('hub'); };
+      });
+    return;
+  }
   const got = F.msgs.length ? '<p>Bu uçuşta tamamlanan görevler:<br>' + F.msgs.map(esc).join('<br>') + '</p>' : '';
   openModal('<h2>' + esc(title) + '</h2><p>' + esc(why) + '</p><p>En yüksek nokta: <b>' + fmtD(F.maxAlt) + '</b></p>' + got +
     '<div class="row"><button id="eRe">Tekrar fırlat</button><button class="acc" id="eBack">Garaja dön</button></div>', () => {
@@ -1376,11 +1488,11 @@ function updateFlight(dtReal) {
     if (v.heat > 45 && !F.heatWarn) { F.heatWarn = true; toast(vCache(v).shield ? 'Isınıyorsun! Isı kalkanını öne çevir: Ters yön' : 'Isınıyorsun! Isı kalkanın yok, yavaşla.', 3.5); }
     // görevler
     if (h > 5000) complete('m1');
-    if (h > ATM) { F.reachedSpace = true; complete('m2'); }
+    if (h > ATM) { F.reachedSpace = true; F.ach.space = true; complete('m2'); }
     const o = orbitOf(v.x, v.y, v.vx, v.vy);
-    if (o.pe > ATM && o.e < 1) complete('m3');
-    if (o.ap > 1e6 && o.e < 1 && h > ATM) complete('m5');
-    if (o.pe > ATM && o.e < 1 && v.parts.some(p => P[p.t].kind === 'sat')) complete('m6');
+    if (o.pe > ATM && o.e < 1) { F.ach.orbit = true; complete('m3'); }
+    if (o.ap > 1e6 && o.e < 1 && h > ATM) { F.ach.high = true; complete('m5'); }
+    if (o.pe > ATM && o.e < 1 && v.parts.some(p => P[p.t].kind === 'sat')) { F.ach.sat = true; complete('m6'); }
     if (h < -50) { crash('Yere çarptın.'); break; }
   }
   for (const d of F.debris) for (let i = 0; i < Math.min(steps, 200); i++) debrisStep(d, DT * steps / Math.min(steps, 200));
@@ -1848,6 +1960,7 @@ $('bShop').onclick = () => openShop();
 function setRcs(on) { if (!F) return; F.rcs = on; $('rcsBtn').classList.toggle('on', on); toast(on ? 'RCS açık' : 'RCS kapalı', 1.2); }
 $('rcsBtn').onclick = () => F && setRcs(!F.rcs);
 $('bLaunch').onclick = () => startFlight();
+$('bCar').onclick = () => showScreen('hub');
 
 window.addEventListener('keydown', e => {
   if (mode === 'build' && (e.ctrlKey || e.metaKey) && $('modal').classList.contains('hide') && !drag) {
@@ -1908,6 +2021,354 @@ function engineSound(th) {
   } catch (e) {}
 }
 
+// ================= AJANS KARİYERİ =================
+// Bütçe milyon (M) olarak tutulur. Her fırlatma takvimi 1 ay ilerletir. Yeni yılda ün kadar ödenek gelir.
+const CAR = () => save.mode === 'career' && !!save.c;
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const fmtM = x => nf(x, Math.abs(x) < 10 ? 1 : 0) + ' M';
+const dateStr = m => MONTHS[m % 12] + ' ' + (1958 + Math.floor(m / 12));
+const shortDate = m => String(m % 12 + 1).padStart(2, '0') + '/' + (1958 + Math.floor(m / 12));
+function partCost(d) {
+  const k = d.kind;
+  if (k === 'capsule') return d.ctrl > 2 ? 6 : 2;
+  if (k === 'sat') return 3;
+  if (k === 'engine') return 0.5 + d.th / 150;
+  if (k === 'srb') return 0.3 + d.fuel * 0.15;
+  if (k === 'tank') return 0.2 + d.fuel * 0.35;
+  return { chute: 0.3 * (d.chute > 1 ? 2 : 1), nose: 0.2, shield: 0.5, dec: 0.2, rdec: 0.2, rcs: 0.4, fin: 0.15, plate: 0.6, adapter: 0.4 }[k] || 0.3;
+}
+const rocketCost = ps => ps.reduce((s, p) => s + partCost(P[p.t]), 0);
+const SEATS = { kapsul_k: 1, kapsul_b: 3 };
+const seatsOf = ps => ps.reduce((s, p) => s + (SEATS[p.t] || 0), 0);
+
+// --- araştırma ağacı ---
+const TECH = [
+  { id: 'temel', name: 'Temel roketçilik', cost: 0, parts: ['kapsul_k', 'parasut_k', 'burun_k', 'kalkan_k', 'tank_k1', 'tank_k2', 'motor_k', 'srb_k', 'ayirici_k', 'kanat'], desc: 'İlk kapsül, ısı kalkanı, küçük tanklar, Kıvılcım motoru.' },
+  { id: 'kontrol', name: 'Yön kontrolü', cost: 5, need: 'temel', parts: ['rcs'], desc: 'RCS yan iticileri.' },
+  { id: 'buyuk', name: 'Büyük yapılar', cost: 8, need: 'temel', parts: ['tank_k4', 'ayirici_yan', 'srb_b'], desc: 'Uzun tank, yan ayırıcı, büyük güçlendirici.' },
+  { id: 'vakum', name: 'Vakum itkisi', cost: 10, need: 'temel', parts: ['motor_kvak'], desc: 'Üst kademe için verimli motor.' },
+  { id: 'uydu', name: 'Uydu teknolojisi', cost: 12, need: 'kontrol', parts: ['uydu'], desc: 'Kendi kendini yöneten uydu.' },
+  { id: 'agir', name: 'Ağır gövde', cost: 25, need: 'buyuk', era: 3, parts: ['tank_b2', 'tank_b4', 'adaptor', 'ayirici_b', 'taban3'], desc: '2,5 m gövde: büyük tanklar, adaptör, motor tabanı.' },
+  { id: 'dev', name: 'Dev motorlar', cost: 35, need: 'agir', era: 3, parts: ['motor_dev', 'motor_bvak'], desc: 'F-1 ve J-2 tipi motorlar.' },
+  { id: 'ay', name: 'Ay programı', cost: 35, need: 'agir', era: 3, parts: ['kapsul_b', 'parasut_b', 'burun_b', 'kalkan_b', 'tank_b8'], desc: '3 kişilik kapsül ve dev tank.' },
+];
+const TECH_OF = {}; for (const t of TECH) for (const id of t.parts) TECH_OF[id] = t;
+function partOpen(def) {
+  if (!CAR()) return eraOpen(def.era);
+  const t = TECH_OF[def.id];
+  if (!t || !save.c.tech[t.id]) return false;
+  return def.era < 3 || owned('donem3');
+}
+function partLockText(def) {
+  if (!CAR()) return 'Kilitli: ' + ERAS[def.era - 1].name + ' dönemi';
+  const t = TECH_OF[def.id];
+  if (t && save.c.tech[t.id] && def.era >= 3) return 'Ay yarışı paketi gerekir';
+  return 'Araştır: ' + (t ? t.name : '?');
+}
+
+// --- astronotlar ---
+const NAMES = ['Ayşe Kaya', 'Mert Yıldız', 'Elif Demir', 'Can Aydın', 'Zeynep Arslan', 'Emre Çelik', 'Deniz Şahin', 'Selin Koç', 'Kerem Öztürk', 'Ece Polat', 'Burak Erdem', 'Defne Aksoy', 'Arda Kurt', 'İpek Tekin', 'Ozan Güneş'];
+const ROLES = { pilot: { n: 'Pilot', c: '#ffb35c', d: 'Roketi daha hızlı döndürür.' }, bilim: { n: 'Bilim insanı', c: '#8fd3ff', d: 'Uçuştan daha çok bilim puanı getirir.' }, muh: { n: 'Mühendis', c: '#7ff0b8', d: 'Kurtarılan parçalardan daha çok para geri kazanır.' } };
+const lvlOf = a => a.xp >= 10 ? 3 : a.xp >= 5 ? 2 : a.xp >= 2 ? 1 : 0;
+function newCrew(role) {
+  const used = new Set(save.c ? save.c.crew.map(a => a.n) : []);
+  const pool = NAMES.filter(n => !used.has(n));
+  return { n: pool[Math.floor(Math.random() * pool.length)] || 'Astronot ' + (used.size + 1), role, xp: 0, rest: 0, fl: 0 };
+}
+const crewFree = a => a.rest <= save.c.month;
+
+// --- rakip ajans ve "ilk"ler ---
+const FIRSTS = [
+  { id: 'space', at: 15, name: 'uzaya ulaşan ilk roket' },
+  { id: 'orbit', at: 22, name: 'yörüngeye oturan ilk araç' },
+  { id: 'crew_space', at: 38, name: 'uzaya çıkan ilk astronot' },
+  { id: 'crew_orbit', at: 46, name: 'yörüngede dolaşan ilk astronot' },
+  { id: 'crew_return', at: 52, name: 'yörüngeden sağ dönen ilk astronot' },
+  { id: 'high', at: 70, name: '1.000 km\'yi aşan ilk araç' },
+];
+const RIVAL = 'Kuzey Yıldızı Ajansı';
+function news(txt, me) { save.c.news.unshift({ m: save.c.month, t: txt, me: !!me }); save.c.news.length = Math.min(save.c.news.length, 12); }
+
+// --- sözleşmeler ---
+const CON_T = {
+  alt: c => 'En az ' + nf(c.km) + ' km yüksekliğe çık.',
+  space: () => 'Uzayın kıyısını (50 km) geç.',
+  ret: () => 'Uzaya çık ve kapsülü sağ salim indir.',
+  orbit: () => 'Yörüngeye otur (Pe 50 km\'nin üstünde).',
+  sat: () => 'Bir uyduyu yörüngeye oturt.',
+  crew_orbit: c => c.n + ' astronotla yörüngeye çık.',
+  crew_ret: () => 'Astronotu yörüngeden sağ salim geri getir.',
+  high: () => 'En yüksek noktan (Ap) 1.000 km\'yi geçsin.',
+};
+const CON_NAME = { alt: 'Yükseklik denemesi', space: 'Uzay sınırı', ret: 'Sağ salim dönüş', orbit: 'Yörünge', sat: 'Uydu fırlatma', crew_orbit: 'İnsanlı yörünge', crew_ret: 'Yörüngeden dönüş', high: 'Yüksek yörünge' };
+const CLIENTS = ['Hava Durumu Enstitüsü', 'Ulusal Bilim Kurulu', 'Haberleşme Şirketi', 'Üniversite Gözlemevi', 'Devlet Planlama', 'Harita Dairesi', 'Televizyon Kanalı'];
+function genOffer() {
+  const c = save.c, f = c.firsts, pool = [];
+  for (const km of [2, 5, 10, 20, 35].slice(0, Math.min(5, 2 + Math.floor(c.flights / 2)))) pool.push({ t: 'alt', km });
+  pool.push({ t: 'space' });
+  if (f.space) pool.push({ t: 'ret' }, { t: 'orbit' });
+  if (f.orbit) { pool.push({ t: 'crew_orbit', n: 1 }, { t: 'high' }); if (c.tech.uydu) pool.push({ t: 'sat' }); }
+  if (f.crew_orbit) pool.push({ t: 'crew_ret' });
+  if (c.tech.ay && owned('donem3')) pool.push({ t: 'crew_orbit', n: 3 });
+  const have = new Set(c.active.concat(c.offers).map(o => o.t + (o.km || '') + (o.n || '')));
+  const opts = pool.filter(o => !have.has(o.t + (o.km || '') + (o.n || '')));
+  const o = Object.assign({}, opts.length ? opts[Math.floor(Math.random() * opts.length)] : pool[0]);
+  const base = { alt: 2 + (o.km || 0) * 0.25, space: 9, ret: 14, orbit: 20, sat: 24, crew_orbit: 28 + (o.n || 1) * 6, crew_ret: 36, high: 30 }[o.t];
+  o.money = Math.round(base * (0.9 + Math.random() * 0.3) * 2) / 2;
+  o.sci = Math.max(1, Math.round(base / 4));
+  o.rep = Math.round(base / 2);
+  o.by = CLIENTS[Math.floor(Math.random() * CLIENTS.length)];
+  o.dl = c.month + 12 + Math.floor(base / 3);
+  o.id = 'k' + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
+  return o;
+}
+function fillOffers() { const c = save.c; while (c.offers.length < 3) c.offers.push(genOffer()); }
+function conDone(o, a) {
+  switch (o.t) {
+    case 'alt': return a.maxAlt >= o.km * 1000;
+    case 'space': return a.space;
+    case 'ret': return a.space && a.landed && a.capsule;
+    case 'orbit': return a.orbit;
+    case 'sat': return a.sat;
+    case 'crew_orbit': return a.orbit && a.crew >= o.n;
+    case 'crew_ret': return a.orbit && a.landed && a.crew >= 1;
+    case 'high': return a.high;
+  }
+  return false;
+}
+
+// --- kariyer başlat ---
+function newCareer(name) {
+  save.mode = 'career';
+  save.c = { name: name || 'Anadolu Uzay Ajansı', month: 0, money: 30, sci: 0, rep: 10, tech: { temel: true }, crew: [newCrew('pilot')], offers: [], active: [], news: [], firsts: {}, rivalDone: {}, flights: 0, sciGot: {} };
+  save.c.crew.push(newCrew('bilim')); save.c.crew.push(newCrew('muh'));
+  news(RIVAL + ' ilk roketini sınadı. Uzay yarışı başladı!');
+  news(save.c.name + ' kuruldu. Bütçe: 30 M.', true);
+  fillOffers(); parts = []; store();
+}
+function advance(months) {
+  const c = save.c;
+  for (let i = 0; i < months; i++) {
+    c.month++;
+    if (c.month % 12 === 0) {
+      const g = Math.round(8 + c.rep * 0.25);
+      c.money += g; news('Yeni yıl ödeneği geldi: ' + fmtM(g) + '.', true);
+    }
+    for (const f of FIRSTS) if (!c.rivalDone[f.id] && !c.firsts[f.id] && c.month >= f.at) { c.rivalDone[f.id] = true; news(RIVAL + ', ' + f.name + ' unvanını aldı.'); }
+  }
+  // süresi dolan sözleşmeler
+  for (const o of c.active.slice()) if (c.month > o.dl) { c.active.splice(c.active.indexOf(o), 1); c.rep = Math.max(0, c.rep - Math.ceil(o.rep / 2)); news('"' + CON_NAME[o.t] + '" sözleşmesinin süresi doldu. Ün kaybı.', true); }
+  c.offers = c.offers.filter(o => o.dl - 6 > c.month); fillOffers();
+}
+
+// --- ekranlar ---
+function showScreen(id) {
+  for (const s of ['title', 'hub', 'build', 'flight']) $(s).classList.toggle('hide', s !== id);
+  mode = id === 'flight' ? 'flight' : id === 'build' ? 'build' : 'menu';
+  if (id === 'hub') { renderHub(); drawScene($('hcv'), 0); }
+  if (id === 'title') { renderTitle(); drawScene($('tcv'), 1); }
+  if (id === 'build') { updateBuildBar(); bResize(); renderPalette(); refreshBuild(); }
+}
+function renderTitle() {
+  $('tCont').textContent = save.c ? 'Kayıtlı kariyer: ' + save.c.name + ' · ' + dateStr(save.c.month) : '';
+  $('tCareer').textContent = save.c ? 'Kariyere devam' : 'Kariyer';
+}
+$('tCareer').onclick = () => {
+  if (save.c) { save.mode = 'career'; store(); showScreen('hub'); return; }
+  openModal('<h2>Ajansına bir ad ver</h2><p>Tarihe bu adla geçeceksin.</p><input id="agName" maxlength="28" placeholder="Anadolu Uzay Ajansı"><div class="row"><button data-close>Vazgeç</button><button class="acc" id="agOk">Kur</button></div>', () => {
+    const inp = $('agName'); setTimeout(() => inp.focus(), 50);
+    $('agOk').onclick = () => { newCareer(inp.value.trim()); closeModal(); showScreen('hub'); setTimeout(showIntro, 300); };
+    inp.onkeydown = e => { if (e.key === 'Enter') $('agOk').click(); };
+  });
+};
+$('tFree').onclick = () => { save.mode = 'free'; store(); showScreen('build'); };
+function showIntro() {
+  openModal('<h2>Hoş geldin, yönetici!</h2><p>Bütçen <b>30 M</b>. Her parçanın bir fiyatı var. Fırlatınca para harcanır, sağ salim inen parçaların çoğu geri kazanılır.</p><p><b>Sözleşmeler</b> para ve ün getirir. Uçuşlar <b>bilim puanı</b> kazandırır, onunla <b>Araştırma</b>dan yeni parçalar açarsın.</p><p>Rakibin <b>' + RIVAL + '</b>. Uzaya, yörüngeye ve ötesine ilk sen ulaşırsan büyük ödül alırsın.</p><div class="row"><button class="acc" id="inOk">Sözleşmelere bak</button></div>', () => { $('inOk').onclick = () => { closeModal(); openContracts(); }; });
+}
+function renderHub() {
+  const c = save.c;
+  $('hName').textContent = c.name; $('hYear').textContent = dateStr(c.month);
+  $('hMoney').textContent = fmtM(c.money); $('hSci').textContent = nf(c.sci); $('hRep').textContent = nf(c.rep);
+  $('hcConT').textContent = c.active.length + ' aktif · ' + c.offers.length + ' teklif';
+  const nt = TECH.filter(t => !c.tech[t.id] && (!t.need || c.tech[t.need]));
+  $('hcResT').textContent = nt.length ? 'Sıradaki: ' + nt.map(t => t.name + ' (' + t.cost + ')').slice(0, 2).join(', ') : 'Hepsi araştırıldı';
+  $('hcCrewT').textContent = c.crew.length + ' astronot · ' + c.crew.filter(crewFree).length + ' hazır';
+  $('hcHangarT').textContent = parts.length ? 'Roket hazır · ' + fmtM(rocketCost(parts)) : 'Henüz roket yok';
+  $('hNews').innerHTML = c.news.slice(0, innerWidth < 900 ? 3 : 4).map(n => '<li class="' + (n.me ? 'me' : '') + '"><span>' + shortDate(n.m) + '</span>' + esc(n.t) + '</li>').join('');
+}
+$('hcHangar').onclick = () => showScreen('build');
+$('hcCon').onclick = () => openContracts();
+$('hcRes').onclick = () => openResearch();
+$('hcCrew').onclick = () => openCrew();
+$('hMenu').onclick = () => showScreen('title');
+
+function conRow(o, btn) {
+  return '<div class="cl"><div><b>' + esc(CON_NAME[o.t]) + '</b> <small>· ' + esc(o.by) + '</small><br><small>' + esc(CON_T[o.t](o)) + '</small><br>' +
+    '<span class="tag m">+' + fmtM(o.money) + '</span><span class="tag s">+' + o.sci + ' bilim</span><span class="tag r">+' + o.rep + ' ün</span><span class="tag t">Son: ' + dateStr(o.dl) + '</span></div>' + btn + '</div>';
+}
+function openContracts() {
+  const c = save.c;
+  openModal('<h2>Sözleşmeler</h2><h3>Aktif (' + c.active.length + '/3)</h3>' + (c.active.length ? c.active.map(o => conRow(o, '<button data-drop="' + o.id + '">Bırak</button>')).join('') : '<p style="color:var(--mut)">Aktif sözleşme yok. Aşağıdan birini kabul et.</p>') +
+    '<h3>Teklifler</h3>' + c.offers.map(o => conRow(o, '<button class="acc" data-acc="' + o.id + '"' + (c.active.length >= 3 ? ' disabled' : '') + '>Kabul et</button>')).join('') +
+    '<p style="color:var(--mut)">Sözleşmeyi süresi dolmadan yapmazsan ün kaybedersin.</p><div class="row"><button data-close>Kapat</button></div>', () => {
+    for (const b of $('mbox').querySelectorAll('[data-acc]')) b.onclick = () => { const i = c.offers.findIndex(o => o.id === b.dataset.acc); if (i < 0 || c.active.length >= 3) return; c.active.push(c.offers.splice(i, 1)[0]); fillOffers(); store(); openContracts(); if (mode === 'menu') renderHub(); };
+    for (const b of $('mbox').querySelectorAll('[data-drop]')) b.onclick = () => { const i = c.active.findIndex(o => o.id === b.dataset.drop); if (i >= 0) { const o = c.active.splice(i, 1)[0]; c.rep = Math.max(0, c.rep - 2); store(); openContracts(); if (mode === 'menu') renderHub(); } };
+  });
+  $('mbox').parentElement.querySelector('.box').classList.add('wide');
+}
+function openResearch() {
+  const c = save.c;
+  openModal('<h2>Araştırma</h2><p>Bilim puanın: <b>' + nf(c.sci) + '</b>. Uçuşlarda yeni yüksekliklere ulaşarak ve sözleşmeleri bitirerek kazanırsın.</p><div class="tree">' + TECH.map(t => {
+    const has = c.tech[t.id], can = !t.need || c.tech[t.need];
+    const pack = t.era >= 3 && !owned('donem3');
+    return '<div class="tn' + (has ? ' has' : can ? '' : ' no') + '"><b>' + esc(t.name) + '</b><small>' + esc(t.desc) + '</small><small>' + t.parts.map(id => esc(P[id].name)).join(', ') + '</small>' +
+      (has ? '<small style="color:var(--ok)">Araştırıldı' + (pack ? ' · parçalar için Ay yarışı paketi gerekir' : '') + '</small>' : can ? '<button class="acc" data-tech="' + t.id + '"' + (c.sci < t.cost ? ' disabled' : '') + '>' + t.cost + ' bilim</button>' : '<small>Önce: ' + esc(TECH.find(q => q.id === t.need).name) + '</small>') + '</div>';
+  }).join('') + '</div><div class="row"><button data-close>Kapat</button></div>', () => {
+    for (const b of $('mbox').querySelectorAll('[data-tech]')) b.onclick = () => {
+      const t = TECH.find(q => q.id === b.dataset.tech); if (c.sci < t.cost) return;
+      c.sci -= t.cost; c.tech[t.id] = true; news(t.name + ' araştırması tamamlandı.', true); store(); renderPalette(); openResearch(); if (mode === 'menu') renderHub();
+    };
+  });
+  $('mbox').parentElement.querySelector('.box').classList.add('wide');
+}
+const HIRE = 3;
+function openCrew() {
+  const c = save.c;
+  openModal('<h2>Astronotlar</h2>' + c.crew.map(a => {
+    const R0 = ROLES[a.role], l = lvlOf(a);
+    return '<div class="cl"><div class="av" style="background:' + R0.c + '">' + esc(a.n.split(' ').map(w => w[0]).join('')) + '</div><div style="flex:1"><b>' + esc(a.n) + '</b> <small>· ' + R0.n + ' ' + '★'.repeat(l) + '</small><br><small>' + R0.d + ' ' + a.fl + ' uçuş.' + (crewFree(a) ? '' : ' Dinleniyor: ' + dateStr(a.rest) + '\'a kadar.') + '</small></div></div>';
+  }).join('') + '<h3>Yeni astronot al (' + fmtM(HIRE) + ')</h3><div class="seat">' + Object.keys(ROLES).map(r => '<button data-hire="' + r + '"' + (c.money < HIRE || c.crew.length >= 9 ? ' disabled' : '') + '>' + ROLES[r].n + '</button>').join('') + '</div>' +
+    '<p style="color:var(--mut)">Kapsüldeki her koltuğa bir astronot binebilir. Uçtukça deneyim kazanır, yıldızları artar.</p><div class="row"><button data-close>Kapat</button></div>', () => {
+    for (const b of $('mbox').querySelectorAll('[data-hire]')) b.onclick = () => { if (c.money < HIRE) return; c.money -= HIRE; const a = newCrew(b.dataset.hire); c.crew.push(a); news(a.n + ' ajansa katıldı.', true); store(); openCrew(); if (mode === 'menu') renderHub(); };
+  });
+}
+
+// --- fırlatma öncesi ---
+let flightCrew = [];
+function openLaunch() {
+  const c = save.c, cost = rocketCost(parts), seats = seatsOf(parts);
+  const free = c.crew.filter(crewFree);
+  let pick = free.slice(0, seats).map(a => a.n);
+  const draw = () => {
+    openModal('<h2>Fırlatma hazırlığı</h2><div class="rep"><div><span>Roketin maliyeti</span><b>' + fmtM(cost) + '</b></div><div><span>Bütçe</span><b>' + fmtM(c.money) + '</b></div><div><span>Tarih</span><b>' + dateStr(c.month) + '</b></div></div>' +
+      (seats ? '<h3>Mürettebat (' + pick.length + '/' + seats + ' koltuk)</h3><div class="seat">' + free.map(a => '<button data-cr="' + esc(a.n) + '" class="' + (pick.includes(a.n) ? 'on' : '') + '">' + esc(a.n) + ' · ' + ROLES[a.role].n + '</button>').join('') + (free.length ? '' : '<small>Hazır astronot yok.</small>') + '</div>' : '<p style="color:var(--mut)">Rokette kapsül yok: insansız uçuş.</p>') +
+      '<h3>Aktif sözleşmeler</h3>' + (c.active.length ? c.active.map(o => '<p>• ' + esc(CON_T[o.t](o)) + '</p>').join('') : '<p style="color:var(--mut)">Yok.</p>') +
+      (c.money < cost ? '<p class="warn">Bütçe yetmiyor. Roketi küçült ya da sözleşme tamamla.</p>' : '') +
+      '<div class="row"><button data-close>Vazgeç</button><button class="acc" id="lnOk"' + (c.money < cost ? ' disabled' : '') + '>Fırlat · ' + fmtM(cost) + '</button></div>', () => {
+      for (const b of $('mbox').querySelectorAll('[data-cr]')) b.onclick = () => { const n = b.dataset.cr; if (pick.includes(n)) pick = pick.filter(x => x !== n); else if (pick.length < seats) pick.push(n); draw(); };
+      $('lnOk').onclick = () => { c.money -= cost; flightCrew = pick.slice(); store(); closeModal(); startFlight(true, true); };
+    });
+  };
+  draw();
+}
+
+// --- uçuş sonucu ---
+function crewMul(role) { if (!CAR() || !F || !F.crew) return 0; let m = 0; for (const a of F.crew) if (a.role === role) m += 0.2 + 0.1 * lvlOf(a); return m; }
+function carAch() {
+  if (!F) return null;
+  const a = F.ach || (F.ach = { maxAlt: 0 });
+  return a;
+}
+function settleFlight(landed) {
+  if (!CAR() || !F || F.settled || !F.launched) return '';
+  F.settled = true;
+  const c = save.c, a = carAch(), v = F.v;
+  a.maxAlt = F.maxAlt; a.landed = !!landed && !v.dead;
+  a.capsule = v.parts.some(p => P[p.t].kind === 'capsule');
+  a.crew = v.dead ? 0 : (F.crew || []).length;
+  // ilk kez ulaşılan yerler bilim getirir
+  const SCI = [['k1', 'İlk kilometre', a.maxAlt > 1000, 1], ['k5', '5 km', a.maxAlt > 5000, 2], ['k20', '20 km', a.maxAlt > 20000, 3], ['space', 'Uzay', a.space, 6], ['orbit', 'Yörünge', a.orbit, 10], ['high', 'Yüksek yörünge', a.high, 8], ['ret', 'Uzaydan dönüş', a.space && a.landed && a.capsule, 6]];
+  let sci = 0; const lines = [];
+  for (const [k, n, ok, pts] of SCI) if (ok) { const first = !c.sciGot[k]; const g = first ? pts : Math.max(0.5, pts * 0.2); c.sciGot[k] = true; sci += g; if (first) lines.push(['Yeni veri: ' + n, '+' + nf(g, 1) + ' bilim']); }
+  sci *= 1 + crewMul('bilim');
+  if (sci > 0 && !lines.length) lines.push(['Tekrar ölçümler', '+' + nf(sci, 1) + ' bilim']);
+  // sözleşmeler
+  let money = 0, rep = 0;
+  for (const o of c.active.slice()) if (conDone(o, a)) { c.active.splice(c.active.indexOf(o), 1); money += o.money; sci += o.sci; rep += o.rep; lines.push(['Sözleşme: ' + CON_NAME[o.t], '+' + fmtM(o.money)]); news('"' + CON_NAME[o.t] + '" sözleşmesi tamamlandı (' + o.by + ').', true); }
+  // dünyada ilkler
+  const fl = { space: a.space, orbit: a.orbit, crew_space: a.space && a.crew > 0, crew_orbit: a.orbit && a.crew > 0, crew_return: a.orbit && a.landed && a.crew > 0, high: a.high };
+  for (const f of FIRSTS) if (fl[f.id] && !c.firsts[f.id]) {
+    c.firsts[f.id] = true;
+    if (!c.rivalDone[f.id]) { money += 10; rep += 15; lines.push(['Dünyada bir ilk: ' + f.name + '!', '+10 M']); news('Tarihi an! ' + c.name + ', ' + f.name + ' oldu.', true); }
+    else { rep += 3; lines.push(['Sen de başardın: ' + f.name, '+3 ün']); }
+  }
+  // kurtarma
+  let refund = 0;
+  if (a.landed) { refund = rocketCost(v.parts) * (0.6 + crewMul('muh') * 0.5); money += refund; lines.push(['Kurtarılan parçalar', '+' + fmtM(refund)]); }
+  // astronotlar
+  for (const cm of F.crew || []) {
+    const ag = c.crew.find(q => q.n === cm.n); if (!ag) continue;
+    ag.fl++;
+    if (v.dead) { ag.rest = c.month + 6; lines.push([ag.n + ' kaza geçirdi, 6 ay dinlenecek', '']); }
+    else { const old = lvlOf(ag); ag.xp += 1 + (a.space ? 1 : 0) + (a.orbit ? 2 : 0); if (lvlOf(ag) > old) lines.push([ag.n + ' yeni yıldız kazandı', '★'.repeat(lvlOf(ag))]); }
+  }
+  if (v.dead && rep === 0) { c.rep = Math.max(0, c.rep - 2); lines.push(['Başarısız uçuş', '−2 ün']); }
+  c.money += money; c.sci += sci; c.rep += rep; c.flights++;
+  advance(1); store();
+  return '<div class="rep">' + lines.map(([l, r]) => '<div><span>' + esc(l) + '</span><b>' + esc(r) + '</b></div>').join('') +
+    '<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><span>Bütçe · Bilim · Ün</span><b>' + fmtM(c.money) + ' · ' + nf(c.sci, 1) + ' · ' + nf(c.rep) + '</b></div></div>';
+}
+function updateBuildBar() {
+  const car = CAR();
+  $('bCar').classList.toggle('hide', !car); $('bBudget').classList.toggle('hide', !car);
+  $('bMis').classList.toggle('hide', car);
+  if (car) $('bBudget').textContent = fmtM(save.c.money);
+}
+
+// --- arka plan sahnesi: akşam üstü fırlatma üssü ---
+function drawScene(cv, variant) {
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  cv.width = w * dpr; cv.height = h * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const sky = g.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#0b0f2a'); sky.addColorStop(0.45, '#3a2357'); sky.addColorStop(0.72, '#c2546a'); sky.addColorStop(0.86, '#ffa35c'); sky.addColorStop(1, '#ffd08a');
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 160; i++) { const y = rnd() * h * 0.5; g.globalAlpha = (1 - y / (h * 0.5)) * (0.4 + rnd() * 0.6); g.fillStyle = '#fff'; g.fillRect(rnd() * w, y, rnd() < 0.1 ? 2 : 1, rnd() < 0.1 ? 2 : 1); }
+  g.globalAlpha = 1;
+  // ay
+  g.fillStyle = '#ffe9c9'; g.beginPath(); g.arc(w * 0.82, h * 0.2, Math.min(w, h) * 0.05, 0, 7); g.fill();
+  g.fillStyle = '#3a2357'; g.beginPath(); g.arc(w * 0.82 + Math.min(w, h) * 0.02, h * 0.19, Math.min(w, h) * 0.045, 0, 7); g.fill();
+  // güneş
+  const sy = h * 0.72, sg = g.createRadialGradient(w * 0.3, sy, 0, w * 0.3, sy, h * 0.4);
+  sg.addColorStop(0, '#fff2c0'); sg.addColorStop(0.15, '#ffc070aa'); sg.addColorStop(1, '#ff8a5000'); g.fillStyle = sg; g.fillRect(0, 0, w, h);
+  // dağlar
+  const hills = (base, amp, col, f) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 8) g.lineTo(x, base - amp * (0.5 + 0.5 * Math.sin(x * f + base) * Math.cos(x * f * 0.37))); g.lineTo(w, h); g.fill(); };
+  const hg = variant ? null : $('hgrid').getBoundingClientRect();
+  const gy = variant ? h * 0.82 : Math.max(h * 0.3, Math.min(h * 0.82, hg.top - 14));
+  hills(gy - h * 0.08, h * 0.08, '#6b3a5a', 0.006); hills(gy - h * 0.03, h * 0.05, '#40264a', 0.011);
+  g.fillStyle = '#1c1430'; g.fillRect(0, gy, w, h - gy);
+  // fırlatma kulesi ve roket (sağda), binalar (solda)
+  const S = Math.min(h / 520, w / 700, 1.6), tx = w * (variant ? 0.68 : 0.62);
+  g.fillStyle = '#120c22';
+  // hangar
+  g.fillRect(w * 0.08, gy - 70 * S, 150 * S, 70 * S); g.beginPath(); g.moveTo(w * 0.08 - 6 * S, gy - 70 * S); g.lineTo(w * 0.08 + 75 * S, gy - 100 * S); g.lineTo(w * 0.08 + 156 * S, gy - 70 * S); g.fill();
+  // kontrol binası
+  g.fillRect(w * 0.08 + 165 * S, gy - 45 * S, 90 * S, 45 * S); g.fillRect(w * 0.08 + 230 * S, gy - 85 * S, 6 * S, 40 * S);
+  g.strokeStyle = '#120c22'; g.lineWidth = 2 * S; g.beginPath(); g.arc(w * 0.08 + 233 * S, gy - 88 * S, 12 * S, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
+  g.fillStyle = '#ffcf6a';
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) g.fillRect(w * 0.08 + (172 + i * 13) * S, gy - (38 - j * 16) * S, 7 * S, 6 * S);
+  g.fillRect(w * 0.08 + 55 * S, gy - 40 * S, 40 * S, 40 * S);
+  // kule
+  g.strokeStyle = '#120c22'; g.lineWidth = 3 * S; g.fillStyle = '#120c22';
+  g.fillRect(tx + 30 * S, gy - 210 * S, 6 * S, 210 * S); g.fillRect(tx + 52 * S, gy - 210 * S, 6 * S, 210 * S);
+  for (let y = 0; y < 210; y += 22) { g.beginPath(); g.moveTo(tx + 33 * S, gy - y * S); g.lineTo(tx + 55 * S, gy - (y + 22) * S); g.moveTo(tx + 55 * S, gy - y * S); g.lineTo(tx + 33 * S, gy - (y + 22) * S); g.stroke(); }
+  g.fillRect(tx + 6 * S, gy - 150 * S, 28 * S, 4 * S); g.fillRect(tx + 6 * S, gy - 80 * S, 28 * S, 4 * S);
+  g.fillStyle = '#ff4d4d'; g.beginPath(); g.arc(tx + 45 * S, gy - 214 * S, 3 * S, 0, 7); g.fill();
+  // roket silueti
+  g.fillStyle = '#120c22'; const rx = tx - 4 * S;
+  g.beginPath(); g.moveTo(rx - 9 * S, gy - 6 * S); g.lineTo(rx - 9 * S, gy - 150 * S); g.quadraticCurveTo(rx, gy - 190 * S, rx + 9 * S, gy - 150 * S); g.lineTo(rx + 9 * S, gy - 6 * S); g.fill();
+  g.beginPath(); g.moveTo(rx - 9 * S, gy - 30 * S); g.lineTo(rx - 20 * S, gy - 4 * S); g.lineTo(rx - 9 * S, gy - 8 * S); g.moveTo(rx + 9 * S, gy - 30 * S); g.lineTo(rx + 20 * S, gy - 4 * S); g.lineTo(rx + 9 * S, gy - 8 * S); g.fill();
+  g.fillRect(rx - 30 * S, gy - 6 * S, 60 * S, 6 * S);
+  // projektör ışıkları
+  for (const [x, a] of [[tx - 70 * S, -0.35], [tx + 100 * S, 0.3]]) {
+    const lg = g.createLinearGradient(x, gy, x + Math.sin(a) * 300 * S, gy - 300 * S); lg.addColorStop(0, '#fff6d855'); lg.addColorStop(1, '#fff6d800');
+    g.fillStyle = lg; g.beginPath(); g.moveTo(x - 3 * S, gy); g.lineTo(x + Math.sin(a - 0.08) * 400 * S, gy - 400 * S); g.lineTo(x + Math.sin(a + 0.08) * 400 * S, gy - 400 * S); g.lineTo(x + 3 * S, gy); g.fill();
+  }
+  // pist ışıkları
+  g.fillStyle = '#ffb35c'; for (let x = 0; x < w; x += 26 * S) g.fillRect(x, gy + 10 * S, 3 * S, 2 * S);
+}
+window.addEventListener('resize', () => { if (!$('hub').classList.contains('hide')) { drawScene($('hcv'), 0); renderHub(); } if (!$('title').classList.contains('hide')) drawScene($('tcv'), 1); });
+
 // ================= DÖNGÜ =================
 let last = performance.now();
 function loop(now) {
@@ -1921,10 +2382,11 @@ window.addEventListener('resize', () => { DPR = Math.min(2, window.devicePixelRa
 // başlangıç
 $('bSym').classList.toggle('on', save.sym); $('bSym').textContent = save.sym ? 'Simetri: 2' : 'Simetri: yok';
 bResize(); renderPalette(); refreshBuild();
+showScreen('title');
 requestAnimationFrame(loop);
 
 // test ve denge için
-window.__rm = { get F() { return F; }, tick: (dt, n) => { for (let i = 0; i < n && F && !F.over; i++) updateFlight(dt); }, get parts() { return parts; }, tpl, set parts(v) { parts = v; refreshBuild(); }, save: () => save, stats, startFlight, doStage, orbitOf, R, setSas, unlock: () => { save.done.m2 = save.done.m3 = true; grant('donem3'); }, grant, U, openShop, toB: (x, y) => toB(x, y) };
+window.__rm = { get F() { return F; }, tick: (dt, n) => { for (let i = 0; i < n && F && !F.over; i++) updateFlight(dt); }, get parts() { return parts; }, tpl, set parts(v) { parts = v; refreshBuild(); }, save: () => save, stats, startFlight, doStage, orbitOf, R, setSas, unlock: () => { save.done.m2 = save.done.m3 = true; grant('donem3'); }, grant, U, openShop, toB: (x, y) => toB(x, y), newCareer, showScreen, settleFlight, openLaunch, get flightCrew() { return flightCrew; } };
 document.addEventListener('deviceready', () => Shop.init(), false);
 if (window.CdvPurchase) Shop.init();
 }
