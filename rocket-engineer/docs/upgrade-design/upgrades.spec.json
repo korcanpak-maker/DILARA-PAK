@@ -1,0 +1,2167 @@
+{
+ "stats": {
+  "thrust": {
+   "unit": "kN",
+   "fmt": "num0"
+  },
+  "efficiency": {
+   "unit": "km/s",
+   "fmt": "num2"
+  },
+  "mass": {
+   "unit": "t",
+   "fmt": "num2"
+  },
+  "reliability": {
+   "unit": "%",
+   "fmt": "pct2"
+  },
+  "engineHeat": {
+   "unit": "x",
+   "fmt": "num2"
+  },
+  "throttle": {
+   "unit": "",
+   "fmt": "bool"
+  },
+  "enginesPerStage": {
+   "unit": "",
+   "fmt": "int"
+  },
+  "stages": {
+   "unit": "",
+   "fmt": "int"
+  },
+  "fuelCapacity": {
+   "unit": "t",
+   "fmt": "num1"
+  },
+  "tankWeight": {
+   "unit": "%",
+   "fmt": "pct1"
+  },
+  "hullStrength": {
+   "unit": "HP",
+   "fmt": "num0"
+  },
+  "stressLimit": {
+   "unit": "kPa",
+   "fmt": "num0"
+  },
+  "heatCapacity": {
+   "unit": "",
+   "fmt": "num0"
+  },
+  "airDrag": {
+   "unit": "x",
+   "fmt": "num2"
+  },
+  "frictionHeat": {
+   "unit": "x",
+   "fmt": "num2"
+  },
+  "steerAir": {
+   "unit": "x",
+   "fmt": "num2"
+  },
+  "steerSpace": {
+   "unit": "x",
+   "fmt": "num2"
+  },
+  "heatProtection": {
+   "unit": "%",
+   "fmt": "pct1"
+  },
+  "heatCapBonus": {
+   "unit": "%",
+   "fmt": "pct0"
+  },
+  "partHP": {
+   "unit": "%",
+   "fmt": "pct0"
+  },
+  "armor": {
+   "unit": "%",
+   "fmt": "pct1"
+  },
+  "radProtection": {
+   "unit": "%",
+   "fmt": "pct1"
+  },
+  "cooling": {
+   "unit": "x",
+   "fmt": "num2"
+  },
+  "shieldCapacity": {
+   "unit": "%",
+   "fmt": "pct0"
+  },
+  "shieldRecharge": {
+   "unit": "%/s",
+   "fmt": "pct1"
+  },
+  "lifeSupport": {
+   "unit": "time",
+   "fmt": "days"
+  },
+  "reaction": {
+   "unit": "%",
+   "fmt": "pctBonus"
+  },
+  "slowMotion": {
+   "unit": "s",
+   "fmt": "num1"
+  },
+  "malfunction": {
+   "unit": "%",
+   "fmt": "pctBonus"
+  },
+  "chainDamage": {
+   "unit": "%",
+   "fmt": "pctBonus"
+  },
+  "selfRepair": {
+   "unit": "%",
+   "fmt": "pct0"
+  },
+  "fuelBonus": {
+   "unit": "%",
+   "fmt": "pctBonus"
+  },
+  "lifeSupportBonus": {
+   "unit": "%",
+   "fmt": "pctBonus"
+  },
+  "assistBoost": {
+   "unit": "%",
+   "fmt": "pctBonus"
+  },
+  "assistWindow": {
+   "unit": "%",
+   "fmt": "pctBonus"
+  },
+  "radDose": {
+   "unit": "%",
+   "fmt": "pctBonus"
+  },
+  "gFatigue": {
+   "unit": "%",
+   "fmt": "pctBonus"
+  },
+  "researchGain": {
+   "unit": "%",
+   "fmt": "pctBonus"
+  },
+  "creditGain": {
+   "unit": "%",
+   "fmt": "pctBonus"
+  },
+  "driveBoost": {
+   "unit": "%",
+   "fmt": "pctBonus"
+  }
+ },
+ "categories": [
+  "propulsion",
+  "fuel",
+  "structure",
+  "control",
+  "protection",
+  "systems",
+  "crew",
+  "research"
+ ],
+ "upgrades": [
+  {
+   "id": "eng_solid",
+   "cat": "propulsion",
+   "tier": 1,
+   "start": true,
+   "max": 10,
+   "base": 10,
+   "g": 1.45,
+   "zone": 0,
+   "fx": [
+    [
+     "thrust",
+     250,
+     0.06
+    ],
+    [
+     "efficiency",
+     2.4,
+     0.02
+    ],
+    [
+     "mass",
+     1.5,
+     0.02
+    ],
+    [
+     "reliability",
+     97,
+     0.25,
+     "add"
+    ],
+    [
+     "engineHeat",
+     1.0,
+     -0.02
+    ],
+    [
+     "throttle",
+     0
+    ]
+   ],
+   "req": []
+  },
+  {
+   "id": "eng_kerosene",
+   "cat": "propulsion",
+   "tier": 2,
+   "max": 10,
+   "base": 20,
+   "g": 1.45,
+   "zone": 1,
+   "fx": [
+    [
+     "thrust",
+     900,
+     0.06
+    ],
+    [
+     "efficiency",
+     3.0,
+     0.02
+    ],
+    [
+     "mass",
+     2.5,
+     0.02
+    ],
+    [
+     "reliability",
+     97.5,
+     0.25,
+     "add"
+    ],
+    [
+     "engineHeat",
+     0.8,
+     -0.02
+    ],
+    [
+     "throttle",
+     1
+    ]
+   ],
+   "req": [
+    [
+     "eng_solid",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "eng_cryo",
+   "cat": "propulsion",
+   "tier": 3,
+   "max": 10,
+   "base": 100,
+   "g": 1.45,
+   "zone": 5,
+   "fx": [
+    [
+     "thrust",
+     1100,
+     0.06
+    ],
+    [
+     "efficiency",
+     4.4,
+     0.02
+    ],
+    [
+     "mass",
+     3.5,
+     0.02
+    ],
+    [
+     "reliability",
+     98,
+     0.2,
+     "add"
+    ],
+    [
+     "engineHeat",
+     0.7,
+     -0.02
+    ],
+    [
+     "throttle",
+     1
+    ]
+   ],
+   "req": [
+    [
+     "eng_kerosene",
+     5
+    ],
+    [
+     "stg_stages",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "eng_nuclear",
+   "cat": "propulsion",
+   "tier": 4,
+   "max": 10,
+   "base": 1200,
+   "g": 1.45,
+   "zone": 8,
+   "fx": [
+    [
+     "thrust",
+     350,
+     0.06
+    ],
+    [
+     "efficiency",
+     9.0,
+     0.02
+    ],
+    [
+     "mass",
+     6.0,
+     0.02
+    ],
+    [
+     "reliability",
+     95,
+     0.4,
+     "add"
+    ],
+    [
+     "engineHeat",
+     2.0,
+     -0.02
+    ],
+    [
+     "throttle",
+     1
+    ]
+   ],
+   "req": [
+    [
+     "eng_cryo",
+     5
+    ],
+    [
+     "rad_poly",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "eng_ion",
+   "cat": "propulsion",
+   "tier": 5,
+   "max": 10,
+   "base": 6000,
+   "g": 1.45,
+   "zone": 10,
+   "fx": [
+    [
+     "thrust",
+     4,
+     0.08
+    ],
+    [
+     "efficiency",
+     50,
+     0.02
+    ],
+    [
+     "mass",
+     1.5,
+     0.02
+    ],
+    [
+     "reliability",
+     99,
+     0.1,
+     "add"
+    ],
+    [
+     "engineHeat",
+     0.3,
+     -0.02
+    ],
+    [
+     "throttle",
+     1
+    ]
+   ],
+   "req": [
+    [
+     "eng_nuclear",
+     3
+    ],
+    [
+     "sys_radiator",
+     8
+    ]
+   ]
+  },
+  {
+   "id": "eng_fusion",
+   "cat": "propulsion",
+   "tier": 6,
+   "max": 10,
+   "base": 50000,
+   "g": 1.45,
+   "zone": 13,
+   "fx": [
+    [
+     "thrust",
+     60,
+     0.06
+    ],
+    [
+     "efficiency",
+     10000,
+     0.02
+    ],
+    [
+     "mass",
+     20,
+     0.02
+    ],
+    [
+     "reliability",
+     96,
+     0.3,
+     "add"
+    ],
+    [
+     "engineHeat",
+     3.0,
+     -0.02
+    ],
+    [
+     "throttle",
+     1
+    ]
+   ],
+   "req": [
+    [
+     "eng_ion",
+     5
+    ],
+    [
+     "rad_magnetic",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "eng_antimatter",
+   "cat": "propulsion",
+   "tier": 7,
+   "max": 10,
+   "base": 4000000,
+   "g": 1.45,
+   "zone": 17,
+   "fx": [
+    [
+     "thrust",
+     25,
+     0.06
+    ],
+    [
+     "efficiency",
+     100000,
+     0.02
+    ],
+    [
+     "mass",
+     25,
+     0.02
+    ],
+    [
+     "reliability",
+     96,
+     0.3,
+     "add"
+    ],
+    [
+     "engineHeat",
+     5.0,
+     -0.02
+    ],
+    [
+     "throttle",
+     1
+    ]
+   ],
+   "req": [
+    [
+     "eng_fusion",
+     6
+    ],
+    [
+     "tank_struct",
+     4
+    ]
+   ]
+  },
+  {
+   "id": "eng_quantum",
+   "cat": "propulsion",
+   "tier": 8,
+   "fiction": true,
+   "max": 10,
+   "base": 50000000,
+   "g": 1.45,
+   "zone": 22,
+   "fx": [
+    [
+     "thrust",
+     12,
+     0.06
+    ],
+    [
+     "efficiency",
+     290000,
+     0.003
+    ],
+    [
+     "mass",
+     30,
+     0.02
+    ],
+    [
+     "reliability",
+     97,
+     0.25,
+     "add"
+    ],
+    [
+     "engineHeat",
+     8.0,
+     -0.02
+    ],
+    [
+     "throttle",
+     1
+    ]
+   ],
+   "req": [
+    [
+     "eng_antimatter",
+     6
+    ],
+    [
+     "hs_plasma",
+     1
+    ]
+   ],
+   "refine": [
+    "driveBoost",
+    0.05
+   ]
+  },
+  {
+   "id": "eng_mounts",
+   "cat": "propulsion",
+   "max": 8,
+   "base": 40,
+   "g": 1.9,
+   "zone": 2,
+   "fx": [
+    [
+     "enginesPerStage",
+     2,
+     1,
+     "add"
+    ]
+   ],
+   "req": [
+    [
+     "eng_kerosene",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "stg_stages",
+   "cat": "fuel",
+   "max": 3,
+   "costs": [
+    60,
+    3000,
+    60000
+   ],
+   "zone": 3,
+   "fx": [
+    [
+     "stages",
+     2,
+     1,
+     "add"
+    ]
+   ],
+   "req": [
+    [
+     "eng_kerosene",
+     3
+    ]
+   ],
+   "levelReq": {
+    "2": [
+     [
+      "eng_cryo",
+      5
+     ]
+    ],
+    "3": [
+     [
+      "eng_nuclear",
+      5
+     ]
+    ]
+   }
+  },
+  {
+   "id": "tank_s1",
+   "cat": "fuel",
+   "start": true,
+   "max": 25,
+   "base": 8,
+   "g": 1.32,
+   "zone": 0,
+   "fx": [
+    [
+     "fuelCapacity",
+     4,
+     0.25
+    ]
+   ],
+   "req": [],
+   "refine": [
+    "fuelCapacity",
+    0.1
+   ]
+  },
+  {
+   "id": "tank_s2",
+   "cat": "fuel",
+   "max": 25,
+   "base": 60,
+   "g": 1.32,
+   "zone": 3,
+   "fx": [
+    [
+     "fuelCapacity",
+     3,
+     0.25
+    ]
+   ],
+   "req": [
+    [
+     "stg_stages",
+     1
+    ],
+    [
+     "tank_s1",
+     5
+    ]
+   ],
+   "refine": [
+    "fuelCapacity",
+    0.1
+   ]
+  },
+  {
+   "id": "tank_s3",
+   "cat": "fuel",
+   "max": 25,
+   "base": 4000,
+   "g": 1.32,
+   "zone": 8,
+   "fx": [
+    [
+     "fuelCapacity",
+     2,
+     0.25
+    ]
+   ],
+   "req": [
+    [
+     "stg_stages",
+     2
+    ],
+    [
+     "tank_s2",
+     5
+    ]
+   ],
+   "refine": [
+    "fuelCapacity",
+    0.1
+   ]
+  },
+  {
+   "id": "tank_s4",
+   "cat": "fuel",
+   "max": 25,
+   "base": 40000,
+   "g": 1.32,
+   "zone": 11,
+   "fx": [
+    [
+     "fuelCapacity",
+     1.5,
+     0.25
+    ]
+   ],
+   "req": [
+    [
+     "stg_stages",
+     3
+    ],
+    [
+     "tank_s3",
+     5
+    ]
+   ],
+   "refine": [
+    "fuelCapacity",
+    0.1
+   ]
+  },
+  {
+   "id": "tank_struct",
+   "cat": "fuel",
+   "max": 5,
+   "costs": [
+    60,
+    800,
+    10000,
+    600000,
+    40000000
+   ],
+   "zone": 2,
+   "fx": [
+    [
+     "tankWeight",
+     "table",
+     [
+      12,
+      9,
+      7,
+      5,
+      3.5,
+      2.5
+     ]
+    ]
+   ],
+   "req": [
+    [
+     "tank_s1",
+     5
+    ]
+   ],
+   "levelReq": {
+    "2": [
+     [
+      "tank_s1",
+      10
+     ]
+    ],
+    "3": [
+     [
+      "eng_nuclear",
+      3
+     ]
+    ],
+    "4": [
+     [
+      "eng_fusion",
+      3
+     ]
+    ],
+    "5": [
+     [
+      "eng_antimatter",
+      3
+     ]
+    ]
+   }
+  },
+  {
+   "id": "hull_steel",
+   "cat": "structure",
+   "tier": 1,
+   "start": true,
+   "max": 10,
+   "base": 10,
+   "g": 1.45,
+   "zone": 0,
+   "fx": [
+    [
+     "hullStrength",
+     100,
+     0.08
+    ],
+    [
+     "stressLimit",
+     35,
+     0.03
+    ],
+    [
+     "heatCapacity",
+     100,
+     0.04
+    ],
+    [
+     "mass",
+     5.0,
+     0.01
+    ]
+   ],
+   "req": []
+  },
+  {
+   "id": "hull_alli",
+   "cat": "structure",
+   "tier": 2,
+   "max": 10,
+   "base": 40,
+   "g": 1.45,
+   "zone": 2,
+   "fx": [
+    [
+     "hullStrength",
+     130,
+     0.08
+    ],
+    [
+     "stressLimit",
+     45,
+     0.03
+    ],
+    [
+     "heatCapacity",
+     110,
+     0.04
+    ],
+    [
+     "mass",
+     3.6,
+     0.01
+    ]
+   ],
+   "req": [
+    [
+     "hull_steel",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "hull_titanium",
+   "cat": "structure",
+   "tier": 3,
+   "max": 10,
+   "base": 400,
+   "g": 1.45,
+   "zone": 6,
+   "fx": [
+    [
+     "hullStrength",
+     200,
+     0.08
+    ],
+    [
+     "stressLimit",
+     60,
+     0.03
+    ],
+    [
+     "heatCapacity",
+     150,
+     0.04
+    ],
+    [
+     "mass",
+     4.2,
+     0.01
+    ]
+   ],
+   "req": [
+    [
+     "hull_alli",
+     5
+    ]
+   ]
+  },
+  {
+   "id": "hull_carbon",
+   "cat": "structure",
+   "tier": 4,
+   "max": 10,
+   "base": 3000,
+   "g": 1.45,
+   "zone": 9,
+   "fx": [
+    [
+     "hullStrength",
+     320,
+     0.08
+    ],
+    [
+     "stressLimit",
+     75,
+     0.03
+    ],
+    [
+     "heatCapacity",
+     170,
+     0.04
+    ],
+    [
+     "mass",
+     3.0,
+     0.01
+    ]
+   ],
+   "req": [
+    [
+     "hull_titanium",
+     5
+    ]
+   ]
+  },
+  {
+   "id": "hull_graphene",
+   "cat": "structure",
+   "tier": 5,
+   "max": 10,
+   "base": 150000,
+   "g": 1.45,
+   "zone": 14,
+   "fx": [
+    [
+     "hullStrength",
+     700,
+     0.08
+    ],
+    [
+     "stressLimit",
+     110,
+     0.03
+    ],
+    [
+     "heatCapacity",
+     240,
+     0.04
+    ],
+    [
+     "mass",
+     2.4,
+     0.01
+    ]
+   ],
+   "req": [
+    [
+     "hull_carbon",
+     5
+    ],
+    [
+     "eng_fusion",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "hull_meta",
+   "cat": "structure",
+   "tier": 6,
+   "max": 10,
+   "base": 5000000,
+   "g": 1.45,
+   "zone": 18,
+   "fx": [
+    [
+     "hullStrength",
+     2000,
+     0.08
+    ],
+    [
+     "stressLimit",
+     180,
+     0.03
+    ],
+    [
+     "heatCapacity",
+     400,
+     0.04
+    ],
+    [
+     "mass",
+     2.0,
+     0.01
+    ]
+   ],
+   "req": [
+    [
+     "hull_graphene",
+     6
+    ]
+   ]
+  },
+  {
+   "id": "hull_neutronium",
+   "cat": "structure",
+   "tier": 7,
+   "fiction": true,
+   "max": 10,
+   "base": 120000000,
+   "g": 1.45,
+   "zone": 23,
+   "fx": [
+    [
+     "hullStrength",
+     12000,
+     0.08
+    ],
+    [
+     "stressLimit",
+     600,
+     0.03
+    ],
+    [
+     "heatCapacity",
+     1500,
+     0.04
+    ],
+    [
+     "mass",
+     14,
+     0.01
+    ]
+   ],
+   "req": [
+    [
+     "hull_meta",
+     8
+    ],
+    [
+     "eng_quantum",
+     1
+    ]
+   ],
+   "refine": [
+    "hullStrength",
+    0.1
+   ]
+  },
+  {
+   "id": "aero",
+   "cat": "structure",
+   "max": 10,
+   "base": 15,
+   "g": 1.45,
+   "zone": 1,
+   "fx": [
+    [
+     "airDrag",
+     0.94,
+     -0.06,
+     "from1"
+    ],
+    [
+     "frictionHeat",
+     0.97,
+     -0.03,
+     "from1"
+    ]
+   ],
+   "req": [
+    [
+     "hull_steel",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "ctl_fins",
+   "cat": "control",
+   "start": true,
+   "max": 10,
+   "base": 12,
+   "g": 1.45,
+   "zone": 0,
+   "fx": [
+    [
+     "steerAir",
+     1.0,
+     0.08
+    ],
+    [
+     "partHP",
+     25,
+     0.05
+    ]
+   ],
+   "req": []
+  },
+  {
+   "id": "ctl_rcs",
+   "cat": "control",
+   "max": 15,
+   "base": 60,
+   "g": 1.4,
+   "zone": 4,
+   "fx": [
+    [
+     "steerSpace",
+     1.0,
+     0.08
+    ]
+   ],
+   "req": [
+    [
+     "ctl_fins",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "hs_ablative",
+   "cat": "protection",
+   "tier": 1,
+   "max": 10,
+   "base": 25,
+   "g": 1.45,
+   "zone": 2,
+   "fx": [
+    [
+     "heatProtection",
+     20,
+     1.5,
+     "add"
+    ],
+    [
+     "heatCapBonus",
+     10,
+     0.05
+    ],
+    [
+     "partHP",
+     30,
+     0.04
+    ],
+    [
+     "mass",
+     0.4,
+     0.02
+    ]
+   ],
+   "req": [
+    [
+     "hull_steel",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "hs_pica",
+   "cat": "protection",
+   "tier": 2,
+   "max": 10,
+   "base": 600,
+   "g": 1.45,
+   "zone": 7,
+   "fx": [
+    [
+     "heatProtection",
+     35,
+     1.5,
+     "add"
+    ],
+    [
+     "heatCapBonus",
+     20,
+     0.05
+    ],
+    [
+     "partHP",
+     40,
+     0.04
+    ],
+    [
+     "mass",
+     0.5,
+     0.02
+    ]
+   ],
+   "req": [
+    [
+     "hs_ablative",
+     5
+    ]
+   ]
+  },
+  {
+   "id": "hs_tiles",
+   "cat": "protection",
+   "tier": 3,
+   "max": 10,
+   "base": 6000,
+   "g": 1.45,
+   "zone": 10,
+   "fx": [
+    [
+     "heatProtection",
+     50,
+     1.5,
+     "add"
+    ],
+    [
+     "heatCapBonus",
+     35,
+     0.05
+    ],
+    [
+     "partHP",
+     50,
+     0.04
+    ],
+    [
+     "mass",
+     0.8,
+     0.02
+    ]
+   ],
+   "req": [
+    [
+     "hs_pica",
+     5
+    ],
+    [
+     "hull_carbon",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "hs_transpiration",
+   "cat": "protection",
+   "tier": 4,
+   "max": 10,
+   "base": 400000,
+   "g": 1.45,
+   "zone": 15,
+   "fx": [
+    [
+     "heatProtection",
+     65,
+     1.5,
+     "add"
+    ],
+    [
+     "heatCapBonus",
+     60,
+     0.05
+    ],
+    [
+     "partHP",
+     60,
+     0.04
+    ],
+    [
+     "mass",
+     1.0,
+     0.02
+    ]
+   ],
+   "req": [
+    [
+     "hs_tiles",
+     6
+    ]
+   ]
+  },
+  {
+   "id": "hs_plasma",
+   "cat": "protection",
+   "tier": 5,
+   "fiction": true,
+   "max": 10,
+   "base": 20000000,
+   "g": 1.45,
+   "zone": 20,
+   "fx": [
+    [
+     "heatProtection",
+     80,
+     1.5,
+     "add"
+    ],
+    [
+     "heatCapBonus",
+     120,
+     0.05
+    ],
+    [
+     "partHP",
+     80,
+     0.04
+    ],
+    [
+     "mass",
+     1.5,
+     0.02
+    ]
+   ],
+   "req": [
+    [
+     "hs_transpiration",
+     6
+    ],
+    [
+     "eng_antimatter",
+     1
+    ]
+   ],
+   "refine": [
+    "heatProtection",
+    0.08,
+    "residual"
+   ]
+  },
+  {
+   "id": "ar_plates",
+   "cat": "protection",
+   "tier": 1,
+   "max": 10,
+   "base": 20,
+   "g": 1.45,
+   "zone": 1,
+   "fx": [
+    [
+     "armor",
+     13,
+     0.1,
+     "armor"
+    ],
+    [
+     "mass",
+     0.5,
+     0.02
+    ]
+   ],
+   "armorRating": 0.15,
+   "req": [
+    [
+     "hull_steel",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "ar_whipple",
+   "cat": "protection",
+   "tier": 2,
+   "max": 10,
+   "base": 80,
+   "g": 1.45,
+   "zone": 4,
+   "fx": [
+    [
+     "armor",
+     33,
+     0.1,
+     "armor"
+    ],
+    [
+     "mass",
+     0.8,
+     0.02
+    ]
+   ],
+   "armorRating": 0.5,
+   "req": [
+    [
+     "ar_plates",
+     5
+    ]
+   ]
+  },
+  {
+   "id": "ar_kevlar",
+   "cat": "protection",
+   "tier": 3,
+   "max": 10,
+   "base": 8000,
+   "g": 1.45,
+   "zone": 9,
+   "fx": [
+    [
+     "armor",
+     55,
+     0.1,
+     "armor"
+    ],
+    [
+     "mass",
+     1.0,
+     0.02
+    ]
+   ],
+   "armorRating": 1.2,
+   "req": [
+    [
+     "ar_whipple",
+     5
+    ],
+    [
+     "hull_titanium",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "ar_meta",
+   "cat": "protection",
+   "tier": 4,
+   "max": 10,
+   "base": 3000000,
+   "g": 1.45,
+   "zone": 17,
+   "fx": [
+    [
+     "armor",
+     78,
+     0.1,
+     "armor"
+    ],
+    [
+     "mass",
+     1.2,
+     0.02
+    ]
+   ],
+   "armorRating": 3.5,
+   "req": [
+    [
+     "ar_kevlar",
+     8
+    ],
+    [
+     "hull_graphene",
+     1
+    ]
+   ],
+   "refine": [
+    "armor",
+    0.08,
+    "residual"
+   ]
+  },
+  {
+   "id": "rad_poly",
+   "cat": "protection",
+   "tier": 1,
+   "max": 10,
+   "base": 60,
+   "g": 1.45,
+   "zone": 5,
+   "fx": [
+    [
+     "radProtection",
+     25,
+     1.5,
+     "add"
+    ],
+    [
+     "mass",
+     0.3,
+     0.02
+    ]
+   ],
+   "req": [
+    [
+     "hull_steel",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "rad_water",
+   "cat": "protection",
+   "tier": 2,
+   "max": 10,
+   "base": 2500,
+   "g": 1.45,
+   "zone": 8,
+   "fx": [
+    [
+     "radProtection",
+     45,
+     1.5,
+     "add"
+    ],
+    [
+     "mass",
+     1.5,
+     0.02
+    ]
+   ],
+   "req": [
+    [
+     "rad_poly",
+     5
+    ]
+   ]
+  },
+  {
+   "id": "rad_magnetic",
+   "cat": "protection",
+   "tier": 3,
+   "max": 10,
+   "base": 60000,
+   "g": 1.45,
+   "zone": 12,
+   "fx": [
+    [
+     "radProtection",
+     65,
+     1.5,
+     "add"
+    ],
+    [
+     "mass",
+     0.8,
+     0.02
+    ]
+   ],
+   "req": [
+    [
+     "rad_water",
+     5
+    ],
+    [
+     "eng_nuclear",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "rad_gravitic",
+   "cat": "protection",
+   "tier": 4,
+   "fiction": true,
+   "max": 10,
+   "base": 8000000,
+   "g": 1.45,
+   "zone": 19,
+   "fx": [
+    [
+     "radProtection",
+     80,
+     1.5,
+     "add"
+    ],
+    [
+     "mass",
+     0.5,
+     0.02
+    ]
+   ],
+   "req": [
+    [
+     "rad_magnetic",
+     6
+    ],
+    [
+     "eng_antimatter",
+     1
+    ]
+   ],
+   "refine": [
+    "radProtection",
+    0.08,
+    "residual"
+   ]
+  },
+  {
+   "id": "sys_radiator",
+   "cat": "systems",
+   "max": 20,
+   "base": 30,
+   "g": 1.38,
+   "zone": 2,
+   "fx": [
+    [
+     "cooling",
+     1.12,
+     0.12
+    ],
+    [
+     "mass",
+     0.1,
+     0.1,
+     "add"
+    ]
+   ],
+   "req": [
+    [
+     "hull_steel",
+     2
+    ]
+   ],
+   "refine": [
+    "cooling",
+    0.06
+   ]
+  },
+  {
+   "id": "sys_shield",
+   "cat": "systems",
+   "max": 15,
+   "base": 2000,
+   "g": 1.45,
+   "zone": 8,
+   "fx": [
+    [
+     "shieldCapacity",
+     15,
+     2.5,
+     "add"
+    ],
+    [
+     "shieldRecharge",
+     4,
+     0.4,
+     "add"
+    ],
+    [
+     "mass",
+     0.6,
+     0
+    ]
+   ],
+   "req": [
+    [
+     "ar_whipple",
+     3
+    ],
+    [
+     "sys_radiator",
+     5
+    ]
+   ],
+   "refine": [
+    "shieldCapacity",
+    0.06
+   ]
+  },
+  {
+   "id": "ls_capsule",
+   "cat": "systems",
+   "tier": 1,
+   "start": true,
+   "max": 10,
+   "base": 15,
+   "g": 1.45,
+   "zone": 0,
+   "fx": [
+    [
+     "lifeSupport",
+     10,
+     0.15
+    ],
+    [
+     "mass",
+     0.5,
+     0
+    ]
+   ],
+   "req": []
+  },
+  {
+   "id": "ls_advanced",
+   "cat": "systems",
+   "tier": 2,
+   "max": 10,
+   "base": 400,
+   "g": 1.45,
+   "zone": 7,
+   "fx": [
+    [
+     "lifeSupport",
+     90,
+     0.15
+    ],
+    [
+     "mass",
+     1.0,
+     0
+    ]
+   ],
+   "req": [
+    [
+     "ls_capsule",
+     5
+    ]
+   ]
+  },
+  {
+   "id": "ls_habitat",
+   "cat": "systems",
+   "tier": 3,
+   "max": 10,
+   "base": 3000,
+   "g": 1.45,
+   "zone": 9,
+   "fx": [
+    [
+     "lifeSupport",
+     730,
+     0.15
+    ],
+    [
+     "mass",
+     3.0,
+     0
+    ]
+   ],
+   "req": [
+    [
+     "ls_advanced",
+     5
+    ]
+   ]
+  },
+  {
+   "id": "ls_ecosystem",
+   "cat": "systems",
+   "tier": 4,
+   "max": 10,
+   "base": 25000,
+   "g": 1.45,
+   "zone": 12,
+   "fx": [
+    [
+     "lifeSupport",
+     7300,
+     0.15
+    ],
+    [
+     "mass",
+     6.0,
+     0
+    ]
+   ],
+   "req": [
+    [
+     "ls_habitat",
+     5
+    ]
+   ]
+  },
+  {
+   "id": "ls_cryo",
+   "cat": "systems",
+   "tier": 5,
+   "max": 10,
+   "base": 150000,
+   "g": 1.45,
+   "zone": 14,
+   "fx": [
+    [
+     "lifeSupport",
+     182500,
+     0.15
+    ],
+    [
+     "mass",
+     4.0,
+     0
+    ]
+   ],
+   "req": [
+    [
+     "ls_ecosystem",
+     5
+    ],
+    [
+     "eng_fusion",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "ls_backup",
+   "cat": "systems",
+   "tier": 6,
+   "fiction": true,
+   "max": 10,
+   "base": 6000000,
+   "g": 1.45,
+   "zone": 18,
+   "fx": [
+    [
+     "lifeSupport",
+     18250000,
+     0.15
+    ],
+    [
+     "mass",
+     2.0,
+     0
+    ]
+   ],
+   "req": [
+    [
+     "ls_cryo",
+     6
+    ]
+   ]
+  },
+  {
+   "id": "ls_stasis",
+   "cat": "systems",
+   "tier": 7,
+   "fiction": true,
+   "max": 10,
+   "base": 150000000,
+   "g": 1.45,
+   "zone": 22,
+   "fx": [
+    [
+     "lifeSupport",
+     1825000000,
+     0.15
+    ],
+    [
+     "mass",
+     2.0,
+     0
+    ]
+   ],
+   "req": [
+    [
+     "ls_backup",
+     6
+    ],
+    [
+     "eng_quantum",
+     1
+    ]
+   ],
+   "refine": [
+    "lifeSupport",
+    0.1
+   ]
+  },
+  {
+   "id": "crew_reflex",
+   "cat": "crew",
+   "max": 10,
+   "base": 25,
+   "g": 1.6,
+   "zone": 1,
+   "fx": [
+    [
+     "reaction",
+     5,
+     5,
+     "add"
+    ],
+    [
+     "slowMotion",
+     0.1,
+     0.1,
+     "add"
+    ]
+   ],
+   "req": [
+    [
+     "ctl_fins",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "crew_fault",
+   "cat": "crew",
+   "max": 10,
+   "base": 80,
+   "g": 1.6,
+   "zone": 4,
+   "fx": [
+    [
+     "malfunction",
+     -6,
+     -6,
+     "add"
+    ],
+    [
+     "chainDamage",
+     -5,
+     -5,
+     "add"
+    ],
+    [
+     "selfRepair",
+     3,
+     3,
+     "add"
+    ]
+   ],
+   "req": [
+    [
+     "crew_reflex",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "crew_resource",
+   "cat": "crew",
+   "max": 10,
+   "base": 150,
+   "g": 1.6,
+   "zone": 5,
+   "fx": [
+    [
+     "fuelBonus",
+     1,
+     1,
+     "add"
+    ],
+    [
+     "lifeSupportBonus",
+     4,
+     4,
+     "add"
+    ]
+   ],
+   "req": [
+    [
+     "ls_capsule",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "crew_pilot",
+   "cat": "crew",
+   "max": 10,
+   "base": 400,
+   "g": 1.6,
+   "zone": 7,
+   "fx": [
+    [
+     "assistBoost",
+     6,
+     6,
+     "add"
+    ],
+    [
+     "assistWindow",
+     3,
+     3,
+     "add"
+    ]
+   ],
+   "req": [
+    [
+     "crew_reflex",
+     4
+    ]
+   ]
+  },
+  {
+   "id": "crew_endure",
+   "cat": "crew",
+   "max": 10,
+   "base": 300,
+   "g": 1.6,
+   "zone": 5,
+   "fx": [
+    [
+     "radDose",
+     -5,
+     -5,
+     "add"
+    ],
+    [
+     "gFatigue",
+     -5,
+     -5,
+     "add"
+    ]
+   ],
+   "req": [
+    [
+     "rad_poly",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "crew_science",
+   "cat": "crew",
+   "max": 10,
+   "base": 200,
+   "g": 1.6,
+   "zone": 5,
+   "fx": [
+    [
+     "researchGain",
+     8,
+     8,
+     "add"
+    ]
+   ],
+   "req": [
+    [
+     "crew_resource",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "chip_credit",
+   "cat": "research",
+   "currency": "rp",
+   "max": 20,
+   "base": 2,
+   "g": 1.25,
+   "zone": 1,
+   "fx": [
+    [
+     "creditGain",
+     5,
+     5,
+     "add"
+    ]
+   ],
+   "req": []
+  },
+  {
+   "id": "chip_engine",
+   "cat": "research",
+   "currency": "rp",
+   "max": 20,
+   "base": 3,
+   "g": 1.25,
+   "zone": 3,
+   "fx": [
+    [
+     "fuelBonus",
+     1,
+     1,
+     "add"
+    ]
+   ],
+   "req": [
+    [
+     "chip_credit",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "chip_cool",
+   "cat": "research",
+   "currency": "rp",
+   "max": 20,
+   "base": 3,
+   "g": 1.25,
+   "zone": 3,
+   "fx": [
+    [
+     "cooling",
+     3,
+     3,
+     "addpct"
+    ]
+   ],
+   "req": [
+    [
+     "chip_credit",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "chip_research",
+   "cat": "research",
+   "currency": "rp",
+   "max": 20,
+   "base": 4,
+   "g": 1.25,
+   "zone": 4,
+   "fx": [
+    [
+     "researchGain",
+     5,
+     5,
+     "add"
+    ]
+   ],
+   "req": [
+    [
+     "chip_credit",
+     3
+    ]
+   ]
+  }
+ ],
+ "boosts": [
+  {
+   "id": "boost_thrust",
+   "req": [
+    [
+     "eng_kerosene",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "boost_coolant",
+   "req": [
+    [
+     "sys_radiator",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "boost_shield",
+   "req": [
+    [
+     "sys_shield",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "boost_insurance",
+   "req": [
+    [
+     "hull_alli",
+     1
+    ]
+   ]
+  }
+ ]
+}

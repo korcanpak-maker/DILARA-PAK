@@ -1,0 +1,20 @@
+{
+  "ore_iron":        { "tier": "raw",       "price": 4,   "color": "#a0705a" },
+  "ore_titanium":    { "tier": "raw",       "price": 10,  "color": "#9fb3c8" },
+  "silicates":       { "tier": "raw",       "price": 3,   "color": "#d8c9a3" },
+  "water_ice":       { "tier": "raw",       "price": 2,   "color": "#9ad7ff" },
+  "hydrocarbons":    { "tier": "raw",       "price": 5,   "color": "#6b5a3a" },
+  "helium3":         { "tier": "raw",       "price": 30,  "color": "#ffe08a" },
+  "rare_earths":     { "tier": "raw",       "price": 25,  "color": "#c77dff" },
+  "exotic_crystals": { "tier": "raw",       "price": 120, "color": "#ff5fd2" },
+  "steel":           { "tier": "processed", "price": 12,  "color": "#b8bec7" },
+  "ti_alloy":        { "tier": "processed", "price": 30,  "color": "#dfe8f2" },
+  "electronics":     { "tier": "processed", "price": 60,  "color": "#5cff9d" },
+  "propellant":      { "tier": "processed", "price": 8,   "color": "#ff9f43" },
+  "polymers":        { "tier": "processed", "price": 14,  "color": "#f7d794" },
+  "fusion_fuel":     { "tier": "processed", "price": 90,  "color": "#ffd32a" },
+  "exotic_matter":   { "tier": "processed", "price": 400, "color": "#e056fd" },
+  "hull_plating":    { "tier": "component", "price": 70,  "color": "#8395a7" },
+  "ship_components": { "tier": "component", "price": 140, "color": "#48dbfb" },
+  "reactor_core":    { "tier": "component", "price": 400, "color": "#ff6b6b" }
+}

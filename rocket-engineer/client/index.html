@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rocket Engineer</title>
+  <link rel="stylesheet" href="/client/css/style.css">
+</head>
+<body>
+  <div id="start" class="start hidden">
+    <div class="start-card">
+      <h1 class="logo">ROCKET <span>ENGINEER</span></h1>
+      <p class="tagline" data-t="ui.tagline"></p>
+      <div id="start-lang"></div>
+      <div class="start-cols">
+        <section>
+          <h3 data-t="ui.singlePlayer"></h3>
+          <label><span data-t="ui.commanderName"></span><input id="sp-name" maxlength="24" value="Commander"></label>
+          <label><span data-t="ui.seed"></span><input id="sp-seed" maxlength="32" value="sol-1"></label>
+          <button class="primary" data-action="newGame" data-t="ui.newGame"></button>
+          <button data-action="continueGame" id="btn-continue" data-t="ui.continue"></button>
+          <label class="file-btn"><span data-t="ui.importSave"></span><input type="file" id="import-file" accept=".json,application/json"></label>
+        </section>
+        <section>
+          <h3 data-t="ui.online"></h3>
+          <p class="muted" data-t="ui.onlineHint"></p>
+          <label><span data-t="ui.playerName"></span><input id="on-name" maxlength="20"></label>
+          <button class="primary" data-action="register" data-t="ui.register"></button>
+          <button data-action="resume" id="btn-resume" data-t="ui.resumeOnline"></button>
+        </section>
+      </div>
+      <p id="start-msg" class="msg"></p>
+    </div>
+  </div>
+
+  <div id="game" class="hidden">
+    <header class="topbar">
+      <div class="brand">ROCKET <span>ENGINEER</span></div>
+      <div class="stat" title=""><span data-t="ui.credits"></span><b id="s-credits">0</b></div>
+      <div class="stat"><span data-t="ui.research"></span><b id="s-rp">0</b></div>
+      <div class="stat"><span data-t="ui.upkeep"></span><b id="s-upkeep">0</b></div>
+      <div class="stat"><span data-t="ui.date"></span><b id="s-date">-</b></div>
+      <div class="speed" id="speed"></div>
+      <div class="conn" id="conn"></div>
+    </header>
+    <nav class="tabs" id="tabs"></nav>
+    <main class="layout">
+      <section id="panel" class="panel"></section>
+      <aside class="inbox">
+        <h3 data-t="ui.notifications"></h3>
+        <ul id="inbox"></ul>
+      </aside>
+    </main>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script type="module" src="/client/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+# Render Blueprint for Rocket Engineer (https://render.com/docs/blueprint-spec)
+# One web service runs the game: single-player in the browser + the shared online world.
+services:
+  - type: web
+    name: rocket-engineer
+    runtime: docker
+    rootDir: rocket-engineer
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: starter            # "free" also works, but the online world is wiped when the service sleeps or redeploys
+    healthCheckPath: /api/health
+    envVars:
+      - key: ADMIN_TOKEN     # for /api/admin/* (stats, flagged trades, manual snapshot)
+        generateValue: true
+      - key: TICK_MS         # real milliseconds per game hour (5000 → one game day = 2 minutes)
+        value: "5000"
+      - key: SEED
+        value: online-1
+    disk:                    # keeps the online world, journal and backups across restarts
+      name: world
+      mountPath: /data
+      sizeGB: 1

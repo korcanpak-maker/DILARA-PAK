@@ -1,0 +1,41 @@
+{
+  "chem_rockets":        { "cat": "propulsion", "cost": 0,     "req": [], "start": true, "effects": [["launchVe", "max", 3.0], ["fleetSpeedMult", "mul", 1.0]] },
+  "cryogenic_engines":   { "cat": "propulsion", "cost": 120,   "req": ["chem_rockets"], "effects": [["launchVe", "max", 4.4]] },
+  "nuclear_thermal":     { "cat": "propulsion", "cost": 400,   "req": ["cryogenic_engines", "radiation_shielding"], "effects": [["launchVe", "max", 9.0], ["fleetSpeedMult", "mul", 1.15]] },
+  "ion_drives":          { "cat": "propulsion", "cost": 600,   "req": ["nuclear_thermal"], "effects": [["fuelUseMult", "mul", 0.75]] },
+  "fusion_drive":        { "cat": "propulsion", "cost": 1500,  "req": ["ion_drives", "fusion_power"], "effects": [["interstellar", "max", 0.5], ["fleetSpeedMult", "mul", 1.2]] },
+  "antimatter_drive":    { "cat": "propulsion", "cost": 5000,  "req": ["fusion_drive", "exotic_physics"], "effects": [["launchVe", "max", 40], ["interstellar", "max", 1.2], ["fleetSpeedMult", "mul", 1.25]] },
+
+  "radiation_shielding": { "cat": "industry",   "cost": 100,   "req": ["chem_rockets"], "effects": [["hazardResist", "add", 0.25]] },
+  "deep_drilling":       { "cat": "industry",   "cost": 250,   "req": ["chem_rockets"], "effects": [["mineMult", "mul", 1.25], ["deepDrill", "max", 1]] },
+  "advanced_refining":   { "cat": "industry",   "cost": 350,   "req": ["deep_drilling"], "effects": [["refineMult", "mul", 1.25], ["factoryMult", "mul", 1.15]] },
+  "automation":          { "cat": "industry",   "cost": 700,   "req": ["advanced_refining"], "effects": [["crewNeedMult", "mul", 0.75], ["shipBuildSpeed", "mul", 1.2]] },
+  "fusion_power":        { "cat": "industry",   "cost": 900,   "req": ["advanced_refining", "nuclear_thermal"], "effects": [["unlock", "building", "power_fusion"], ["unlock", "recipe", "fusion_fuel"], ["unlock", "recipe", "reactor_core"]] },
+  "orbital_logistics":   { "cat": "industry",   "cost": 300,   "req": ["cryogenic_engines"], "effects": [["payloadMult", "mul", 1.5], ["cargoMult", "mul", 1.2]] },
+  "bulk_logistics":      { "cat": "industry",   "cost": 500,   "req": ["orbital_logistics"], "effects": [["unlock", "ship", "bulk_hauler"]] },
+  "salvage_ops":         { "cat": "industry",   "cost": 400,   "req": ["orbital_logistics"], "effects": [["unlock", "ship", "salvager"]] },
+  "exotic_physics":      { "cat": "industry",   "cost": 2000,  "req": ["fusion_power", "xeno_linguistics"], "effects": [["unlock", "recipe", "exotic_matter"], ["reBonus", "add", 0.1]] },
+
+  "frigates":            { "cat": "military",   "cost": 200,   "req": ["chem_rockets"], "effects": [["unlock", "ship", "frigate"]] },
+  "destroyers":          { "cat": "military",   "cost": 700,   "req": ["frigates", "advanced_refining"], "effects": [["unlock", "ship", "destroyer"]] },
+  "cruisers":            { "cat": "military",   "cost": 1800,  "req": ["destroyers", "fusion_power"], "effects": [["unlock", "ship", "cruiser"]] },
+  "battleships":         { "cat": "military",   "cost": 4500,  "req": ["cruisers", "exotic_physics"], "effects": [["unlock", "ship", "battleship"]] },
+  "laser_focusing":      { "cat": "military",   "cost": 300,   "req": ["frigates"], "effects": [["dmg_laser", "mul", 1.2]] },
+  "railguns":            { "cat": "military",   "cost": 450,   "req": ["frigates"], "effects": [["dmg_kinetic", "mul", 1.2]] },
+  "guided_missiles":     { "cat": "military",   "cost": 450,   "req": ["frigates"], "effects": [["dmg_missile", "mul", 1.2]] },
+  "deflector_shields":   { "cat": "military",   "cost": 600,   "req": ["laser_focusing"], "effects": [["shieldMult", "mul", 1.25]] },
+  "composite_armor":     { "cat": "military",   "cost": 600,   "req": ["railguns"], "effects": [["armorMult", "mul", 1.25], ["hullMult", "mul", 1.1]] },
+  "point_defense":       { "cat": "military",   "cost": 500,   "req": ["guided_missiles"], "effects": [["pdAdd", "add", 1]] },
+
+  "xeno_linguistics":    { "cat": "intel",      "cost": 300,   "req": ["chem_rockets"], "effects": [["diploGain", "mul", 1.25], ["unlock", "treaty", "research"], ["unlock", "treaty", "alliance"]] },
+  "espionage_networks":  { "cat": "intel",      "cost": 400,   "req": ["xeno_linguistics"], "effects": [["unlock", "action", "spy"], ["spyBonus", "add", 0.1]] },
+  "counter_intelligence":{ "cat": "intel",      "cost": 500,   "req": ["espionage_networks"], "effects": [["counterIntel", "add", 0.15], ["spyBonus", "add", 0.05]] },
+  "trade_networks":      { "cat": "intel",      "cost": 350,   "req": ["xeno_linguistics"], "effects": [["commissionCut", "add", 0.01], ["routeRiskMult", "mul", 0.8]] },
+
+  "graviton_lance":      { "cat": "alien", "alien": "zorathi",   "complexity": 4, "effects": [["dmg_kinetic", "mul", 1.35], ["armorPierce", "add", 0.3]] },
+  "quantum_ledger":      { "cat": "alien", "alien": "velshaari", "complexity": 3, "effects": [["commissionCut", "add", 0.02], ["sellPriceMult", "mul", 1.06]] },
+  "bio_regen_hulls":     { "cat": "alien", "alien": "kryll",     "complexity": 4, "effects": [["regenCombat", "add", 0.03], ["hullMult", "mul", 1.1]] },
+  "phase_shields":       { "cat": "alien", "alien": "aetherion", "complexity": 5, "effects": [["shieldMult", "mul", 1.6]] },
+  "warp_lattice":        { "cat": "alien", "alien": "drifters",  "complexity": 5, "effects": [["interstellar", "max", 1.0], ["fuelUseMult", "mul", 0.7]] },
+  "void_cloak":          { "cat": "alien", "alien": "aetherion", "complexity": 3, "effects": [["spyBonus", "add", 0.2], ["stealth", "add", 0.25]] }
+}
