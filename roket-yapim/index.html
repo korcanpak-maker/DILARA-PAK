@@ -1058,8 +1058,22 @@ function vAero(v) {
   return { A, cd };
 }
 
-function startFlight() {
+function startFlight(force) {
   if (!parts.length) { showModalMsg('Önce bir roket yap.'); return; }
+  if (force !== true && mode === 'build') {
+    const st = stats(parts);
+    if (st.twr < 1) {
+      const A = analyze(parts), ready = readySegs(parts, A);
+      const eng = parts.filter(p => P[p.t].th && ready.has(A.seg[p.id]));
+      const why = [];
+      if (!eng.length) why.push(parts.some(p => P[p.t].th) ? 'Motorun bir ayırıcının üstünde kalmış. Kalkışta yalnız en alt kademenin motorları çalışır.' : 'Rokette hiç motor yok. Motor bölümünden bir motor ekle.');
+      if (eng.some(p => P[p.t].vac)) why.push('En alttaki vakum motoru havada çok zayıftır (60 kN yerine yaklaşık 16 kN iter). Vakum motorunu üst kademede kullan, en alta Kıvılcım motoru koy.');
+      if (eng.length && !eng.some(p => P[p.t].vac)) why.push('Roket ' + nf(st.m, 1) + ' ton, motorlar yerde ' + nf(st.th, 0) + ' kN itiyor. Kalkmak için itiş, ağırlıktan (' + nf(st.m * G0, 0) + ' kN) büyük olmalı. Daha güçlü motor ya da yan güçlendirici ekle veya tank azalt.');
+      openModal('<h2>Bu roket kalkamaz</h2><p>İtiş/ağırlık oranı <b>' + nf(st.twr, 2) + '</b>. Kalkış için 1\'in üstünde olmalı, 1,3 ile 2 arası iyidir.</p>' + why.map(w => '<p>• ' + esc(w) + '</p>').join('') +
+        '<div class="row"><button id="lfAny">Yine de fırlat</button><button class="acc" data-close>Garaja dön</button></div>', () => { $('lfAny').onclick = () => { closeModal(); startFlight(true); }; });
+      return;
+    }
+  }
   const v = makeVessel(parts);
   const com = vCom(v);
   v.y = R + vBottom(v, com) + 0.01;
@@ -1833,7 +1847,7 @@ $('refBtn').onclick = doRefuel;
 $('bShop').onclick = () => openShop();
 function setRcs(on) { if (!F) return; F.rcs = on; $('rcsBtn').classList.toggle('on', on); toast(on ? 'RCS açık' : 'RCS kapalı', 1.2); }
 $('rcsBtn').onclick = () => F && setRcs(!F.rcs);
-$('bLaunch').onclick = startFlight;
+$('bLaunch').onclick = () => startFlight();
 
 window.addEventListener('keydown', e => {
   if (mode === 'build' && (e.ctrlKey || e.metaKey) && $('modal').classList.contains('hide') && !drag) {
