@@ -8,6 +8,15 @@ const tl = k => (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, ma
 const ph = p => p ? `0${p.slice(0, 3)} ${p.slice(3, 6)} ${p.slice(6, 8)} ${p.slice(8)}` : '';
 const first = n => String(n).split(' ')[0];
 const DAYS = ['', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+// bir dersin haftalık günleri (haftada 2-3 ders olabilir): "Salı 17:00, Perşembe 18:00"
+const when = c => (c.times || [{ day: c.day, time: c.time }]).map(x => `${DAYS[x.day]} ${x.time}`).join(', ');
+// ek gün satırları (2. ve 3. gün; boş bırakılabilir). Kayıtta extraOf ile toplanır
+function extraFields(p, list = []) {
+  const rows = Math.max(2, list.length);
+  return Array.from({ length: rows }, (_, i) => { const x = list[i] || {}; return `<div><label for="${p}x${i}">${i + 2}. gün (isteğe bağlı)</label><select id="${p}x${i}" name="xday${i}"><option value="">—</option>${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}" ${d === x.day ? 'selected' : ''}>${DAYS[d]}</option>`).join('')}</select></div>
+   <div><label for="${p}y${i}">${i + 2}. gün saati</label><input id="${p}y${i}" name="xtime${i}" type="time" value="${x.time || ''}"></div>`; }).join('');
+}
+const extraOf = d => Object.keys(d).filter(k => /^xday\d+$/.test(k) && d[k]).map(k => ({ day: +d[k], time: d['xtime' + k.slice(4)] || '' }));
 const waUrl = (p, t) => `https://wa.me/90${p}?text=${encodeURIComponent(t)}`;
 const ROLE_TR = { admin: 'Yönetici', teacher: 'Öğretmen', student: 'Öğrenci', parent: 'Veli' };
 const HW_ICON = { oyun: '♩', pratik: '𝄐', dosya: '𝄞', kart: '𝄆' };
@@ -189,6 +198,7 @@ function lessonFields(p, br) {
    <div><label for="${p}t">Öğretmen</label><select id="${p}t" name="lteacher">${teacherOpts(br)}</select></div>
    <div><label for="${p}d">Gün</label><select id="${p}d" name="lday">${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}">${DAYS[d]}</option>`).join('')}</select></div>
    <div><label for="${p}h">Saat</label><input id="${p}h" name="ltime" type="time" value="15:00"></div>
+   ${extraFields(p)}
    <div><label for="${p}m">Süre (dk)</label><input id="${p}m" name="lmin" type="number" min="15" max="240" step="5" value="45"></div>
    <div><label for="${p}r">Derslik (isteğe bağlı)</label><input id="${p}r" name="lroom"></div></div>`;
 }
@@ -212,7 +222,7 @@ function feeText(c) {
   return c.fee ? `Aylık ${tl(c.fee)}` : 'Aylık ücret yazılmadı';
 }
 async function newLesson(d, sid, name) {
-  const c = await api('POST', '/api/classes', { name: `${d.lbranch} · ${first(name)}`, branch: d.lbranch, teacher_id: +d.lteacher, day: +d.lday, time: d.ltime, minutes: +d.lmin || 45, room: d.lroom, student_ids: [sid] });
+  const c = await api('POST', '/api/classes', { name: `${d.lbranch} · ${first(name)}`, branch: d.lbranch, teacher_id: +d.lteacher, day: +d.lday, time: d.ltime, extra: extraOf(d), minutes: +d.lmin || 45, room: d.lroom, student_ids: [sid] });
   if (d.fee) await api('PUT', `/api/classes/${c.id}/students/${sid}`, feeBody(d));
   return c;
 }
@@ -255,7 +265,7 @@ async function studentDialog(id) {
   if (!T.some(t => t[0] === SD.tab)) SD.tab = 'ozet';
   const P = {
     ozet: `<div class="kpis"><div class="kpi"><span>Devam</span><b>${s.attendanceRate == null ? '–' : '%' + s.attendanceRate}</b><em>son ${s.attendance.length} ders</em></div><div class="kpi"><span>Ödevler</span><b>${s.homework.filter(h => h.done).length} / ${s.homework.length}</b></div><div class="kpi"><span>Bu hafta pratik</span><b>${s.week} dk</b></div><div class="kpi"><span>Seviye</span><b>${s.level}</b><em>${s.xp} XP</em></div></div>
-     <div class="grid g2" style="margin-top:6px"><section><h3>Dersleri</h3>${s.classes.length ? s.classes.map(c => `<div style="padding:3px 0">${DAYS[c.day]} ${c.time} · ${esc(c.name)} · <b>${esc(c.teacher || '')}</b></div>`).join('') : '<p class="mut">Henüz derse bağlı değil.</p>'}
+     <div class="grid g2" style="margin-top:6px"><section><h3>Dersleri</h3>${s.classes.length ? s.classes.map(c => `<div style="padding:3px 0">${when(c)} · ${esc(c.name)} · <b>${esc(c.teacher || '')}</b></div>`).join('') : '<p class="mut">Henüz derse bağlı değil.</p>'}
       ${admin ? `<button class="btn sm ghost" data-act="stab" data-k="dersler" style="margin-top:8px">+ Ders ekle</button>` : ''}</section>
       ${admin ? `<section><h3>Ödeme durumu</h3><div>Ödenen: <b>${tl(paid.reduce((a, i) => a + i.amount, 0))}</b> (${paid.length} taksit)</div>
        <div style="margin-top:4px">${late.length ? `<span class="tag t-late">${late.length} geciken taksit · ${tl(late.reduce((a, i) => a + i.amount, 0))}</span>` : '<span class="tag t-ok">Gecikme yok</span>'}</div>
@@ -267,8 +277,8 @@ async function studentDialog(id) {
     <fieldset><legend>Branşlar</legend><div class="checks">${[...new Set([...SET.branches, ...br.filter(Boolean)])].map(b => `<label><input type="checkbox" name="branch" value="${esc(b)}" ${br.includes(b) ? 'checked' : ''}> ${esc(b)}</label>`).join('')}</div></fieldset>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="active" ${st.active ? 'checked' : ''}> Aktif öğrenci (pasif öğrenci giriş yapamaz)</label>
     <div class="row"><button class="btn">Kaydet</button><button class="btn ghost" type="button" data-act="resetPw" data-id="${st.id}">Öğrenci şifresini sıfırla</button>${s.parent ? `<button class="btn ghost" type="button" data-act="resetPw" data-id="${s.parent.id}">Veli şifresini sıfırla</button>` : ''}</div></form></div></section>` : ''}`,
-    dersler: `<section><h3>Dersleri ve öğretmenleri</h3>${s.classes.length ? s.classes.map(c => `<div class="row between" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${DAYS[c.day]} ${c.time} · ${esc(c.name)} · <b>${esc(c.teacher || 'öğretmen yok')}</b>${admin ? `<br><span class="mut">${feeText(c)}</span>` : ''}</span>${admin ? `<span class="row"><button class="btn sm ghost" data-act="feeEdit" data-id="${c.id}">Ücret</button><button class="btn sm ghost" data-act="leaveClass" data-id="${c.id}" data-sid="${st.id}" data-n="${c.n}" data-name="${esc(c.name)}">Çıkar</button></span>` : ''}</div>
-   ${admin ? `<form class="form" data-form="fee" data-cid="${c.id}" data-sid="${st.id}" id="fee${c.id}" hidden style="padding:10px 0;border-bottom:1px solid var(--line)">${feeFields('fe' + c.id, c)}<div class="row"><button class="btn sm">Ücreti kaydet</button></div></form>` : ''}`).join('') : `<p class="mut">Henüz bir öğretmene ve derse bağlı değil.${admin ? ' “Ders ekle” bölümünden ekleyin.' : ''}</p>`}</section>${admin ? `<section><h3>Ders ekle</h3>${admin ? `<form class="form" data-form="assign" data-sid="${st.id}" data-name="${esc(st.name)}"><div><label for="asc">Nasıl eklensin</label><select id="asc" name="cls"><option value="new">Yeni birebir ders aç (öğretmen seçerek)</option>${allCls.filter(c => !s.classes.some(x => x.id === c.id)).length ? `<optgroup label="Var olan derse / gruba ekle">${allCls.filter(c => !s.classes.some(x => x.id === c.id)).map(c => `<option value="${c.id}">${DAYS[c.day]} ${c.time} · ${esc(c.name)} (${esc(c.teacher || '')})</option>`).join('')}</optgroup>` : ''}</select></div>
+    dersler: `<section><h3>Dersleri ve öğretmenleri</h3>${s.classes.length ? s.classes.map(c => `<div class="row between" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${when(c)} · ${esc(c.name)} · <b>${esc(c.teacher || 'öğretmen yok')}</b>${admin ? `<br><span class="mut">${feeText(c)}</span>` : ''}</span>${admin ? `<span class="row"><button class="btn sm ghost" data-act="feeEdit" data-id="${c.id}">Ücret</button><button class="btn sm ghost" data-act="leaveClass" data-id="${c.id}" data-sid="${st.id}" data-n="${c.n}" data-name="${esc(c.name)}">Çıkar</button></span>` : ''}</div>
+   ${admin ? `<form class="form" data-form="fee" data-cid="${c.id}" data-sid="${st.id}" id="fee${c.id}" hidden style="padding:10px 0;border-bottom:1px solid var(--line)">${feeFields('fe' + c.id, c)}<div class="row"><button class="btn sm">Ücreti kaydet</button></div></form>` : ''}`).join('') : `<p class="mut">Henüz bir öğretmene ve derse bağlı değil.${admin ? ' “Ders ekle” bölümünden ekleyin.' : ''}</p>`}</section>${admin ? `<section><h3>Ders ekle</h3>${admin ? `<form class="form" data-form="assign" data-sid="${st.id}" data-name="${esc(st.name)}"><div><label for="asc">Nasıl eklensin</label><select id="asc" name="cls"><option value="new">Yeni birebir ders aç (öğretmen seçerek)</option>${allCls.filter(c => !s.classes.some(x => x.id === c.id)).length ? `<optgroup label="Var olan derse / gruba ekle">${allCls.filter(c => !s.classes.some(x => x.id === c.id)).map(c => `<option value="${c.id}">${when(c)} · ${esc(c.name)} (${esc(c.teacher || '')})</option>`).join('')}</optgroup>` : ''}</select></div>
    <div id="asnew">${lessonFields('as', br.find(b => !s.classes.some(c => c.branch === b)) || br[0])}</div>${feeFields('af')}<div><button class="btn ghost">Ekle</button></div></form>` : ''}</section>` : ''}`,
     tahsilat: admin ? `<section><h3>Taksitler</h3>${inst.length ? `<div class="scroll"><table class="stack"><thead><tr><th>No</th><th>Vade</th><th class="n">Tutar</th><th>Durum</th><th></th></tr></thead><tbody>${inst.map(i => instRow(i, true)).join('')}</tbody></table></div>` : '<p class="mut">Taksit planı yok.</p>'}</section><section><h3>Taksit planı ekle</h3><form class="form" data-form="plan" data-sid="${st.id}"><div class="f2"><div><label for="pl1">Taksit sayısı</label><input id="pl1" name="count" type="number" min="1" max="24" value="${inst.length ? 1 : 9}"></div><div><label for="pl2">Aylık taksit, indirimsiz (TL)</label><input id="pl2" name="amount" inputmode="decimal" placeholder="2750" value="${(() => { const t = s.classes.filter(c => c.fee_type === 'aylik').reduce((a, c) => a + c.fee, 0); return t ? String(t / 100).replace('.', ',') : ''; })()}" required></div><div><label for="pl3">İlk vade</label><input id="pl3" name="first_due" type="date" value="${TODAY}" required></div></div>
    ${(s.discounts || []).length ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="apply" checked> İndirimleri uygula (${s.discounts.map(d => esc(d.name)).join(', ')})</label>` : ''}<button class="btn ghost">Taksit ekle</button></form></section>${discHtml(s)}` : '',
@@ -320,7 +330,8 @@ function payDialog(id) {
 
 async function aDersler() {
   const cl = await api('GET', '/api/classes');
-  const by = d => cl.filter(c => c.day === d);
+  // haftada birden çok günü olan ders her gününde, o günün saatiyle görünür
+  const by = d => cl.flatMap(c => c.times.filter(x => x.day === d).slice(0, 1).map(x => ({ ...c, time: x.time }))).sort((a, b) => a.time.localeCompare(b.time));
   return `<div class="head"><div><h1>Haftalık ders programı</h1><p>Yoklama, öğretmenin o günkü derslerinden alınır. Öğrenciyi derse eklemek için dersi düzenleyin.</p></div><button class="btn" data-act="editClass">Yeni ders</button></div>
    ${cl.length ? `<div class="week">${[1, 2, 3, 4, 5, 6, 7].filter(d => by(d).length).map(d => `<section class="card"><h2>${DAYS[d]}</h2><ul class="sched">${by(d).map(c => `<li><time>${c.time}</time><div><button class="link" data-act="editClass" data-id="${c.id}">${esc(c.name)}</button><small>${[c.teacher || 'öğretmen yok', c.room, c.minutes + ' dk'].filter(Boolean).map(esc).join(' · ')}</small><small>${c.students.map(s => esc(first(s.name))).join(', ') || 'öğrenci yok'}</small></div></li>`).join('')}</ul></section>`).join('')}</div>` : '<div class="card"><p class="empty">Henüz ders yok. Önce öğretmen ve öğrencileri ekleyin, sonra “Yeni ders” ile haftalık programı kurun.</p></div>'}`;
 }
@@ -334,6 +345,7 @@ async function classDialog(id) {
    <div><label for="c3">Öğretmen</label><select id="c3" name="teacher_id" required><option value="">Seçin</option>${teachers.filter(t => t.active).map(t => `<option value="${t.id}" ${t.id === c.teacher_id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
    <div><label for="c4">Gün</label><select id="c4" name="day">${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}" ${d === c.day ? 'selected' : ''}>${DAYS[d]}</option>`).join('')}</select></div>
    <div><label for="c5">Saat</label><input id="c5" name="time" type="time" value="${c.time}" required></div>
+   ${extraFields('c', (c.times || []).slice(1))}
    <div><label for="c6">Süre (dk)</label><input id="c6" name="minutes" type="number" min="15" max="240" step="5" value="${c.minutes}"></div>
    <div><label for="c7">Derslik</label><input id="c7" name="room" value="${esc(c.room)}"></div></div>
    <fieldset><legend>Öğrenciler (${students.filter(s => s.active).length})</legend><input type="search" id="cq" placeholder="Öğrenci ara" aria-label="Öğrenci ara" style="margin-bottom:8px">
@@ -638,7 +650,7 @@ async function pDurum() {
   <div class="kpis"><div class="kpi"><span>Derse devam</span><b>${s.attendanceRate == null ? '–' : '%' + s.attendanceRate}</b><em>son ${s.attendance.length} ders</em></div><div class="kpi"><span>Ödevler</span><b>${s.homework.filter(h => h.done).length} / ${s.homework.length}</b><em>tamamlandı</em></div><div class="kpi"><span>Bu hafta pratik</span><b>${s.week} dk</b><em>${s.streak} günlük seri</em></div><div class="kpi"><span>Oyun seviyesi</span><b>${s.level}</b><em>${s.xp} XP</em></div></div>
   <div class="grid g2"><section class="card"><h2>Karne</h2>${s.grades.length ? s.grades.map(g => `<h3>${esc(g.teacher || '')} · <span class="mut">${esc(g.term)}</span></h3><div class="bars">${Object.entries(g.data).map(([c, v]) => `<div class="bar"><span>${esc(c)}</span><i style="width:${v / 5 * 100}%"></i><b>${v} / 5</b></div>`).join('')}</div>${g.note ? `<p style="margin-top:10px">${esc(g.note)}</p>` : ''}`).join('<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">') : '<p class="empty">Bu dönem için karne henüz yazılmadı.</p>'}</section>
   <div class="grid"><section class="card"><h2>Yoklama</h2>${s.attendance.length ? `<div class="dots">${s.attendance.slice().reverse().map(a => `<span class="dot ${a.status}" title="${fd(a.date)} · ${esc(a.class)}">${{ G: '✓', Y: 'G', M: 'M', X: '–' }[a.status]}</span>`).join('')}</div><p class="mut" style="margin:8px 0 0">Yeşil geldi, sarı geç kaldı, gri mazeretli gelmedi, kırmızı mazeretsiz gelmedi. Üzerine gelince tarih görünür.</p>` : '<p class="empty">Henüz yoklama yok.</p>'}</section>
-  <section class="card"><h2>Ders programı</h2>${s.classes.map(c => `<div>${DAYS[c.day]} ${c.time} · ${esc(c.name)} <span class="mut">(${esc(c.teacher || '')})</span></div>`).join('') || '<p class="mut">Ders yok.</p>'}</section>
+  <section class="card"><h2>Ders programı</h2>${s.classes.map(c => `<div>${when(c)} · ${esc(c.name)} <span class="mut">(${esc(c.teacher || '')})</span></div>`).join('') || '<p class="mut">Ders yok.</p>'}</section>
   <section class="card"><h2>Ödevler</h2>${hwListRO(s.homework, s.student.id)}</section></div></div>`;
 }
 async function pOdemeler() {
@@ -861,8 +873,7 @@ const FORMS = {
   async ded(f, d) { await api('POST', '/api/deductions', { teacher_id: +f.dataset.tid, month: PM, label: d.label, amount: d.amount }); toast('Kesinti eklendi'); route(); },
   async pay(f, d) { await api('PUT', `/api/installments/${f.dataset.id}`, { paid_on: d.paid_on, method: d.method, note: d.note }); toast('Ödeme kaydedildi'); closeModal(); if (f.dataset.back) { route(); return studentDialog(f.dataset.back); } route(); },
   async class(f, d) {
-    const body = { ...d, student_ids: [...f.querySelectorAll('[name=student]:checked')].map(c => +c.value) };
-    delete body.student;
+    const body = { name: d.name, branch: d.branch, teacher_id: d.teacher_id, day: d.day, time: d.time, minutes: d.minutes, room: d.room, extra: extraOf(d), student_ids: [...f.querySelectorAll('[name=student]:checked')].map(c => +c.value) };
     await api(f.dataset.id ? 'PUT' : 'POST', f.dataset.id ? `/api/classes/${f.dataset.id}` : '/api/classes', body);
     toast('Ders kaydedildi'); closeModal(); route();
   },
