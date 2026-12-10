@@ -533,6 +533,9 @@ async function aKitaplik() {
    ${can(b) ? `<details ${b.pieces.length ? '' : 'open'}><summary class="link" style="margin-top:8px">Eser ekle</summary><form class="form" data-form="pieces" data-id="${b.id}" style="margin-top:8px"><div><label for="pc${b.id}">Her satıra bir eser: <b>Eser adı ; sayfa</b> (ör. “No. 12 – Allegro ; 14” ya da “Sonatina Op. 36 No. 1 ; 22-25”)</label><textarea id="pc${b.id}" name="text" rows="5" required></textarea></div><button class="btn ghost">Eserleri ekle</button></form></details>` : ''}</section>`;
   return `<div class="head"><div><h1>Kitaplık</h1><p>Derslerde kullanılan kitapları PDF olarak yükleyin, içindeki eserleri sayfalarıyla yazın. Öğretmen eseri seçip ödev verir; öğrenci ödevde “Notayı aç” deyince kitap o sayfada açılır.</p></div>
    <div style="width:min(280px,100%)"><label for="lq">Kitap ya da eser ara</label><input id="lq" type="search" value="${esc(LQ)}" placeholder="Czerny, sonatina…"></div></div>
+   ${(() => { const miss = ME.role === 'admin' ? books.filter(b => b.catalog_file && !b.has_file) : []; return miss.length ? `<div class="card" style="margin-bottom:16px;border:2px solid var(--warn, #e0a100)"><h2 style="margin-top:0">Hazır kitapların PDF'leri bekleniyor (${miss.length})</h2>
+    <p>${miss.map(b => esc(b.title)).join(' · ')}</p><p class="mut">Eserler ve sayfalar hazır; yalnız PDF dosyaları sunucuya bir kez konmalı. Bilgisayarınızdaki kitap klasöründen <b>hepsini birden seçin</b>, sistem her dosyayı kendi kitabına eşleştirir.</p>
+    <label class="btn" style="cursor:pointer">PDF'leri seç ve yükle<input type="file" accept="application/pdf,.pdf" multiple data-katalogfiles hidden></label></div>` : ''; })()}
    <div class="grid g2" style="align-items:start"><div class="grid" id="books">${books.length ? books.map(card).join('') : '<div class="card"><p class="empty">Henüz kitap yok. Yandaki formdan ilk kitabı ekleyin.</p></div>'}</div>
    <form class="card form" data-form="book"><h2>Yeni kitap</h2><div><label for="bk1">Kitap adı</label><input id="bk1" name="title" required placeholder="Ör. Czerny Op. 599"></div>
     <div><label for="bk2">Branş</label><select id="bk2" name="branch">${SET.branches.map(b => `<option>${esc(b)}</option>`).join('')}</select></div>
@@ -771,6 +774,18 @@ document.addEventListener('change', async e => {
   if (t.dataset.ftype !== undefined) t.closest('.fee').querySelectorAll('[data-ft]').forEach(el => { el.hidden = !el.dataset.ft.split(' ').includes(t.value); });
   if (t.id === 'logoFile' && t.files[0]) {
     try { const logo = await shrinkImage(t.files[0]); SET = await api('PUT', '/api/settings', { logo }); LOGO_V = null; await loadLogo(SET.logo_v); toast('Logo kaydedildi'); route(); } catch (err) { fail(err); }
+  }
+  if (t.hasAttribute('data-katalogfiles') && t.files.length) {
+    // dosya adı katalogdaki adla eşleşir (başında/sonunda fazladan ek olsa da, büyük/küçük harf fark etmez)
+    const norm = x => x.toLowerCase().replace(/\.pdf$/, ''), books = (await api('GET', '/api/books')).filter(b => b.catalog_file && !b.has_file);
+    let ok = 0; const skip = [];
+    for (const f of t.files) {
+      const b = books.find(b => norm(f.name).includes(norm(b.catalog_file)));
+      if (!b) { skip.push(f.name); continue; }
+      toast(`Yükleniyor: ${b.title} (${ok + 1})`);
+      try { await uploadPdf(b.id, f); ok++; } catch (err) { skip.push(f.name); }
+    }
+    toast(`${ok} kitap yüklendi${skip.length ? ` · eşleşmeyen: ${skip.join(', ')}` : ''}`); return route();
   }
   if (t.dataset.bookfile && t.files[0]) { toast('Yükleniyor…'); try { await uploadPdf(t.dataset.bookfile, t.files[0]); toast('PDF yüklendi'); route(); } catch (err) { fail(err); } }
   if (t.id === 'pmon' && t.value) { PM = t.value; route(); }

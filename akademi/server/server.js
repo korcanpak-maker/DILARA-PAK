@@ -29,7 +29,7 @@ const trDate = k => k ? k.split('-').reverse().join('.') : '';
 const first = n => String(n).split(' ')[0];
 
 // kitapDir: okulun hazır kitaplarının PDF'leri; katalogFiles 'assume' ise dosya varlığı denetlenmez (tarayıcı önizlemesi)
-export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', 'data'), clientDir = join(HERE, '..', 'client'), kitapDir = join(HERE, '..', 'kitaplar'), katalogFiles = 'check' } = {}) {
+export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', 'data'), clientDir = join(HERE, '..', 'client'), kitapDir = process.env.KITAP_DIR || join(HERE, '..', 'kitaplar'), katalogFiles = 'check' } = {}) {
   const db = openDb(dataDir);
   const uploads = dataDir === ':memory:' ? join(HERE, '..', 'data', 'test-uploads') : join(dataDir, 'uploads');
   mkdirSync(uploads, { recursive: true });
@@ -572,7 +572,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   });
 
   // ----- kitaplık: PDF kitaplar ve içindeki eserler -----
-  const bookOut = b => ({ ...b, file_key: undefined, has_file: !!b.file_key, pieces: q('select * from pieces where book_id = ? order by coalesce(page, 99999), id', b.id),
+  const KFILE = Object.fromEntries(KATALOG.map(k => [k.key, k.file]));
+  const bookOut = b => ({ ...b, catalog_file: KFILE[b.catalog] || undefined, file_key: undefined, has_file: !!b.file_key, pieces: q('select * from pieces where book_id = ? order by coalesce(page, 99999), id', b.id),
     used: q1('select count(*) n from homework h join pieces p on p.id = h.piece_id where p.book_id = ?', b.id).n });
   const myBook = (user, id) => { const b = q1('select * from books where id = ?', id); if (!b) throw notFound(); if (user.role !== 'admin' && b.uploaded_by !== user.id) throw new HttpError(403, 'Bu kitabı yalnız yükleyen öğretmen ya da yönetici değiştirebilir.'); return b; };
   route('GET', '/api/books', STAFF, () => q(`select b.*, u.name uploader from books b left join users u on u.id = b.uploaded_by order by b.branch, b.title`).map(bookOut));

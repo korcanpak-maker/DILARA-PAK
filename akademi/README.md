@@ -53,10 +53,15 @@ npm test
 
 ## İnternete açma
 
-Veliler ve öğrenciler evden gireceği için sistemin internette bir sunucuda çalışması gerekir. Henüz karar verilmedi. Seçenekler:
+Sistem **Render**'da çalışır (depo kökündeki `render.yaml`, servis adı `dilara-pak-akademi`): Docker, Frankfurt bölgesi, Starter planı ve `/data` kalıcı diski (2 GB). Ücretsiz plan kullanılmaz: diski olmadığı için kayıtlar silinir.
 
-1. **Render** (roket oyunu da orada): `akademi/Dockerfile` hazır. Kalıcı disk (`/data`) eklenmeli; ücretsiz planda veriler silinir.
-2. **Kendi sunucunuz ya da okuldaki bir bilgisayar:** `DATA_DIR=/veri/klasoru npm start`. HTTPS için önüne bir ters vekil (ör. Caddy) konmalı.
+1. Bu dal `main`'e birleştirilir.
+2. Render'da **New → Blueprint** ile bu depo seçilir (ya da mevcut Blueprint *Sync* edilir); `dilara-pak-akademi` servisi oluşturulur.
+3. Açılan adreste ilk kurulum yapılır (okul adı, yönetici adı, telefon, şifre).
+4. **Kitaplık**'ta “Hazır kitapların PDF'leri bekleniyor” kartından kitap PDF'lerinin hepsi birden seçilir; sistem her dosyayı kendi kitabına eşleştirir.
+5. İstenirse Render'da kendi alan adı (ör. `okul.dilarapak.com`) bağlanır.
+
+Kendi sunucunuzda: `DATA_DIR=/veri/klasoru npm start`; HTTPS için önüne bir ters vekil (ör. Caddy) konur.
 
 Ayarlanabilen ortam değişkenleri:
 
@@ -65,6 +70,7 @@ Ayarlanabilen ortam değişkenleri:
 | `PORT` | `8080` | Sunucunun dinlediği port |
 | `DATA_DIR` | `akademi/data` | Veritabanı, yüklenen dosyalar ve yedekler |
 | `SCHOOL_TZ` | `Europe/Istanbul` | “Bugün” hesabı için saat dilimi |
+| `KITAP_DIR` | `akademi/kitaplar` | Hazır kitapların PDF'leri (Dockerfile'da `/data/kitaplar`) |
 | `COOKIE_SECURE` | – | HTTPS arkasında `1` yapılır (Dockerfile’da açık) |
 
 ## Yapı
