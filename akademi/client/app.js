@@ -143,7 +143,27 @@ function lessonFields(p, br) {
    <div><label for="${p}m">Süre (dk)</label><input id="${p}m" name="lmin" type="number" min="15" max="240" step="5" value="45"></div>
    <div><label for="${p}r">Derslik (isteğe bağlı)</label><input id="${p}r" name="lroom"></div></div>`;
 }
-const newLesson = (d, sid, name) => api('POST', '/api/classes', { name: `${d.lbranch} · ${first(name)}`, branch: d.lbranch, teacher_id: +d.lteacher, day: +d.lday, time: d.ltime, minutes: +d.lmin || 45, room: d.lroom, student_ids: [sid] });
+function feeFields(p, c = {}) {
+  const ft = c.fee_type || 'aylik', v = k => c[k] == null ? '' : c[k], money = c.fee ? String(c.fee / 100).replace('.', ',') : '';
+  const sh = t => ft === t ? '' : 'hidden';
+  return `<div class="f2 fee"><div><label for="${p}ft">Ücret</label><select id="${p}ft" name="fee_type" data-ftype><option value="aylik" ${ft === 'aylik' ? 'selected' : ''}>Aylık ücret</option><option value="paket" ${ft === 'paket' ? 'selected' : ''}>Ders paketi (peşin, ör. 50 ders)</option><option value="yillik" ${ft === 'yillik' ? 'selected' : ''}>Yıllık / dönemlik peşin</option></select></div>
+   <div><label for="${p}fe"><span data-ft="aylik" ${sh('aylik')}>Aylık ücret (TL)</span><span data-ft="paket yillik" ${ft === 'aylik' ? 'hidden' : ''}>Toplam tutar (TL)</span></label><input id="${p}fe" name="fee" inputmode="decimal" value="${money}" placeholder="${ft === 'aylik' ? '2750' : '50000'}"></div>
+   <div data-ft="paket" ${sh('paket')}><label for="${p}fl">Paketteki ders sayısı</label><input id="${p}fl" name="lessons" type="number" min="1" max="500" value="${v('lessons') || 50}"></div>
+   <div data-ft="yillik" ${sh('yillik')}><label for="${p}fm">Kaç aya yayılsın</label><input id="${p}fm" name="months" type="number" min="1" max="24" value="${v('months') || 12}"></div>
+   <div data-ft="paket yillik" ${ft === 'aylik' ? 'hidden' : ''}><label for="${p}fs">Başlangıç</label><input id="${p}fs" name="start" type="date" value="${v('start') || TODAY}"></div>
+   <div data-ft="paket yillik" ${ft === 'aylik' ? 'hidden' : ''}><label for="${p}fp">Ödeme kaydı: kaç taksit</label><input id="${p}fp" name="installments" type="number" min="0" max="24" value="${c.fee_type && c.fee_type !== 'aylik' ? 0 : 1}"><small class="mut">0 yazarsanız taksit oluşmaz</small></div></div>`;
+}
+const feeBody = d => ({ fee_type: d.fee_type, fee: d.fee, lessons: d.lessons, months: d.months, start: d.start, installments: d.installments });
+function feeText(c) {
+  if (c.fee_type === 'paket') return `Paket: ${c.lessons} ders · ${tl(c.fee)} · ${Math.min(c.used, c.lessons)} ders yapıldı${c.prepaid_paid < c.fee ? ` · ödenen ${tl(c.prepaid_paid)}` : ''}`;
+  if (c.fee_type === 'yillik') return `Peşin: ${tl(c.fee)} · ${c.months} aya yayılır${c.prepaid_paid < c.fee ? ` · ödenen ${tl(c.prepaid_paid)}` : ''}`;
+  return c.fee ? `Aylık ${tl(c.fee)}` : 'Aylık ücret yazılmadı';
+}
+async function newLesson(d, sid, name) {
+  const c = await api('POST', '/api/classes', { name: `${d.lbranch} · ${first(name)}`, branch: d.lbranch, teacher_id: +d.lteacher, day: +d.lday, time: d.ltime, minutes: +d.lmin || 45, room: d.lroom, student_ids: [sid] });
+  if (d.fee) await api('PUT', `/api/classes/${c.id}/students/${sid}`, feeBody(d));
+  return c;
+}
 async function newStudentDialog() {
   const parents = await api('GET', '/api/users?role=parent');
   TEACH = await api('GET', '/api/users?role=teacher');
@@ -153,7 +173,7 @@ async function newStudentDialog() {
    <div><label for="ns2">Öğrencinin telefonu (isteğe bağlı)</label><input id="ns2" name="phone" inputmode="tel"></div>
    <fieldset><legend>Veli</legend><div class="f2"><div><label for="ns3">Kayıtlı veli</label><select id="ns3" name="parent_id"><option value="">Yeni veli ekle</option>${parents.map(p => `<option value="${p.id}">${esc(p.name)} · ${ph(p.phone)}</option>`).join('')}</select></div>
     <div><label for="ns4">Yeni veli adı</label><input id="ns4" name="parent_name"></div><div><label for="ns5">Yeni veli telefonu</label><input id="ns5" name="parent_phone" inputmode="tel" placeholder="05xx xxx xx xx"></div></div></fieldset>
-   <fieldset><legend>Öğretmeni ve ders saati (isteğe bağlı)</legend><p class="mut" style="margin:0 0 8px">Öğretmen seçerseniz öğrenciye birebir ders açılır. Gruba eklemek ya da ikinci branşın öğretmenini seçmek için kayıttan sonra öğrenci kartını kullanın.</p>${lessonFields('nl')}</fieldset>
+   <fieldset><legend>Öğretmeni, ders saati ve ücreti (isteğe bağlı)</legend><p class="mut" style="margin:0 0 8px">Öğretmen seçerseniz öğrenciye birebir ders açılır. Gruba eklemek ya da ikinci branşın öğretmenini seçmek için kayıttan sonra öğrenci kartını kullanın.</p>${lessonFields('nl')}${feeFields('nf')}</fieldset>
    <p class="err" id="ferr"></p><button class="btn">Kaydet ve şifreleri oluştur</button></form>`);
 }
 function credText(items) {
@@ -177,12 +197,13 @@ async function studentDialog(id) {
   const inst = s.installments || [];
   modal(mhead(esc(st.name)) + `<p class="mut">${esc(st.code)} · ${esc(st.branch || 'branş yok')}${s.parent ? ` · Veli: ${esc(s.parent.name)} ${ph(s.parent.phone)}` : ''}</p>
   <div class="kpis"><div class="kpi"><span>Devam</span><b>${s.attendanceRate == null ? '–' : '%' + s.attendanceRate}</b><em>son ${s.attendance.length} ders</em></div><div class="kpi"><span>Ödevler</span><b>${s.homework.filter(h => h.done).length} / ${s.homework.length}</b></div><div class="kpi"><span>Bu hafta pratik</span><b>${s.week} dk</b></div><div class="kpi"><span>Seviye</span><b>${s.level}</b><em>${s.xp} XP</em></div></div>
-  <section><h3>Dersleri ve öğretmenleri</h3>${s.classes.length ? s.classes.map(c => `<div class="row between" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${DAYS[c.day]} ${c.time} · ${esc(c.name)} · <b>${esc(c.teacher || 'öğretmen yok')}</b></span>${admin ? `<button class="btn sm ghost" data-act="leaveClass" data-id="${c.id}" data-sid="${st.id}" data-n="${c.n}" data-name="${esc(c.name)}">Çıkar</button>` : ''}</div>`).join('') : `<p class="mut">Henüz bir öğretmene ve derse bağlı değil.${admin ? ' Aşağıdan ekleyin.' : ''}</p>`}
+  <section><h3>Dersleri ve öğretmenleri</h3>${s.classes.length ? s.classes.map(c => `<div class="row between" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${DAYS[c.day]} ${c.time} · ${esc(c.name)} · <b>${esc(c.teacher || 'öğretmen yok')}</b>${admin ? `<br><span class="mut">${feeText(c)}</span>` : ''}</span>${admin ? `<span class="row"><button class="btn sm ghost" data-act="feeEdit" data-id="${c.id}">Ücret</button><button class="btn sm ghost" data-act="leaveClass" data-id="${c.id}" data-sid="${st.id}" data-n="${c.n}" data-name="${esc(c.name)}">Çıkar</button></span>` : ''}</div>
+   ${admin ? `<form class="form" data-form="fee" data-cid="${c.id}" data-sid="${st.id}" id="fee${c.id}" hidden style="padding:10px 0;border-bottom:1px solid var(--line)">${feeFields('fe' + c.id, c)}<div class="row"><button class="btn sm">Ücreti kaydet</button></div></form>` : ''}`).join('') : `<p class="mut">Henüz bir öğretmene ve derse bağlı değil.${admin ? ' Aşağıdan ekleyin.' : ''}</p>`}
    ${admin ? `<form class="form" data-form="assign" data-sid="${st.id}" data-name="${esc(st.name)}" style="margin-top:10px"><div><label for="asc">Öğretmen ve ders ekle</label><select id="asc" name="cls"><option value="new">Yeni birebir ders aç (öğretmen seçerek)</option>${allCls.filter(c => !s.classes.some(x => x.id === c.id)).length ? `<optgroup label="Var olan derse / gruba ekle">${allCls.filter(c => !s.classes.some(x => x.id === c.id)).map(c => `<option value="${c.id}">${DAYS[c.day]} ${c.time} · ${esc(c.name)} (${esc(c.teacher || '')})</option>`).join('')}</optgroup>` : ''}</select></div>
-   <div id="asnew">${lessonFields('as', br.find(b => !s.classes.some(c => c.branch === b)) || br[0])}</div><div><button class="btn ghost">Ekle</button></div></form>` : ''}</section>
+   <div id="asnew">${lessonFields('as', br.find(b => !s.classes.some(c => c.branch === b)) || br[0])}</div>${feeFields('af')}<div><button class="btn ghost">Ekle</button></div></form>` : ''}</section>
   ${admin ? discHtml(s) : ''}
   ${admin ? `<section><h3>Taksitler</h3>${inst.length ? `<div class="scroll"><table class="stack"><thead><tr><th>No</th><th>Vade</th><th class="n">Tutar</th><th>Durum</th><th></th></tr></thead><tbody>${inst.map(i => instRow(i, true)).join('')}</tbody></table></div>` : '<p class="mut">Taksit planı yok.</p>'}
-   <form class="form" data-form="plan" data-sid="${st.id}" style="margin-top:12px"><div class="f2"><div><label for="pl1">Taksit sayısı</label><input id="pl1" name="count" type="number" min="1" max="24" value="${inst.length ? 1 : 9}"></div><div><label for="pl2">Taksit tutarı, indirimsiz (TL)</label><input id="pl2" name="amount" inputmode="decimal" placeholder="2750" required></div><div><label for="pl3">İlk vade</label><input id="pl3" name="first_due" type="date" value="${TODAY}" required></div></div>
+   <form class="form" data-form="plan" data-sid="${st.id}" style="margin-top:12px"><div class="f2"><div><label for="pl1">Taksit sayısı</label><input id="pl1" name="count" type="number" min="1" max="24" value="${inst.length ? 1 : 9}"></div><div><label for="pl2">Aylık taksit, indirimsiz (TL)</label><input id="pl2" name="amount" inputmode="decimal" placeholder="2750" value="${(() => { const t = s.classes.filter(c => c.fee_type === 'aylik').reduce((a, c) => a + c.fee, 0); return t ? String(t / 100).replace('.', ',') : ''; })()}" required></div><div><label for="pl3">İlk vade</label><input id="pl3" name="first_due" type="date" value="${TODAY}" required></div></div>
    ${(s.discounts || []).length ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="apply" checked> İndirimleri uygula (${s.discounts.map(d => esc(d.name)).join(', ')})</label>` : ''}<button class="btn ghost">Taksit ekle</button></form></section>` : ''}
   <section><h3>Karne · ${esc(s.term)}</h3><form class="form" data-form="grade" data-sid="${st.id}"><div class="f2">${s.criteria.map((c, j) => `<div><label for="gc${j}">${esc(c)}</label><select id="gc${j}" data-c="${esc(c)}"><option value="">–</option>${[1, 2, 3, 4, 5].map(v => `<option ${myGrade?.data[c] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`).join('')}</div>
    <div><label for="gnote">Yorum</label><textarea id="gnote">${esc(myGrade?.note || '')}</textarea></div><button class="btn ghost">Karneyi kaydet</button></form>
@@ -211,7 +232,7 @@ function hwListRO(list, sid) {
 const instStatus = i => i.paid_on ? ['Ödendi', 't-ok'] : i.due < TODAY ? ['Gecikti', 't-late'] : ['Bekliyor', 't-wait'];
 function instRow(i, compact) {
   const [t, c] = instStatus(i);
-  return `<tr>${compact ? '' : `<td><button class="link" data-act="student" data-id="${i.student_id}">${esc(i.student)}</button></td><td>${esc(i.parent || '–')}<br><span class="mut nw">${ph(i.phone)}</span></td>`}<td class="nw">${i.no}. taksit</td><td class="nw">${fd(i.due)}</td><td class="n">${tl(i.amount)}${i.discount ? `<br><span class="mut">liste ${tl(i.gross)}<br>indirim ${tl(i.discount)}</span>` : ''}</td>
+  return `<tr>${compact ? '' : `<td><button class="link" data-act="student" data-id="${i.student_id}">${esc(i.student)}</button></td><td>${esc(i.parent || '–')}<br><span class="mut nw">${ph(i.phone)}</span></td>`}<td class="nw">${i.no}. taksit${i.class_name ? `<br><span class="mut">peşin · ${esc(i.class_name)}</span>` : ''}</td><td class="nw">${fd(i.due)}</td><td class="n">${tl(i.amount)}${i.discount ? `<br><span class="mut">liste ${tl(i.gross)}<br>indirim ${tl(i.discount)}</span>` : ''}</td>
    <td><span class="tag ${c}">${t}</span>${i.paid_on ? `<br><span class="mut nw">${fd(i.paid_on)} · ${esc(i.method || '')}</span>` : ''}</td>
    <td><div class="row">${i.paid_on ? `<button class="btn sm ghost" data-act="unpay" data-id="${i.id}">Geri al</button>` : `<button class="btn sm" data-act="pay" data-id="${i.id}">Ödendi</button><button class="btn sm wa" data-act="remind" data-id="${i.id}">Hatırlat</button>${compact ? `<button class="btn sm ghost" data-act="delInst" data-id="${i.id}" aria-label="Taksiti sil">Sil</button>` : ''}`}</div></td></tr>`;
 }
@@ -275,7 +296,7 @@ async function aHakedis() {
   const { month, teachers } = await api('GET', `/api/payroll?month=${PM}`);
   const tot = k => teachers.reduce((a, t) => a + t[k], 0);
   const mName = new Date(month + '-15T12:00').toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
-  return `<div class="head"><div><h1>Öğretmen ödemeleri · ${mName}</h1><p>Öğretmenin payı, o ay öğrenciden tahsil edilen ödemenin yüzdesidir. Oranı öğretmen için ya da tek öğrenci için değiştirebilirsiniz; kesintileri TL olarak yazın.</p></div>
+  return `<div class="head"><div><h1>Öğretmen ödemeleri · ${mName}</h1><p>Aylık ödeyen öğrencide pay, o ay tahsil edilen ödemenin yüzdesidir (öğrencinin birden fazla dersi varsa ödeme ders ücretlerine göre bölünür). Paket alanda ödenen tutar ders başına bölünür ve o ay yapılan derse göre, yıllık peşin ödemede aylara eşit bölünerek hesaplanır. Oranı öğretmen için ya da tek öğrenci için değiştirebilirsiniz; kesintileri TL olarak yazın.</p></div>
    <div style="width:min(220px,100%)"><label for="pmon">Ay</label><input id="pmon" type="month" value="${month}"></div></div>
    <div class="kpis"><div class="kpi"><span>Öğretmen payları</span><b>${tl(tot('gross'))}</b></div><div class="kpi"><span>Kesintiler</span><b>${tl(tot('deduction_total'))}</b></div><div class="kpi"><span>Ödenecek net</span><b>${tl(tot('net'))}</b><em>${teachers.filter(t => t.payout).length} / ${teachers.length} öğretmen ödendi</em></div></div>
    <datalist id="dedTypes"><option value="SGK primi"></option><option value="Gelir vergisi"></option><option value="Damga vergisi"></option><option value="Avans"></option></datalist>
@@ -284,7 +305,7 @@ async function aHakedis() {
 function payCard(t) {
   const lk = !!t.payout, dis = lk ? 'disabled' : '';
   return `<section class="card"><div class="row between"><h2 style="margin:0">${esc(t.name)}</h2><div class="row"><label for="dr${t.teacher_id}" style="margin:0">Varsayılan oran %</label><input id="dr${t.teacher_id}" class="pct" type="number" min="0" max="100" step="0.5" value="${t.default_rate}" data-rate-default="${t.teacher_id}" ${dis}></div></div>
-   ${t.rows.length ? `<div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Öğrenci</th><th class="n">Oran %</th><th class="n">Tahsil edilen</th><th class="n">Pay</th></tr></thead><tbody>${t.rows.map(r => `<tr><td>${esc(r.name)}${r.custom ? '<br><span class="mut">özel oran</span>' : ''}</td><td class="n"><input class="pct" type="number" min="0" max="100" step="0.5" value="${r.rate}" data-rate-t="${t.teacher_id}" data-rate-s="${r.student_id}" aria-label="${esc(r.name)} oranı" ${dis}></td><td class="n">${tl(r.collected)}</td><td class="n">${tl(r.share)}</td></tr>`).join('')}
+   ${t.rows.length ? `<div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Öğrenci · ders</th><th class="n">Oran %</th><th class="n">Bu aya düşen</th><th class="n">Pay</th></tr></thead><tbody>${t.rows.map(r => `<tr><td>${esc(r.name)}<br><span class="mut">${esc(r.class_name)} · ${{ aylik: 'aylık', paket: 'paket', yillik: 'peşin' }[r.fee_type]} · ${esc(r.detail)}${r.custom ? ' · özel oran' : ''}</span></td><td class="n"><input class="pct" type="number" min="0" max="100" step="0.5" value="${r.rate}" data-rate-t="${t.teacher_id}" data-rate-s="${r.student_id}" aria-label="${esc(r.name)} oranı" ${dis}></td><td class="n">${tl(r.collected)}</td><td class="n">${tl(r.share)}</td></tr>`).join('')}
    <tr><td><b>Toplam pay</b></td><td></td><td></td><td class="n"><b>${tl(t.gross)}</b></td></tr></tbody></table></div>` : '<p class="mut">Bu öğretmenin dersinde öğrenci yok.</p>'}
    <h3 style="margin-top:16px">Kesintiler</h3>${t.deductions.map(d => `<div class="row between" style="padding:4px 0"><span>${esc(d.label)}</span><span class="row"><b class="nw">− ${tl(d.amount)}</b>${lk ? '' : `<button class="btn sm ghost" data-act="delDed" data-id="${d.id}" aria-label="Kesintiyi sil">Sil</button>`}</span></div>`).join('') || '<p class="mut">Kesinti yok.</p>'}
    ${lk ? '' : `<form class="f2" data-form="ded" data-tid="${t.teacher_id}" style="margin-top:8px;align-items:end"><div><label for="dl${t.teacher_id}">Kesinti</label><input id="dl${t.teacher_id}" name="label" list="dedTypes" placeholder="SGK primi" required></div><div><label for="da${t.teacher_id}">Tutar (TL)</label><input id="da${t.teacher_id}" name="amount" inputmode="decimal" required></div><div><button class="btn ghost">Kesinti ekle</button></div></form>`}
@@ -535,6 +556,7 @@ const A = {
   },
   again: () => { F.q.push(F.q.shift()); F.again++; F.flip = false; drawFlash(); },
   kid: b => { PC.sel = +b.dataset.id; route(); },
+  feeEdit: b => { const f = $('#fee' + b.dataset.id); f.hidden = !f.hidden; },
   leaveClass: async b => {
     const only = +b.dataset.n <= 1;
     if (!confirm(only ? `“${b.dataset.name}” dersinde başka öğrenci yok. Öğrenci çıkarılsın ve ders programdan kaldırılsın mı?` : `Öğrenci “${b.dataset.name}” dersinden çıkarılsın mı?`)) return;
@@ -567,6 +589,7 @@ document.addEventListener('change', async e => {
   if (t.id === 'yd') { LS.date = t.value || TODAY; route(); }
   if (t.dataset.lbranch !== undefined) t.form.querySelector('[name=lteacher]').innerHTML = teacherOpts(t.value);
   if (t.id === 'asc') $('#asnew').hidden = t.value !== 'new';
+  if (t.dataset.ftype !== undefined) t.closest('.fee').querySelectorAll('[data-ft]').forEach(el => { el.hidden = !el.dataset.ft.split(' ').includes(t.value); });
   if (t.id === 'pmon' && t.value) { PM = t.value; route(); }
   if (t.dataset.rateDefault || t.dataset.rateT) {
     try {
@@ -621,9 +644,10 @@ const FORMS = {
   async assign(f, d) {
     const sid = +f.dataset.sid;
     if (d.cls === 'new') { if (!d.lteacher) throw new Error('Öğretmen seçin.'); await newLesson(d, sid, f.dataset.name); }
-    else await api('POST', `/api/classes/${d.cls}/students`, { student_id: sid });
+    else { await api('POST', `/api/classes/${d.cls}/students`, { student_id: sid }); if (d.fee) await api('PUT', `/api/classes/${d.cls}/students/${sid}`, feeBody(d)); }
     toast('Ders eklendi'); refresh();
   },
+  async fee(f, d) { await api('PUT', `/api/classes/${f.dataset.cid}/students/${f.dataset.sid}`, feeBody(d)); toast('Ücret kaydedildi'); refresh(); },
   async disc(f, d) { await api('POST', `/api/students/${f.dataset.sid}/discounts`, { name: d.name, kind: d.kind, value: d.value }); toast('İndirim eklendi'); refresh(); },
   async ded(f, d) { await api('POST', '/api/deductions', { teacher_id: +f.dataset.tid, month: PM, label: d.label, amount: d.amount }); toast('Kesinti eklendi'); route(); },
   async pay(f, d) { await api('PUT', `/api/installments/${f.dataset.id}`, { paid_on: d.paid_on, method: d.method, note: d.note }); toast('Ödeme kaydedildi'); closeModal(); route(); },

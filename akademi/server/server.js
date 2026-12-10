@@ -86,7 +86,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const set = settings();
     const out = {
       student: pub(s), parent: p ? { id: p.id, name: p.name, phone: p.phone } : null,
-      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid),
+      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n, cs.fee_type, cs.fee, cs.lessons, cs.months, cs.start, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and paid_on is not null) prepaid_paid, (select count(*) from attendance a where a.class_id = c.id and a.student_id = cs.student_id and a.status in ('G', 'Y') and a.date >= coalesce(cs.start, '')) used from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid),
       xp, ...level(xp),
       stars: Object.fromEntries(q('select level, stars from stars where student_id = ?', sid).map(r => [r.level, r.stars])),
       cards: q('select deck from cards where student_id = ?', sid).map(r => r.deck),
@@ -97,7 +97,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
         .map(g => ({ ...g, data: JSON.parse(g.data) })),
       criteria: criteriaFor(s.branch, set), term: set.term,
     };
-    if (money) { out.installments = q('select * from installments where student_id = ? order by due', sid); out.discounts = q('select * from student_discounts where student_id = ? order by id', sid); }
+    if (money) { out.installments = q('select i.*, c.name class_name from installments i left join classes c on c.id = i.class_id where i.student_id = ? order by i.due', sid); out.discounts = q('select * from student_discounts where student_id = ? order by id', sid); }
     return out;
   }
 
@@ -287,8 +287,10 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       if (id) { if (!q1('select 1 from classes where id = ?', id)) throw notFound(); run('update classes set name=?, branch=?, teacher_id=?, day=?, time=?, minutes=?, room=? where id = ?', ...a, id); }
       else id = Number(run('insert into classes(name, branch, teacher_id, day, time, minutes, room) values (?,?,?,?,?,?,?)', ...a).lastInsertRowid);
       if (Array.isArray(body.student_ids)) {
-        run('delete from class_students where class_id = ?', id);
-        for (const sid of new Set(body.student_ids.map(int))) if (getUser(sid)?.role === 'student') run('insert into class_students values (?, ?)', id, sid);
+        const keep = [...new Set(body.student_ids.map(int))].filter(sid => getUser(sid)?.role === 'student');
+        // ücret bilgisi kalsın diye yalnız çıkarılanlar silinir
+        for (const r of q('select student_id from class_students where class_id = ?', id)) if (!keep.includes(r.student_id)) run('delete from class_students where class_id = ? and student_id = ?', id, r.student_id);
+        for (const sid of keep) run('insert or ignore into class_students(class_id, student_id) values (?, ?)', id, sid);
       }
       return classOut(q1('select c.*, u.name teacher from classes c left join users u on u.id = c.teacher_id where c.id = ?', id));
     });
@@ -299,7 +301,30 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const id = int(params.id), sid = int(body.student_id);
     if (!q1('select 1 from classes where id = ? and active = 1', id)) throw notFound();
     if (getUser(sid)?.role !== 'student') throw bad('Öğrenci bulunamadı.');
-    run('insert or ignore into class_students values (?, ?)', id, sid);
+    run('insert or ignore into class_students(class_id, student_id) values (?, ?)', id, sid);
+    return { ok: true };
+  });
+  route('PUT', '/api/classes/:id/students/:sid', ['admin'], ({ params, body }) => {
+    const cid = int(params.id), sid = int(params.sid);
+    if (!q1('select 1 from class_students where class_id = ? and student_id = ?', cid, sid)) throw notFound();
+    const type = ['aylik', 'paket', 'yillik'].includes(body.fee_type) ? body.fee_type : 'aylik';
+    const fee = body.fee === '' || body.fee == null ? 0 : kurus(body.fee);
+    const lessons = type === 'paket' ? int(body.lessons) : null, months = type === 'yillik' ? int(body.months) : null;
+    if (type === 'paket' && !(lessons >= 1 && lessons <= 500)) throw bad('Paketteki ders sayısını yazın.');
+    if (type === 'yillik' && !(months >= 1 && months <= 24)) throw bad('Ödemenin kaç aya yayılacağını yazın (1–24).');
+    if (type !== 'aylik' && !fee) throw bad('Peşin ödenen toplam tutarı yazın.');
+    const start = isDate(body.start) ? body.start : today();
+    const parts = type === 'aylik' ? 0 : Math.max(0, Math.min(24, int(body.installments) || 0));
+    tx(db, () => {
+      run('update class_students set fee_type = ?, fee = ?, lessons = ?, months = ?, start = ? where class_id = ? and student_id = ?', type, fee, lessons, months, start, cid, sid);
+      if (parts) {
+        const no0 = q1('select coalesce(max(no), 0) m from installments where student_id = ?', sid).m, each = Math.round(fee / parts);
+        for (let k = 0; k < parts; k++) {
+          const g = k === parts - 1 ? fee - each * (parts - 1) : each, { amount, discount } = applyDiscounts(g, discountsOf(sid));
+          run('insert into installments(student_id, no, amount, gross, discount, due, class_id) values (?, ?, ?, ?, ?, ?, ?)', sid, no0 + k + 1, amount, g, discount, addMonths(start, k), cid);
+        }
+      }
+    });
     return { ok: true };
   });
   route('DELETE', '/api/classes/:id/students/:sid', ['admin'], ({ params }) => {
@@ -410,14 +435,35 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   // ----- öğretmen ödemeleri (hakediş): tahsil edilen ödemenin yüzdesi, eksi kesintiler -----
   const isMonth = m => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
   const paidMonth = (tid, m) => { if (q1('select 1 from payouts where teacher_id = ? and month = ?', tid, m)) throw bad('Bu ay ödendi olarak işaretli; değiştirmek için önce “Geri al” deyin.'); };
+  // öğretmenin o ay hesabına esas tutar (collected): aylıkta tahsilat derslere ücret oranında bölünür,
+  // pakette ödenen tutar ders başına bölünüp o ay yapılan derslerle, yıllıkta aylara eşit bölünerek hesaplanır
+  function monthBase(e, month) {
+    if (e.fee_type === 'aylik') {
+      const got = q1('select coalesce(sum(amount), 0) s from installments where student_id = ? and class_id is null and paid_on like ?', e.student_id, month + '%').s;
+      const all = q(`select cs.fee from class_students cs join classes c on c.id = cs.class_id where cs.student_id = ? and c.active = 1 and cs.fee_type = 'aylik'`, e.student_id);
+      const tot = all.reduce((a, x) => a + x.fee, 0);
+      return { collected: Math.round(tot ? got * e.fee / tot : got / (all.length || 1)), detail: got ? (all.length > 1 ? `tahsilat ${all.length} derse bölündü` : 'bu ay tahsil edilen') : 'bu ay tahsilat yok' };
+    }
+    const paid = q1('select coalesce(sum(amount), 0) s from installments where class_id = ? and student_id = ? and paid_on is not null', e.class_id, e.student_id).s;
+    if (!paid) return { collected: 0, detail: 'peşin ödeme henüz alınmadı' };
+    const from = e.start || '';
+    if (e.fee_type === 'paket') {
+      const n = Math.max(1, e.lessons || 1), cnt = d => q1(`select count(*) c from attendance where class_id = ? and student_id = ? and status in ('G', 'Y') and date >= ? and date < ?`, e.class_id, e.student_id, from, d).c;
+      const before = Math.min(n, cnt(month + '-01')), upto = Math.min(n, cnt(addMonths(month + '-01', 1))), k = upto - before;
+      return { collected: Math.round(paid * k / n), detail: `${k} ders · toplam ${upto}/${n}` };
+    }
+    const m = Math.max(1, e.months || 12), s0 = (e.start || today()).slice(0, 7);
+    const idx = (+month.slice(0, 4) - +s0.slice(0, 4)) * 12 + (+month.slice(5, 7) - +s0.slice(5, 7));
+    if (idx < 0 || idx >= m) return { collected: 0, detail: idx < 0 ? 'dönem başlamadı' : 'dönem bitti' };
+    return { collected: Math.round(paid / m), detail: `${idx + 1}. ay / ${m}` };
+  }
   function payroll(month) {
     return q(`select * from users where role = 'teacher' and (active = 1 or id in (select teacher_id from payouts where month = ?)) order by name`, month).map(t => {
       const rates = Object.fromEntries(q('select student_id, percent from teacher_rates where teacher_id = ?', t.id).map(r => [r.student_id, r.percent]));
-      const rows = q(`select distinct u.id, u.name from class_students cs join classes c on c.id = cs.class_id join users u on u.id = cs.student_id
-        where c.teacher_id = ? and c.active = 1 order by u.name`, t.id).map(s => {
-        const collected = q1('select coalesce(sum(amount), 0) s from installments where student_id = ? and paid_on like ?', s.id, month + '%').s;
-        const rate = rates[s.id] ?? t.default_rate;
-        return { student_id: s.id, name: s.name, rate, custom: s.id in rates, collected, share: Math.round(collected * rate / 100) };
+      const rows = q(`select u.id, u.name, c.id class_id, c.name class_name, cs.* from class_students cs join classes c on c.id = cs.class_id join users u on u.id = cs.student_id
+        where c.teacher_id = ? and c.active = 1 order by u.name, c.name`, t.id).map(e => {
+        const rate = rates[e.id] ?? t.default_rate, b = monthBase(e, month);
+        return { student_id: e.id, name: e.name, class_id: e.class_id, class_name: e.class_name, fee_type: e.fee_type, fee: e.fee, rate, custom: e.id in rates, ...b, share: Math.round(b.collected * rate / 100) };
       });
       const gross = rows.reduce((a, r) => a + r.share, 0), deductions = q('select * from deductions where teacher_id = ? and month = ? order by id', t.id, month);
       const dt = deductions.reduce((a, d) => a + d.amount, 0);

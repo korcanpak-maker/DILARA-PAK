@@ -76,6 +76,9 @@ async function seed() {
     ['sol', 'Solfej grubu A', 'Solfej', 'Selin', wd, '16:00', 'Derslik 4', ids('Defne', 'Zeynep', 'Mira', 'Kerem')], ['pz', 'Piyano · Zeynep', 'Piyano', 'Deniz', wd, '17:30', 'Derslik 2', ids('Zeynep')],
     ['pm', 'Piyano · Mira', 'Piyano', 'Selin', nx(wd), '16:00', 'Derslik 2', ids('Mira')], ['ky', 'Keman · Yusuf', 'Keman', 'Ece', nx(wd), '17:00', 'Derslik 1', ids('Yusuf')], ['ga', 'Gitar · Arda', 'Gitar', 'Mert', nx(nx(wd)), '18:00', 'Derslik 3', ids('Arda')]])
     C[k] = (await j('POST', '/api/classes', { name, branch: br, teacher_id: T_[t], day, time, minutes: 45, room, student_ids: st })).id;
+  // ders ücretleri: aylık (Elif paket, Ada yıllık peşin aşağıda)
+  const fees = { pd: { Defne: 2000 }, sol: { Defne: 750, Zeynep: 750, Mira: 750, Kerem: 750 }, pz: { Zeynep: 2000 }, pm: { Mira: 2000 }, git: { Kerem: 1650, Arda: 1200 }, ga: { Arda: 1200 }, ky: { Yusuf: 2600 }, res: { Nehir: 2200, Duru: 2200 } };
+  for (const [k, m] of Object.entries(fees)) for (const [n, fee] of Object.entries(m)) await j('PUT', `/api/classes/${C[k]}/students/${S[n].id}`, { fee_type: 'aylik', fee });
   // geçmiş yoklamalar
   const pat = { Defne: 'GGYGGXG', Zeynep: 'GGGGYGG', Mira: 'GGGGGGG', Kerem: 'GXGGYGX', Ada: 'GGGGGGY', Nehir: 'GGGGGGG', Duru: 'GYGGGGG', Arda: 'GGXGGGG', Elif: 'GGGGGGG' };
   for (const [k, names] of [['pd', ['Defne']], ['sol', ['Defne', 'Zeynep', 'Mira', 'Kerem']], ['res', ['Ada', 'Nehir', 'Duru']], ['git', ['Kerem', 'Arda']], ['ke', ['Elif']]])
@@ -86,6 +89,7 @@ async function seed() {
   // taksitler: 9 ay; birkaç gecikme bırakılır
   const late = { Kerem: 1, Arda: 1, Yusuf: 2 };
   for (const [n, s] of Object.entries(S)) {
+    if (n === 'Elif' || n === 'Ada') continue;
     const plan = await j('POST', '/api/installments/plan', { student_id: s.id, count: 9, amount: s.fee, first_due: addDays(T, -100 + (s.id % 5) * 4) });
     const past = plan.filter(i => i.due < T);
     for (const i of past.slice(0, past.length - (late[n] || 0))) await j('PUT', `/api/installments/${i.id}`, { paid_on: addDays(i.due, -1), method: i.no % 2 ? 'Havale/EFT' : 'Nakit' });
@@ -94,6 +98,10 @@ async function seed() {
     if (!late[n] && next && next.due.slice(0, 7) <= addDays(T, 31).slice(0, 7) && !past.some(i => i.due.slice(0, 7) === T.slice(0, 7)))
       await j('PUT', `/api/installments/${next.id}`, { paid_on: [addDays(T, -(s.id % 5)), T.slice(0, 8) + '01'].sort()[1], method: 'Havale/EFT' });
   }
+  // peşin ödemeler: Elif 50 derslik paket, Ada 10 aya yayılan yıllık ödeme (2 taksit)
+  await j('PUT', `/api/classes/${C.ke}/students/${S.Elif.id}`, { fee_type: 'paket', fee: 60000, lessons: 50, start: addDays(T, -60), installments: 1 });
+  await j('PUT', `/api/classes/${C.res}/students/${S.Ada.id}`, { fee_type: 'yillik', fee: 22000, months: 10, start: addDays(T, -100), installments: 2 });
+  for (const i of (await j('GET', '/api/installments?filter=all')).filter(i => i.class_id)) await j('PUT', `/api/installments/${i.id}`, { paid_on: i.due < T ? i.due : T, method: 'Havale/EFT' });
   // öğretmen ödevleri ve karneler
   const as = async (phone, fn) => { await j('POST', '/api/login', { login: phone, password: PASS }); await fn(); };
   const H = {};

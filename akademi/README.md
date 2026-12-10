@@ -14,8 +14,15 @@ Okulun kendi kullanımı için yönetim sistemi. Dört ayrı panel var:
 - **Giriş:** Öğretmen ve veli cep telefonu numarasıyla, öğrenci öğrenci koduyla (ör. `DP1004`) girer. Yönetici birini eklediğinde 6 haneli geçici bir şifre oluşur. Şifre WhatsApp’tan tek tıkla gönderilir ve ilk girişte değiştirilir.
 - **Ödemeler:** Sistem para çekmez, yalnız kayıt tutar. Nakit, havale ya da POS ile alınan ödemeyi yönetici “Ödendi” diye işaretler. Ayarlar’a yazılan IBAN bilgisi hatırlatma mesajlarına eklenir.
 - **Öğrenci–öğretmen eşleşmesi:** Öğrenci, girdiği dersin öğretmenine bağlıdır. Yeni öğrenci eklerken öğretmen ve ders saati seçilirse birebir ders kendiliğinden açılır. Sonradan öğrenci kartındaki “Dersleri ve öğretmenleri” bölümünden yeni birebir ders açılır, var olan bir gruba eklenir ya da dersten çıkarılır. Aynı branşta birden fazla öğretmen olabilir; öğretmen listesinde o branşın öğretmenleri önce gelir.
+- **Ders ücreti:** Öğrenci kartında her dersin yanındaki “Ücret” düğmesiyle ücret türü seçilir:
+  - **Aylık ücret:** Aylık taksit planı bu ücretlerin toplamıyla önerilir.
+  - **Ders paketi (peşin):** Ör. 50 ders 60.000 TL. Ödeme kaydı istenen taksit sayısıyla oluşur.
+  - **Yıllık / dönemlik peşin:** Toplam tutar ve kaç aya yayılacağı yazılır.
 - **İndirimler:** Öğrenci kartından kardeş, çift dal, arkadaş gibi indirimler eklenir (yüzde ya da her taksitten TL). Yeni taksit planında indirim kendiliğinden düşülür; mevcut ödenmemiş taksitler için “uygula” düğmesi var. Hazır indirim seçenekleri Ayarlar’dan değiştirilir.
-- **Öğretmen ödemeleri:** Her öğretmenin varsayılan bir yüzdesi var; tek öğrenci için farklı yüzde yazılabilir. Öğretmenin payı, o ay öğrenciden **tahsil edilen** ödemenin yüzdesidir. SGK, vergi, avans gibi kesintiler TL olarak yazılır; ekran brüt, kesinti ve net tutarı gösterir. “Ödendi” işaretlenen ay kilitlenir, gerekirse geri alınır.
+- **Öğretmen ödemeleri:** Her öğretmenin varsayılan bir yüzdesi var; tek öğrenci için farklı yüzde yazılabilir. Öğretmenin payı, o ayın hesabına düşen tutarın yüzdesidir:
+  - Aylık ödeyende o ay **tahsil edilen** ödeme; öğrencinin birden fazla dersi varsa ders ücretlerine göre bölünür.
+  - Pakette ödenen tutar ders sayısına bölünür; o ay yoklamada “geldi/geç” işaretlenen ders kadar hesaba geçer.
+  - Yıllık peşinde ödenen tutar aylara eşit bölünür. SGK, vergi, avans gibi kesintiler TL olarak yazılır; ekran brüt, kesinti ve net tutarı gösterir. “Ödendi” işaretlenen ay kilitlenir, gerekirse geri alınır.
 - **Mesajlar:** SMS firması gerekmez. Sistem mesajı hazırlar, “WhatsApp’ta aç” deyince WhatsApp açılır ve gönder tuşuna siz basarsınız. Gönderilen mesajlar kayda geçer, veli de kendi panelinde görür.
 - **Ödevler:**
   - Oyun seviyesi, kart destesi ve pratik süresi ödevleri öğrenci yaptıkça kendiliğinden tamamlanır.

@@ -69,6 +69,10 @@ export function openDb(dir) {
   const cols = t => db.prepare(`pragma table_info(${t})`).all().map(c => c.name);
   if (!cols('users').includes('default_rate')) db.exec('alter table users add column default_rate real not null default 0');
   if (!cols('installments').includes('gross')) db.exec('alter table installments add column gross integer; alter table installments add column discount integer not null default 0; update installments set gross = amount');
+  if (!cols('class_students').includes('fee_type')) db.exec(`alter table class_students add column fee_type text not null default 'aylik';
+    alter table class_students add column fee integer not null default 0; alter table class_students add column lessons integer;
+    alter table class_students add column months integer; alter table class_students add column start text`);
+  if (!cols('installments').includes('class_id')) db.exec('alter table installments add column class_id integer');
   const ins = db.prepare('insert or ignore into settings(k, v) values (?, ?)');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) ins.run(k, v);
   return db;

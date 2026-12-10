@@ -208,3 +208,40 @@ test('öğrenci derse/öğretmene eklenip çıkarılır', async () => {
   assert.equal((await admin('DELETE', `/api/classes/${S.class.id}/students/${oid}`)).status, 200);
   assert.equal((await teacher('GET', `/api/students/${oid}`)).status, 403);
 });
+
+test('ders ücreti: aylık, paket ve yıllık ödemeden öğretmen payı', async () => {
+  const m = today().slice(0, 7), day = new Date(today() + 'T12:00:00Z').getUTCDay() || 7, sel = S.teacher.user.id;
+  const mert = (await admin('POST', '/api/users', { role: 'teacher', name: 'Mert Kaya', phone: '5320000060', branch: 'Solfej' })).data.user.id;
+  await admin('PUT', `/api/teachers/${mert}/rates`, { default_rate: 50 });
+  const sid = (await admin('POST', '/api/users', { role: 'student', name: 'Eda Su', branch: 'Piyano, Solfej', parent_name: 'Ali Su', parent_phone: '5320000050' })).data.user.id;
+  const P = (await admin('POST', '/api/classes', { name: 'Piyano · Eda', branch: 'Piyano', teacher_id: sel, day, time: '10:00', student_ids: [sid] })).data.id;
+  const G = (await admin('POST', '/api/classes', { name: 'Solfej · Eda', branch: 'Solfej', teacher_id: mert, day, time: '11:00', student_ids: [sid] })).data.id;
+  assert.equal((await admin('PUT', `/api/classes/${P}/students/${sid}`, { fee_type: 'aylik', fee: '3000' })).status, 200);
+  await admin('PUT', `/api/classes/${G}/students/${sid}`, { fee_type: 'aylik', fee: 1000 });
+  assert.equal((await teacher('PUT', `/api/classes/${G}/students/${sid}`, { fee_type: 'aylik', fee: 1 })).status, 403);
+  const plan = await admin('POST', '/api/installments/plan', { student_id: sid, count: 1, amount: 4000, first_due: today() });
+  await admin('PUT', `/api/installments/${plan.data.at(-1).id}`, { paid_on: today() });
+  const row = async (tid, cid) => (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(t => t.teacher_id === tid).rows.find(r => r.class_id === cid);
+  assert.deepEqual([(await row(sel, P)).collected, (await row(sel, P)).share], [300000, 120000], 'tahsilat derslere ücret oranında bölünür');
+  assert.deepEqual([(await row(mert, G)).collected, (await row(mert, G)).share], [100000, 50000]);
+  // 10 derslik peşin paket
+  assert.equal((await admin('PUT', `/api/classes/${G}/students/${sid}`, { fee_type: 'paket', fee: 5000, lessons: '' })).status, 400);
+  assert.equal((await admin('PUT', `/api/classes/${G}/students/${sid}`, { fee_type: 'paket', fee: 5000, lessons: 10, start: today(), installments: 1 })).status, 200);
+  assert.equal((await row(mert, G)).collected, 0, 'ödeme alınmadan pay yok');
+  const pre = (await admin('GET', `/api/students/${sid}`)).data.installments.find(i => i.class_id === G);
+  assert.equal(pre.amount, 500000);
+  await admin('PUT', `/api/installments/${pre.id}`, { paid_on: today() });
+  assert.equal((await row(mert, G)).collected, 0, 'ders yapılmadan pay yok');
+  await admin('POST', '/api/attendance', { class_id: G, marks: { [sid]: 'G' } });
+  assert.deepEqual([(await row(mert, G)).collected, (await row(mert, G)).share], [50000, 25000], 'ders başı 500 TL');
+  assert.equal((await row(sel, P)).collected, 400000, 'aylık tahsilatın hepsi kalan aylık derse');
+  // 12 aya yayılan yıllık ödeme, 2 taksit
+  await admin('PUT', `/api/classes/${P}/students/${sid}`, { fee_type: 'yillik', fee: 12000, months: 12, start: today(), installments: 2 });
+  const yi = (await admin('GET', `/api/students/${sid}`)).data.installments.filter(i => i.class_id === P);
+  assert.deepEqual(yi.map(i => i.amount), [600000, 600000]);
+  await admin('PUT', `/api/installments/${yi[0].id}`, { paid_on: today() });
+  assert.deepEqual([(await row(sel, P)).collected, (await row(sel, P)).detail], [50000, '1. ay / 12']);
+  await admin('PUT', `/api/classes/${G}`, { name: 'Solfej · Eda', branch: 'Solfej', teacher_id: mert, day, time: '12:00', student_ids: [sid] });
+  const cl = (await admin('GET', `/api/students/${sid}`)).data.classes.find(c => c.id === G);
+  assert.deepEqual([cl.fee_type, cl.lessons, cl.used, cl.prepaid_paid], ['paket', 10, 1, 500000]);
+});
