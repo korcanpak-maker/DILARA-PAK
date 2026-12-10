@@ -46,7 +46,7 @@ main{max-width:1240px;margin:auto;padding:24px max(4vw,16px) 64px}
 .btn.wa{background:var(--wa)}
 .btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
 .btn:disabled{opacity:.45;cursor:default}
-.link{background:none;border:0;color:var(--blue);font-weight:600;padding:4px 0;text-align:left}
+.link{background:none;border:0;color:var(--blue);font-weight:600;padding:4px 0;text-align:left;min-height:40px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .between{justify-content:space-between}
 .chip{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 14px;min-height:40px;font-weight:600;font-size:14px}
@@ -89,7 +89,7 @@ legend{font-size:14px;font-weight:600;margin-bottom:6px;padding:0}
 input.pct{width:6em!important;min-height:38px!important;padding:6px 8px!important;text-align:right}
 .err{color:var(--red);font-weight:600;font-size:14px;min-height:1em}
 .cred{background:color-mix(in srgb,var(--yel) 22%,var(--bg));border-radius:12px;padding:14px;display:grid;gap:6px}
-.cred code{font-size:18px;font-weight:800;letter-spacing:.04em}
+.cred code{white-space:nowrap;font-size:18px;font-weight:800;letter-spacing:.04em}
 /* giriş */
 .auth{max-width:440px;margin:6vh auto 0}
 .auth h1{margin-bottom:8px}
@@ -158,7 +158,8 @@ input.pct{width:6em!important;min-height:38px!important;padding:6px 8px!importan
 .lesson{text-align:left;border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:4em minmax(0,1fr);gap:10px}
 .lesson[aria-pressed=true]{border-color:var(--blue)}
 .lesson time{font-weight:800;font-size:18px}
-.dots{display:flex;flex-wrap:wrap;gap:6px}
+.dots{display:flex;flex-wrap:wrap;gap:8px 6px}
+.dotw{display:grid;justify-items:center;gap:2px;font-size:10.5px;color:var(--mute);font-variant-numeric:tabular-nums}
 .dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff}
 .dot.G{background:var(--ok)}.dot.Y{background:var(--yel);color:#141722}.dot.X{background:var(--red)}.dot.M{background:#6b7280}
 .week{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
@@ -217,6 +218,8 @@ input.pct{width:6em!important;min-height:38px!important;padding:6px 8px!importan
 .mtabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:12px 0 14px}
 .mtabs button{flex:none;background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px 8px;font-weight:600;color:var(--mute);white-space:nowrap;min-height:44px}
 .mtabs button[aria-selected=true]{color:var(--ink);border-color:var(--red)}
+/* telefonda öğrenci kartı sekmeleri alt satıra geçer, hepsi görünür; üst menü kaydırılabilir olduğunu sağ kenarda solarak gösterir */
+@media(max-width:600px){.mtabs{flex-wrap:wrap;overflow:visible}.mtabs button{padding:8px 10px 6px}.sub{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}}
 @media (max-width:600px){.pane .kpis{grid-template-columns:1fr 1fr;gap:8px}.pane .kpi b{font-size:22px}}
 .logo.img{width:auto;max-width:150px;height:46px;border-radius:10px;background:#fff;padding:3px 8px}
 .logo.img img{height:40px;max-height:40px;width:auto;max-width:134px;object-fit:contain;display:block}
@@ -226,7 +229,7 @@ label.btn{font-size:inherit;font-weight:600;margin:0;display:inline-flex;align-i
 .pieces .piece{padding:6px 0;border-bottom:1px solid var(--line);gap:8px;flex-wrap:nowrap}
 .pieces .piece>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
 .pieces .piece>span:last-child{flex:none;flex-wrap:nowrap;gap:6px}
-.pdfl{display:inline-block;margin-left:4px;font-weight:600;white-space:nowrap}
+.pdfl{display:inline-flex;align-items:center;min-height:40px;margin-left:4px;font-weight:600;white-space:nowrap}
 
 /* PDF okuyucu */
 #pdfv{position:fixed;inset:0;z-index:20;background:#2b2f3a;display:none;flex-direction:column}
@@ -238,3 +241,7 @@ label.btn{font-size:inherit;font-weight:600;margin:0;display:inline-flex;align-i
 #pdfv canvas{background:#fff;box-shadow:0 2px 12px rgb(0 0 0/.4);max-width:none}
 #pdfv .pvmsg{color:#fff;margin:24px auto;max-width:520px}
 #pdfv .pvmsg a{color:#ffc21a}
+
+/* kitaplık: telefonda yeni kitap formu üstte, uzun eser listeleri kapalı başlar */
+.pcs>summary{margin:8px 0 4px;cursor:pointer}
+@media(max-width:760px){.newbook{order:-1}}

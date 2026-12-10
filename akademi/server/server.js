@@ -13,6 +13,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const LEVELS = 5, DECKS = ['tempo', 'nuans', 'calgi', 'resim', 'aralik'];
 const UPLOAD_MAX = 25 * 1024 * 1024;
 const BOOK_MAX = 150 * 1024 * 1024;
+const MEDIA = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', aac: 'audio/aac', webm: 'video/webm', mp4: 'video/mp4', mov: 'video/quicktime', '3gp': 'video/3gpp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', pdf: 'application/pdf' };
 const UPLOAD_EXT = new Set(['mp3', 'm4a', 'wav', 'ogg', 'aac', 'webm', 'mp4', 'mov', '3gp', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'pdf']);
 const SESSION_DAYS = 30;
 
@@ -34,6 +35,10 @@ const wa = (phone, text) => phone ? `https://wa.me/90${phone}?text=${encodeURICo
 const tl = k => (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL';
 const trDate = k => k ? k.split('-').reverse().join('.') : '';
 const first = n => String(n).split(' ')[0];
+// Türkçe ek: Ayşe’ye / Can’a, Defne’nin / Can’ın
+const ek = (n, kind) => { const w = String(n).toLocaleLowerCase('tr'), v = (w.match(/[aeıioöuü]/g) || ['e']).pop(), end = /[aeıioöuü]$/.test(w);
+  if (kind === 'e') return (end ? 'y' : '') + ('aıou'.includes(v) ? 'a' : 'e');
+  return (end ? 'n' : '') + ({ a: 'ı', ı: 'ı', e: 'i', i: 'i', o: 'u', u: 'u', ö: 'ü', ü: 'ü' })[v] + 'n'; };
 
 // kitapDir: okulun hazır kitaplarının PDF'leri; katalogFiles 'assume' ise dosya varlığı denetlenmez (tarayıcı önizlemesi)
 export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', 'data'), clientDir = join(HERE, '..', 'client'), kitapDir = process.env.KITAP_DIR || join(HERE, '..', 'kitaplar'), katalogFiles = 'check' } = {}) {
@@ -319,7 +324,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     for (const x of Array.isArray(body.extra) ? body.extra.slice(0, 6) : []) {
       const d = int(x?.day), t = str(x?.time, 5);
       if (!(d >= 1 && d <= 7)) continue;
-      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw bad('Ek günün saati SS:DD biçiminde olmalı.');
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw bad(`${['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'][d - 1]} günü için saat yazın (ör. 17:30).`);
       if (d === day || extra.some(e => e.startsWith(d + ' '))) throw bad('Aynı gün iki kez seçilmiş; her gün bir kez seçilebilir.');
       extra.push(d + ' ' + t);
     }
@@ -456,12 +461,28 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     return q1('select * from installments where id = ?', i.id);
   });
   route('DELETE', '/api/installments/:id', ['admin'], ({ params }) => { run('delete from installments where id = ? and paid_on is null', int(params.id)); return { ok: true }; });
+  const payInfo = set => { const t = String(set.payment_info || '').trim(); return t ? ' ' + t + (/[.!?]$/.test(t) ? '' : '.') : ''; };
   route('GET', '/api/reminder/:id', ['admin'], ({ params }) => {
     const i = q1('select * from installments where id = ?', int(params.id)); if (!i) throw notFound();
     const s = getUser(i.student_id), p = s.parent_id ? getUser(s.parent_id) : null, set = settings();
     const late = i.due < today();
-    const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)} için ${i.no}. taksit (${tl(i.amount)}) ${late ? `${trDate(i.due)} tarihinde ödenmesi gerekiyordu.` : `${trDate(i.due)} tarihinde ödenecek.`}${set.payment_info ? ' ' + set.payment_info : ''} Teşekkür ederiz. ${set.school}`;
+    const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)} için ${i.no}. taksit (${tl(i.amount)}) ${late ? `${trDate(i.due)} tarihinde ödenmesi gerekiyordu.` : `${trDate(i.due)} tarihinde ödenecek.`}${payInfo(set)} Teşekkür ederiz. ${set.school}`;
     return { text, phone: p?.phone, parent_id: p?.id, wa: wa(p?.phone, text) };
+  });
+  // gecikenlere toplu hatırlatma: her veliye (velisi yoksa öğrenciye) tek mesaj, kardeşler birlikte
+  route('GET', '/api/reminders/late', ['admin'], () => {
+    const set = settings(), groups = new Map();
+    for (const i of q(`select i.* from installments i join users s on s.id = i.student_id where i.paid_on is null and i.due < ? and s.active = 1 order by i.due`, today())) {
+      const s = getUser(i.student_id), p = s.parent_id ? getUser(s.parent_id) : null, k = p ? 'p' + p.id : 's' + s.id;
+      if (!groups.has(k)) groups.set(k, { p, s, items: [] });
+      groups.get(k).items.push({ ...i, student: first(s.name) });
+    }
+    return [...groups.values()].map(({ p, s, items }) => {
+      const total = items.reduce((a, i) => a + i.amount, 0), kids = [...new Set(items.map(i => i.student))];
+      const lines = items.map(i => `${kids.length > 1 ? i.student + ' · ' : ''}${i.no}. taksit ${tl(i.amount)} (vade ${trDate(i.due)})`).join(', ');
+      const text = `Sayın ${p?.name || s.name}, ${kids.join(' ve ')} için ödenmesi geciken ${items.length > 1 ? items.length + ' taksit' : 'taksit'}: ${lines}.${items.length > 1 ? ` Toplam ${tl(total)}.` : ''}${payInfo(set)} Teşekkür ederiz. ${set.school}`;
+      return { name: `${p?.name || 'Veli yok'} · ${kids.join(', ')}`, phone: p?.phone || s.phone, user_id: p?.id ?? s.id, text };
+    });
   });
 
   // ----- öğrenci indirimleri -----
@@ -582,8 +603,14 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     return { ...h, piece: pieceOf(h.piece_id), students: q(`select u.id, u.name, hs.done_at, hs.file_name from homework_students hs join users u on u.id = hs.student_id where hs.hw_id = ? order by u.name`, h.id)
       .map(s => ({ ...s, done: !!s.done_at, minutes: h.type === 'pratik' ? hwMinutes(h, s.id) : undefined })) };
   }
-  route('GET', '/api/homework', STAFF, ({ user }) => q(`select h.*, u.name teacher from homework h left join users u on u.id = h.teacher_id
-    ${user.role === 'teacher' ? 'where h.teacher_id = ' + user.id : ''} order by h.id desc limit 100`).map(hwOut));
+  // öğretmen kendi verdiği ödevleri ve yöneticinin kendi öğrencilerine verdiklerini görür (yalnız kendi öğrencileriyle)
+  route('GET', '/api/homework', STAFF, ({ user }) => {
+    if (user.role === 'admin') return q(`select h.*, u.name teacher from homework h left join users u on u.id = h.teacher_id order by h.id desc limit 100`).map(h => ({ ...hwOut(h), mine: true }));
+    const my = new Set(teacherStudents(user.id)), ids = [...my].join(',') || '0';
+    return q(`select h.*, u.name teacher from homework h left join users u on u.id = h.teacher_id
+      where h.teacher_id = ? or exists (select 1 from homework_students hs where hs.hw_id = h.id and hs.student_id in (${ids})) order by h.id desc limit 100`, user.id)
+      .map(h => { const o = hwOut(h), mine = h.teacher_id === user.id; return { ...o, mine, students: mine ? o.students : o.students.filter(x => my.has(x.id)) }; });
+  });
   route('POST', '/api/homework', STAFF, ({ user, body }) => {
     const piece = body.piece_id ? pieceOf(int(body.piece_id)) : null;
     if (body.piece_id && !piece) throw bad('Seçilen eser bulunamadı.');
@@ -728,7 +755,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     run(`insert into grades values (?, ?, ?, ?, ?, ?) on conflict(student_id, teacher_id, term) do update set data = excluded.data, note = excluded.note, updated_at = excluded.updated_at`,
       sid, user.id, term, JSON.stringify(data), str(body.note, 1500), new Date().toISOString());
     const p = s.parent_id ? getUser(s.parent_id) : null;
-    const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)}'in ${term} değerlendirmesi veli panelinde. ${settings().school}`;
+    const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)}'${ek(first(s.name))} ${term} değerlendirmesi veli panelinde. ${settings().school}`;
     return { ok: true, notify: { parent: p?.name, parent_id: p?.id, text, wa: wa(p?.phone, text) } };
   });
 
@@ -789,14 +816,24 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     run('update homework_students set file_name = ?, file_key = ?, done_at = coalesce(done_at, ?) where hw_id = ? and student_id = ?', name, key, new Date().toISOString(), hwId, user.id);
     return { ok: true, file_name: name };
   }
-  function download(res, user, hwId, sid) {
+  function download(req, res, user, hwId, sid) {
     const h = q1('select * from homework where id = ?', hwId), hs = q1('select * from homework_students where hw_id = ? and student_id = ?', hwId, sid);
     if (!h || !hs?.file_key) throw notFound();
     if (!(user.role === 'admin' || (user.role === 'teacher' && h.teacher_id === user.id) || canSee(user, sid))) throw deny();
     const path = join(uploads, hs.file_key);
     if (!existsSync(path)) throw notFound();
-    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': statSync(path).size,
-      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(hs.file_name)}`, 'X-Content-Type-Options': 'nosniff' });
+    // ses, video, fotoğraf ve PDF tarayıcıda açılır (öğretmen kaydı dinler); telefonda ileri sarma için parça parça gönderilebilir
+    const type = MEDIA[extname(hs.file_key).slice(1).toLowerCase()], size = statSync(path).size;
+    const hd = { 'Content-Type': type || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox',
+      'Content-Disposition': `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(hs.file_name)}` };
+    const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (r && (r[1] || r[2])) {
+      let a = r[1] ? +r[1] : Math.max(0, size - +r[2]), b = r[1] && r[2] ? Math.min(+r[2], size - 1) : size - 1;
+      if (a > b || a >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+      res.writeHead(206, { ...hd, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1 });
+      return createReadStream(path, { start: a, end: b }).on('error', () => res.destroy()).pipe(res);
+    }
+    res.writeHead(200, { ...hd, 'Content-Length': size });
     stream(path, res);
   }
 
@@ -869,7 +906,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       if (req.method !== 'GET' && req.headers['x-akademi'] !== '1') throw deny();
       const user = sessionUser(req);
       let m = /^\/api\/files\/(\d+)\/(\d+)$/.exec(path);
-      if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); if (user.must_change) throw deny(); return download(res, user, +m[1], +m[2]); }
+      if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); if (user.must_change) throw deny(); return download(req, res, user, +m[1], +m[2]); }
       m = /^\/api\/books\/(\d+)\/file$/.exec(path);
       if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); if (user.must_change) throw deny(); return bookFile(res, user, +m[1]); }
       if (m && req.method === 'PUT') { if (!STAFF.includes(user?.role) || user.must_change) throw deny(); return send(res, 200, await bookUpload(req, user, +m[1])); }
