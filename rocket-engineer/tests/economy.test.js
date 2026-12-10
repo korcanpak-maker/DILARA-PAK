@@ -145,3 +145,12 @@ test('shipyard builds ships into a yard fleet', () => {
   assert.equal(g.cmd('queueShip', { baseId: b.id, ship: 'corvette', count: 0 }).ok, false);
   assert.equal(g.cmd('queueShip', { baseId: b.id, ship: 'corvette', count: 1.5 }).ok, false);
 });
+
+test('players are warned (once a day) when a base lacks energy', () => {
+  const g = game('lowpower');
+  const b = g.home();
+  b.facilities = b.facilities.filter((f) => f.type !== 'power_solar');
+  g.tick(30);
+  const warns = g.faction().inbox.filter((n) => n.key === 'note.lowEnergy');
+  assert.ok(warns.length >= 1 && warns.length <= 2, `got ${warns.length}`);
+});

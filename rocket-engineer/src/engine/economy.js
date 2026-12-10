@@ -151,6 +151,12 @@ export function produceBase(D, state, base) {
     f.disabledUntil = state.tick + 12;
     notify(state, base.owner, 'note.facilityDamaged', { base: base.name, facility: f.type }, 'warn');
   }
+  // warn (at most once a day) when a base runs short of energy or crew – output silently drops otherwise
+  if ((st.energyEff < 0.95 || st.crewEff < 0.95) && faction.kind === 'player' && !(base.lowEffNotified > state.tick - 24)) {
+    base.lowEffNotified = state.tick;
+    const key = st.energyEff <= st.crewEff ? 'note.lowEnergy' : 'note.lowCrew';
+    notify(state, base.owner, key, { base: base.name, eff: Math.round(st.eff * 100) }, 'warn');
+  }
   if (out.wasted > 0.5 && !(base.wasteNotified > state.tick - 24)) {
     base.wasteNotified = state.tick;
     notify(state, base.owner, 'note.storageFull', { base: base.name }, 'warn');

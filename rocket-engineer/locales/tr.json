@@ -256,6 +256,8 @@
  "note.facilityDamaged": "{facility} hasar gördü – {base}; 12 saat devre dışı.",
  "note.fleetDestroyed": "Filo yok edildi: {fleet}.",
  "note.havenCleared": "Korsan yuvası temizlendi – {planet}! Ödül ¢{credits}.",
+ "note.lowCrew": "{base}: mürettebat yetersiz – üretim %{eff}. Yaşam modülü kurun ya da yükseltin.",
+ "note.lowEnergy": "{base}: enerji yetersiz – üretim %{eff}. Enerji santrali kurun ya da yükseltin.",
  "note.missionDone": "Sözleşme tamamlandı: {type} (+¢{reward}).",
  "note.missionExpired": "Sözleşmenin süresi doldu: {type}.",
  "note.newRequest": "Talep ({race}): {amount} {res}.",

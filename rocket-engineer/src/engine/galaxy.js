@@ -71,7 +71,7 @@ function makePlanet(D, rng, sys, index, orbitAU, lum, forced = {}) {
     const res = forced.deposits?.[i]?.res ?? rng.weighted(weights);
     delete weights[res];
     const richness = forced.deposits?.[i]?.richness ?? r2(rng.range(0.4, 1.4));
-    p.deposits.push({ id: `d${i}`, res, richness, reserve: Math.round(richness * rng.range(6000, 30000)), deep: !forced.deposits && rng.chance(0.25) });
+    p.deposits.push({ id: `d${i}`, res, richness, reserve: Math.round(richness * rng.range(20000, 80000)), deep: !forced.deposits && rng.chance(0.25) });
   }
   if (t.landable) {
     const siteIds = Object.keys(D.planets.sites);

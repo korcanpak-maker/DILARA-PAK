@@ -10,7 +10,10 @@ npm start            # sunucu: http://localhost:8080  (tek oyunculu + online)
 npm test             # 61 otomatik test (node:test)
 npm run validate     # veri / çeviri / görsel doğrulama
 npm run e2e          # uçtan uca senaryo: keşif → üs → maden → üretim → filo → ticaret → savaş → kayıt
+node tools/balance.js 120 6   # bot simülasyonu ile denge raporu (docs/OYUN_TESTI.md)
 ```
+
+**İnternette yayınlama:** `docs/YAYINLAMA.md` (Render, Docker; `render.yaml` depo kökünde).
 
 Ortam değişkenleri (sunucu): `PORT`, `TICK_MS` (1 oyun saati kaç ms, varsayılan 5000), `DATA_DIR` (kayıt klasörü),
 `SEED`, `ADMIN_TOKEN` (yönetici uçları için), `MAX_CATCHUP` (sunucu kapalıyken telafi edilecek en fazla tick).
@@ -91,7 +94,7 @@ tools/               e2e senaryosu, veri doğrulayıcı
 
 ## Sonraki adımlar
 
-1. Gerçek oyuncularla denge testi (ekonomi hızı, savaş süresi, korsan baskısı).
+1. Gerçek oyuncularla denge testi – rehber ve sorular: `docs/OYUN_TESTI.md`.
 2. Galaksi haritasında gezegen görsellerinin daha büyük gösterilmesi, savaş animasyonu.
 3. Online için veritabanı (SQLite/Postgres), parola + e-posta ile hesap kurtarma.
 4. Yönetici paneli (işaretli takaslar, oyuncu yasaklama), küfür filtresi.

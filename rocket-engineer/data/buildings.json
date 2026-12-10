@@ -18,7 +18,7 @@
   "storage":       { "maxCount": 2, "maxLevel": 5, "cost": { "credits": 250, "steel": 30 },                     "time": 6,  "energy": 1, "crew": 1, "upkeep": 0.3,
                      "effects": { "capacity": 2500, "vault": 400 } },
   "research_lab":  { "maxCount": 2, "maxLevel": 5, "cost": { "credits": 1200, "steel": 30, "electronics": 25 }, "time": 16, "energy": 5, "crew": 5, "upkeep": 1,
-                     "effects": { "research": 2, "reverseEngineering": 1 } },
+                     "effects": { "research": 3, "reverseEngineering": 1 } },
   "defense_grid":  { "maxCount": 1, "maxLevel": 5, "cost": { "credits": 1400, "steel": 60, "hull_plating": 6, "electronics": 10 }, "time": 18, "energy": 4, "crew": 4, "upkeep": 1,
                      "effects": { "defenseAttack": 30, "defenseHull": 400, "defenseShield": 120, "defenseArmor": 10 } },
   "trade_hub":     { "maxCount": 1, "maxLevel": 5, "cost": { "credits": 1000, "steel": 30, "electronics": 10 }, "time": 12, "energy": 2, "crew": 3, "upkeep": 0.8,

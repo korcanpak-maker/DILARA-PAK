@@ -256,6 +256,8 @@
  "note.facilityDamaged": "{facility} at {base} was damaged and is offline for 12 h.",
  "note.fleetDestroyed": "Fleet {fleet} was destroyed.",
  "note.havenCleared": "Pirate haven on {planet} cleared! Bounty ¢{credits}.",
+ "note.lowCrew": "{base}: not enough crew – output at {eff}%. Build or upgrade habitats.",
+ "note.lowEnergy": "{base}: not enough energy – output at {eff}%. Build or upgrade power plants.",
  "note.missionDone": "Contract complete: {type} (+¢{reward}).",
  "note.missionExpired": "Contract expired: {type}.",
  "note.newRequest": "The {race} ask for {amount} {res}.",
