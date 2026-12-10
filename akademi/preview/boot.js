@@ -62,7 +62,7 @@ async function seed() {
   const run = (sql, ...a) => db.prepare(sql).run(...a);
   await j('POST', '/api/setup', { name: 'Dilara Pak', phone: '5320000001', password: PASS + '78' });
   const T_ = {};
-  for (const [n, p, b] of [['Selin Aydın', '5320000010', 'Piyano, Solfej'], ['Mert Kaya', '5320000011', 'Gitar'], ['Ece Demir', '5320000012', 'Keman'], ['Burak Şahin', '5320000013', 'Resim']])
+  for (const [n, p, b] of [['Selin Aydın', '5320000010', 'Piyano, Solfej'], ['Mert Kaya', '5320000011', 'Gitar'], ['Ece Demir', '5320000012', 'Keman'], ['Burak Şahin', '5320000013', 'Resim'], ['Deniz Ak', '5320000014', 'Piyano']])
     T_[n.split(' ')[0]] = (await j('POST', '/api/users', { role: 'teacher', name: n, phone: p, branch: b })).user.id;
   const S = {};
   const kids = [['Defne Yılmaz', 'Piyano, Solfej', 'Ayşe Yılmaz', 20, 2750], ['Zeynep Kurt', 'Piyano', 'Hakan Kurt', 21, 2750], ['Mira Şen', 'Solfej, Piyano', 'Can Şen', 22, 2750], ['Kerem Öztürk', 'Gitar, Solfej', 'Kemal Öztürk', 23, 2400], ['Arda Polat', 'Gitar', 'Gül Polat', 24, 2400], ['Elif Çelik', 'Keman', 'Sevgi Çelik', 25, 2600], ['Yusuf Erdem', 'Keman', 'Sibel Erdem', 26, 2600], ['Ada Koç', 'Resim', 'Murat Koç', 27, 2200], ['Nehir Doğan', 'Resim', 'Elif Doğan', 28, 2200], ['Duru Kılıç', 'Resim', 'Oya Kılıç', 29, 2200]];
@@ -73,7 +73,7 @@ async function seed() {
   for (const [k, name, br, t, day, time, room, st] of [
     ['res', 'Resim atölyesi', 'Resim', 'Burak', wd, '10:00', 'Atölye', ids('Ada', 'Nehir', 'Duru')], ['git', 'Gitar grubu', 'Gitar', 'Mert', wd, '13:30', 'Derslik 3', ids('Kerem', 'Arda')],
     ['pd', 'Piyano · Defne', 'Piyano', 'Selin', wd, '15:00', 'Derslik 2', ids('Defne')], ['ke', 'Keman · Elif', 'Keman', 'Ece', wd, '15:00', 'Derslik 1', ids('Elif')],
-    ['sol', 'Solfej grubu A', 'Solfej', 'Selin', wd, '16:00', 'Derslik 4', ids('Defne', 'Zeynep', 'Mira', 'Kerem')], ['pz', 'Piyano · Zeynep', 'Piyano', 'Selin', wd, '17:30', 'Derslik 2', ids('Zeynep')],
+    ['sol', 'Solfej grubu A', 'Solfej', 'Selin', wd, '16:00', 'Derslik 4', ids('Defne', 'Zeynep', 'Mira', 'Kerem')], ['pz', 'Piyano · Zeynep', 'Piyano', 'Deniz', wd, '17:30', 'Derslik 2', ids('Zeynep')],
     ['pm', 'Piyano · Mira', 'Piyano', 'Selin', nx(wd), '16:00', 'Derslik 2', ids('Mira')], ['ky', 'Keman · Yusuf', 'Keman', 'Ece', nx(wd), '17:00', 'Derslik 1', ids('Yusuf')], ['ga', 'Gitar · Arda', 'Gitar', 'Mert', nx(nx(wd)), '18:00', 'Derslik 3', ids('Arda')]])
     C[k] = (await j('POST', '/api/classes', { name, branch: br, teacher_id: T_[t], day, time, minutes: 45, room, student_ids: st })).id;
   // geçmiş yoklamalar
@@ -129,7 +129,7 @@ async function seed() {
     await j('POST', '/api/messages', { user_id: u.id, text, kind });
   }
   // öğretmen oranları ve bu ayın kesintileri
-  for (const [t, r] of [['Selin', 40], ['Mert', 45], ['Ece', 40], ['Burak', 35]]) await j('PUT', `/api/teachers/${T_[t]}/rates`, { default_rate: r });
+  for (const [t, r] of [['Selin', 40], ['Mert', 45], ['Ece', 40], ['Burak', 35], ['Deniz', 40]]) await j('PUT', `/api/teachers/${T_[t]}/rates`, { default_rate: r });
   await j('PUT', `/api/teachers/${T_.Selin}/rates`, { student_id: S.Mira.id, percent: 30 });
   await j('PUT', `/api/teachers/${T_.Mert}/rates`, { student_id: S.Kerem.id, percent: 50 });
   for (const [t, label, amount] of [['Selin', 'SGK primi', '850'], ['Selin', 'Gelir vergisi', '420'], ['Mert', 'Avans', '1000']]) await j('POST', '/api/deductions', { teacher_id: T_[t], month: T.slice(0, 7), label, amount });

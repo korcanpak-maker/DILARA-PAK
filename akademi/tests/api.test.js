@@ -192,3 +192,19 @@ test('öğretmen hakedişi: öğrenciye özel yüzde, kesinti ve ödeme kaydı',
   await admin('DELETE', `/api/payouts/${tid}/${m}`);
   assert.equal((await admin('POST', '/api/deductions', { teacher_id: tid, month: m, label: 'Avans', amount: 100 })).status, 200);
 });
+
+test('öğrenci derse/öğretmene eklenip çıkarılır', async () => {
+  const oid = S.otherStudent.user.id;
+  assert.equal((await teacher('GET', `/api/students/${oid}`)).status, 403);
+  assert.equal((await teacher('POST', `/api/classes/${S.class.id}/students`, { student_id: oid })).status, 403);
+  assert.equal((await admin('POST', `/api/classes/${S.class.id}/students`, { student_id: oid })).status, 200);
+  assert.equal((await admin('POST', `/api/classes/${S.class.id}/students`, { student_id: oid })).status, 200, 'tekrar eklemek sorun çıkarmaz');
+  assert.equal((await teacher('GET', `/api/students/${oid}`)).status, 200, 'öğretmen yeni öğrencisini görür');
+  const list = await admin('GET', '/api/users?role=student');
+  assert.equal(list.data.find(s => s.id === oid).teachers, 'Selin Aydın');
+  const sum = await admin('GET', `/api/students/${oid}`);
+  assert.equal(sum.data.classes[0].teacher_id, S.teacher.user.id);
+  assert.equal((await admin('POST', `/api/classes/${S.class.id}/students`, { student_id: S.teacher.user.id })).status, 400);
+  assert.equal((await admin('DELETE', `/api/classes/${S.class.id}/students/${oid}`)).status, 200);
+  assert.equal((await teacher('GET', `/api/students/${oid}`)).status, 403);
+});

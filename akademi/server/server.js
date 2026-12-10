@@ -86,7 +86,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const set = settings();
     const out = {
       student: pub(s), parent: p ? { id: p.id, name: p.name, phone: p.phone } : null,
-      classes: q(`select c.id, c.name, c.day, c.time, c.room, u.name teacher from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid),
+      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid),
       xp, ...level(xp),
       stars: Object.fromEntries(q('select level, stars from stars where student_id = ?', sid).map(r => [r.level, r.stars])),
       cards: q('select deck from cards where student_id = ?', sid).map(r => r.deck),
@@ -204,10 +204,11 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const role = ['admin', 'teacher', 'student', 'parent'].includes(query.role) ? query.role : 'student';
     if (role === 'student') return q(`select s.*, p.name parent_name, p.phone parent_phone,
       (select group_concat(c.name, ', ') from classes c join class_students cs on cs.class_id = c.id where cs.student_id = s.id and c.active = 1) classes,
+      (select group_concat(distinct t.name) from classes c join class_students cs on cs.class_id = c.id join users t on t.id = c.teacher_id where cs.student_id = s.id and c.active = 1) teachers,
       (select coalesce(sum(amount), 0) from xp where student_id = s.id) xp,
       (select count(*) from installments where student_id = s.id and paid_on is null and due < ?) late,
       (select group_concat(name, ', ') from student_discounts where student_id = s.id) discounts
-      from users s left join users p on p.id = s.parent_id where s.role = 'student' order by s.active desc, s.name`, today()).map(r => ({ ...pub(r), parent_name: r.parent_name, parent_phone: r.parent_phone, classes: r.classes, xp: r.xp, late: r.late, discounts: r.discounts }));
+      from users s left join users p on p.id = s.parent_id where s.role = 'student' order by s.active desc, s.name`, today()).map(r => ({ ...pub(r), parent_name: r.parent_name, parent_phone: r.parent_phone, classes: r.classes, teachers: r.teachers, xp: r.xp, late: r.late, discounts: r.discounts }));
     if (role === 'teacher') return q(`select u.*, (select count(*) from classes where teacher_id = u.id and active = 1) classes from users u where role = 'teacher' order by active desc, name`).map(r => ({ ...pub(r), classes: r.classes, default_rate: r.default_rate }));
     if (role === 'parent') return q(`select u.*, (select group_concat(name, ', ') from users where parent_id = u.id) children from users u where role = 'parent' order by name`).map(r => ({ ...pub(r), children: r.children }));
     return q(`select * from users where role = 'admin' order by name`).map(pub);
@@ -294,6 +295,18 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   }
   route('POST', '/api/classes', ['admin'], ({ body }) => saveClass(body));
   route('PUT', '/api/classes/:id', ['admin'], ({ body, params }) => saveClass(body, int(params.id)));
+  route('POST', '/api/classes/:id/students', ['admin'], ({ body, params }) => {
+    const id = int(params.id), sid = int(body.student_id);
+    if (!q1('select 1 from classes where id = ? and active = 1', id)) throw notFound();
+    if (getUser(sid)?.role !== 'student') throw bad('Öğrenci bulunamadı.');
+    run('insert or ignore into class_students values (?, ?)', id, sid);
+    return { ok: true };
+  });
+  route('DELETE', '/api/classes/:id/students/:sid', ['admin'], ({ params }) => {
+    const id = int(params.id), sid = int(params.sid);
+    run('delete from class_students where class_id = ? and student_id = ?', id, sid);
+    return { ok: true };
+  });
   route('DELETE', '/api/classes/:id', ['admin'], ({ params }) => { run('update classes set active = 0 where id = ?', int(params.id)); return { ok: true }; });
 
   // ----- yoklama -----

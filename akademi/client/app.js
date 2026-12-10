@@ -121,20 +121,39 @@ let STU = [], stuQ = '';
 async function aOgrenciler() {
   STU = await api('GET', '/api/users?role=student');
   return `<div class="head"><div><h1>Öğrenciler</h1><p>${STU.filter(s => s.active).length} aktif öğrenci. Satıra tıklayınca ayrıntı, taksit planı ve şifre işlemleri açılır.</p></div>
-   <div class="row"><div style="width:min(280px,100%)"><label for="sq">Ara</label><input id="sq" type="search" value="${esc(stuQ)}" placeholder="Ad, veli, branş, kod"></div><button class="btn" data-act="newStudent" style="align-self:flex-end">Yeni öğrenci</button></div></div>
-   <div class="card scroll">${STU.length ? `<table class="stack"><thead><tr><th>Öğrenci</th><th>Branş</th><th>Dersler</th><th>Veli</th><th class="n">XP</th><th>Durum</th></tr></thead><tbody id="stuRows">${STU.map(s => `<tr data-s="${esc((s.name + ' ' + s.branch + ' ' + (s.parent_name || '') + ' ' + s.code).toLocaleLowerCase('tr'))}" ${stuQ && !(s.name + ' ' + s.branch + ' ' + (s.parent_name || '') + ' ' + s.code).toLocaleLowerCase('tr').includes(stuQ) ? 'hidden' : ''}>
-     <td><button class="link" data-act="student" data-id="${s.id}">${esc(s.name)}</button><br><span class="mut">${esc(s.code)}</span></td><td>${esc(s.branch)}</td><td>${esc(s.classes || '–')}</td>
+   <div class="row"><div style="width:min(280px,100%)"><label for="sq">Ara</label><input id="sq" type="search" value="${esc(stuQ)}" placeholder="Ad, veli, öğretmen, kod"></div><button class="btn" data-act="newStudent" style="align-self:flex-end">Yeni öğrenci</button></div></div>
+   <div class="card scroll">${STU.length ? `<table class="stack"><thead><tr><th>Öğrenci</th><th>Branş</th><th>Dersler · öğretmen</th><th>Veli</th><th class="n">XP</th><th>Durum</th></tr></thead><tbody id="stuRows">${STU.map(s => `<tr data-s="${esc((s.name + ' ' + s.branch + ' ' + (s.parent_name || '') + ' ' + (s.teachers || '') + ' ' + s.code).toLocaleLowerCase('tr'))}" ${stuQ && !(s.name + ' ' + s.branch + ' ' + (s.parent_name || '') + ' ' + (s.teachers || '') + ' ' + s.code).toLocaleLowerCase('tr').includes(stuQ) ? 'hidden' : ''}>
+     <td><button class="link" data-act="student" data-id="${s.id}">${esc(s.name)}</button><br><span class="mut">${esc(s.code)}</span></td><td>${esc(s.branch)}</td><td>${esc(s.classes || '–')}${s.teachers ? `<br><span class="mut">${esc(s.teachers)}</span>` : ''}</td>
      <td>${esc(s.parent_name || '–')}<br><span class="mut nw">${ph(s.parent_phone)}</span></td><td class="n">${s.xp}</td>
      <td>${!s.active ? '<span class="tag t-off">Pasif</span>' : s.late ? `<span class="tag t-late">${s.late} geciken taksit</span>` : '<span class="tag t-ok">Aktif</span>'}${s.discounts ? `<br><span class="mut">${esc(s.discounts)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Henüz öğrenci yok. “Yeni öğrenci” ile başlayın; veli hesabı da birlikte açılır.</p>'}</div>`;
 }
+let TEACH = [];
+function teacherOpts(br) {
+  const act = TEACH.filter(t => t.active), b = String(br || '').toLocaleLowerCase('tr');
+  const fit = act.filter(t => String(t.branch).toLocaleLowerCase('tr').split(',').map(x => x.trim()).includes(b)), rest = act.filter(t => !fit.includes(t));
+  const o = t => `<option value="${t.id}">${esc(t.name)}${t.branch ? ' · ' + esc(t.branch) : ''}</option>`;
+  return `<option value="">Öğretmen seçin</option>${fit.map(o).join('')}${rest.length ? `<optgroup label="${fit.length ? 'Diğer öğretmenler' : 'Bu branşta öğretmen yok'}">${rest.map(o).join('')}</optgroup>` : ''}`;
+}
+function lessonFields(p, br) {
+  br = SET.branches.includes(br) ? br : SET.branches[0];
+  return `<div class="f2"><div><label for="${p}b">Branş</label><select id="${p}b" name="lbranch" data-lbranch>${SET.branches.map(b => `<option ${b === br ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></div>
+   <div><label for="${p}t">Öğretmen</label><select id="${p}t" name="lteacher">${teacherOpts(br)}</select></div>
+   <div><label for="${p}d">Gün</label><select id="${p}d" name="lday">${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}">${DAYS[d]}</option>`).join('')}</select></div>
+   <div><label for="${p}h">Saat</label><input id="${p}h" name="ltime" type="time" value="15:00"></div>
+   <div><label for="${p}m">Süre (dk)</label><input id="${p}m" name="lmin" type="number" min="15" max="240" step="5" value="45"></div>
+   <div><label for="${p}r">Derslik (isteğe bağlı)</label><input id="${p}r" name="lroom"></div></div>`;
+}
+const newLesson = (d, sid, name) => api('POST', '/api/classes', { name: `${d.lbranch} · ${first(name)}`, branch: d.lbranch, teacher_id: +d.lteacher, day: +d.lday, time: d.ltime, minutes: +d.lmin || 45, room: d.lroom, student_ids: [sid] });
 async function newStudentDialog() {
   const parents = await api('GET', '/api/users?role=parent');
+  TEACH = await api('GET', '/api/users?role=teacher');
   modal(mhead('Yeni öğrenci') + `<form class="form" data-form="newStudent">
    <div><label for="ns1">Ad soyad</label><input id="ns1" name="name" required></div>
    <fieldset><legend>Branşlar</legend><div class="checks">${SET.branches.map(b => `<label><input type="checkbox" name="branch" value="${esc(b)}"> ${esc(b)}</label>`).join('')}</div></fieldset>
    <div><label for="ns2">Öğrencinin telefonu (isteğe bağlı)</label><input id="ns2" name="phone" inputmode="tel"></div>
    <fieldset><legend>Veli</legend><div class="f2"><div><label for="ns3">Kayıtlı veli</label><select id="ns3" name="parent_id"><option value="">Yeni veli ekle</option>${parents.map(p => `<option value="${p.id}">${esc(p.name)} · ${ph(p.phone)}</option>`).join('')}</select></div>
     <div><label for="ns4">Yeni veli adı</label><input id="ns4" name="parent_name"></div><div><label for="ns5">Yeni veli telefonu</label><input id="ns5" name="parent_phone" inputmode="tel" placeholder="05xx xxx xx xx"></div></div></fieldset>
+   <fieldset><legend>Öğretmeni ve ders saati (isteğe bağlı)</legend><p class="mut" style="margin:0 0 8px">Öğretmen seçerseniz öğrenciye birebir ders açılır. Gruba eklemek ya da ikinci branşın öğretmenini seçmek için kayıttan sonra öğrenci kartını kullanın.</p>${lessonFields('nl')}</fieldset>
    <p class="err" id="ferr"></p><button class="btn">Kaydet ve şifreleri oluştur</button></form>`);
 }
 function credText(items) {
@@ -151,13 +170,16 @@ function showCreds(title, items, to) {
 async function studentDialog(id) {
   const s = await api('GET', `/api/students/${id}`);
   const admin = ME.role === 'admin';
-  const parents = admin ? await api('GET', '/api/users?role=parent') : [];
+  const [parents, allCls] = admin ? await Promise.all([api('GET', '/api/users?role=parent'), api('GET', '/api/classes')]) : [[], []];
+  if (admin) TEACH = await api('GET', '/api/users?role=teacher');
   const st = s.student, br = st.branch.split(',').map(x => x.trim());
   const myGrade = s.grades.find(g => g.teacher_id === ME.id && g.term === s.term);
   const inst = s.installments || [];
   modal(mhead(esc(st.name)) + `<p class="mut">${esc(st.code)} · ${esc(st.branch || 'branş yok')}${s.parent ? ` · Veli: ${esc(s.parent.name)} ${ph(s.parent.phone)}` : ''}</p>
   <div class="kpis"><div class="kpi"><span>Devam</span><b>${s.attendanceRate == null ? '–' : '%' + s.attendanceRate}</b><em>son ${s.attendance.length} ders</em></div><div class="kpi"><span>Ödevler</span><b>${s.homework.filter(h => h.done).length} / ${s.homework.length}</b></div><div class="kpi"><span>Bu hafta pratik</span><b>${s.week} dk</b></div><div class="kpi"><span>Seviye</span><b>${s.level}</b><em>${s.xp} XP</em></div></div>
-  <section><h3>Dersleri</h3>${s.classes.length ? s.classes.map(c => `<div>${DAYS[c.day]} ${c.time} · ${esc(c.name)} <span class="mut">(${esc(c.teacher || '')})</span></div>`).join('') : '<p class="mut">Bir derse eklenmemiş. Ders programından ekleyin.</p>'}</section>
+  <section><h3>Dersleri ve öğretmenleri</h3>${s.classes.length ? s.classes.map(c => `<div class="row between" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${DAYS[c.day]} ${c.time} · ${esc(c.name)} · <b>${esc(c.teacher || 'öğretmen yok')}</b></span>${admin ? `<button class="btn sm ghost" data-act="leaveClass" data-id="${c.id}" data-sid="${st.id}" data-n="${c.n}" data-name="${esc(c.name)}">Çıkar</button>` : ''}</div>`).join('') : `<p class="mut">Henüz bir öğretmene ve derse bağlı değil.${admin ? ' Aşağıdan ekleyin.' : ''}</p>`}
+   ${admin ? `<form class="form" data-form="assign" data-sid="${st.id}" data-name="${esc(st.name)}" style="margin-top:10px"><div><label for="asc">Öğretmen ve ders ekle</label><select id="asc" name="cls"><option value="new">Yeni birebir ders aç (öğretmen seçerek)</option>${allCls.filter(c => !s.classes.some(x => x.id === c.id)).length ? `<optgroup label="Var olan derse / gruba ekle">${allCls.filter(c => !s.classes.some(x => x.id === c.id)).map(c => `<option value="${c.id}">${DAYS[c.day]} ${c.time} · ${esc(c.name)} (${esc(c.teacher || '')})</option>`).join('')}</optgroup>` : ''}</select></div>
+   <div id="asnew">${lessonFields('as', br.find(b => !s.classes.some(c => c.branch === b)) || br[0])}</div><div><button class="btn ghost">Ekle</button></div></form>` : ''}</section>
   ${admin ? discHtml(s) : ''}
   ${admin ? `<section><h3>Taksitler</h3>${inst.length ? `<div class="scroll"><table class="stack"><thead><tr><th>No</th><th>Vade</th><th class="n">Tutar</th><th>Durum</th><th></th></tr></thead><tbody>${inst.map(i => instRow(i, true)).join('')}</tbody></table></div>` : '<p class="mut">Taksit planı yok.</p>'}
    <form class="form" data-form="plan" data-sid="${st.id}" style="margin-top:12px"><div class="f2"><div><label for="pl1">Taksit sayısı</label><input id="pl1" name="count" type="number" min="1" max="24" value="${inst.length ? 1 : 9}"></div><div><label for="pl2">Taksit tutarı, indirimsiz (TL)</label><input id="pl2" name="amount" inputmode="decimal" placeholder="2750" required></div><div><label for="pl3">İlk vade</label><input id="pl3" name="first_due" type="date" value="${TODAY}" required></div></div>
@@ -513,6 +535,11 @@ const A = {
   },
   again: () => { F.q.push(F.q.shift()); F.again++; F.flip = false; drawFlash(); },
   kid: b => { PC.sel = +b.dataset.id; route(); },
+  leaveClass: async b => {
+    const only = +b.dataset.n <= 1;
+    if (!confirm(only ? `“${b.dataset.name}” dersinde başka öğrenci yok. Öğrenci çıkarılsın ve ders programdan kaldırılsın mı?` : `Öğrenci “${b.dataset.name}” dersinden çıkarılsın mı?`)) return;
+    try { await api('DELETE', `/api/classes/${b.dataset.id}/students/${b.dataset.sid}`); if (only) await api('DELETE', `/api/classes/${b.dataset.id}`); toast('Dersten çıkarıldı'); refresh(); } catch (e) { fail(e); }
+  },
   delDisc: async b => { try { await api('DELETE', `/api/discounts/${b.dataset.id}`); toast('İndirim silindi; ödenmemiş taksitlere yansıtmak için “uygula” deyin'); refresh(); } catch (e) { fail(e); } },
   applyDisc: async b => { try { const r = await api('POST', `/api/students/${b.dataset.id}/discounts/apply`); toast(`${r.updated} ödenmemiş taksit güncellendi`); refresh(); } catch (e) { fail(e); } },
   delDed: async b => { try { await api('DELETE', `/api/deductions/${b.dataset.id}`); route(); } catch (e) { fail(e); } },
@@ -538,6 +565,8 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'yd') { LS.date = t.value || TODAY; route(); }
+  if (t.dataset.lbranch !== undefined) t.form.querySelector('[name=lteacher]').innerHTML = teacherOpts(t.value);
+  if (t.id === 'asc') $('#asnew').hidden = t.value !== 'new';
   if (t.id === 'pmon' && t.value) { PM = t.value; route(); }
   if (t.dataset.rateDefault || t.dataset.rateT) {
     try {
@@ -573,6 +602,7 @@ const FORMS = {
     const r = await api('POST', '/api/users', body);
     const items = [{ label: `Öğrenci girişi (${r.user.name})`, login: r.user.code, password: r.password }];
     if (r.parent) items.unshift({ label: `Veli girişi (${r.parent.user.name})`, login: ph(r.parent.user.phone), password: r.parent.password });
+    if (d.lteacher) { try { await newLesson(d, r.user.id, r.user.name); } catch (e) { toast('Öğrenci eklendi ama ders açılamadı: ' + e.message); } }
     const to = r.parent ? r.parent.user : d.parent_id ? (await api('GET', '/api/users?role=parent')).find(p => p.id === +d.parent_id) : null;
     showCreds('Öğrenci eklendi', items, to);
   },
@@ -588,6 +618,12 @@ const FORMS = {
     showCreds(`${ROLE_TR[role]} eklendi`, [{ label: r.user.name, login: ph(r.user.phone), password: r.password }], r.user);
   },
   async plan(f, d) { await api('POST', '/api/installments/plan', { student_id: +f.dataset.sid, count: +d.count, amount: d.amount, first_due: d.first_due, apply_discounts: !f.querySelector('[name=apply]') || d.apply === 'on' }); toast('Taksitler eklendi'); refresh(); },
+  async assign(f, d) {
+    const sid = +f.dataset.sid;
+    if (d.cls === 'new') { if (!d.lteacher) throw new Error('Öğretmen seçin.'); await newLesson(d, sid, f.dataset.name); }
+    else await api('POST', `/api/classes/${d.cls}/students`, { student_id: sid });
+    toast('Ders eklendi'); refresh();
+  },
   async disc(f, d) { await api('POST', `/api/students/${f.dataset.sid}/discounts`, { name: d.name, kind: d.kind, value: d.value }); toast('İndirim eklendi'); refresh(); },
   async ded(f, d) { await api('POST', '/api/deductions', { teacher_id: +f.dataset.tid, month: PM, label: d.label, amount: d.amount }); toast('Kesinti eklendi'); route(); },
   async pay(f, d) { await api('PUT', `/api/installments/${f.dataset.id}`, { paid_on: d.paid_on, method: d.method, note: d.note }); toast('Ödeme kaydedildi'); closeModal(); route(); },
