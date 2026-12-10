@@ -2,6 +2,8 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Roket Mühendisi – Yapım ve Uçuş</title>
 <meta name="claude:search" content="Yan görünüşlü roket yapım ve uçuş oyunu. Parçaları sürükleyip bırakarak kademeli roket tasarlarsın, sonra yer çekimi ve hava sürtünmesi olan gerçekçi bir fizikle fırlatıp yörüngeye oturmaya çalışırsın. Öncü roketlerden Ay yarışı dönemine uzanan dönemler ve görevler vardır.">
@@ -15,8 +17,13 @@ LAYOUT: solda parça kataloğu, ortada roket, altta canlı değerler, sağ üstt
 */
 :root{--bg:#0d2347;--panel:#132e5c;--panel2:#1a3a70;--line:#ffffff22;--ink:#eef4ff;--mut:#a9bde0;--acc:#ff7a2f;--ok:#46d483;--bad:#ff5a5a}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none}
-button{font:inherit;color:inherit;border:0;border-radius:10px;padding:9px 13px;background:var(--panel2);cursor:pointer;min-height:40px;font-weight:600}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:1px solid #ffffff14;border-radius:10px;padding:9px 13px;background:var(--panel2);cursor:pointer;min-height:40px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .15s,transform .08s}
+button:hover:not(:disabled){background:#24498a}
+button:active:not(:disabled){transform:translateY(1px)}
+button.acc:hover{background:#ff8c4a}
+.H{font-family:"Exo 2",Inter,system-ui,sans-serif}
+.box h2,#btop h1{font-family:"Exo 2",Inter,system-ui,sans-serif}
 button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 button.acc{background:var(--acc);color:#fff}
 button.on{background:#2f6bff}
@@ -25,7 +32,7 @@ button:disabled{opacity:.45;cursor:default}
 /* ---- YAPIM ---- */
 #build{position:fixed;inset:0;display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
 #btop{grid-column:1/3;display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
-#btop h1{font:700 19px/1 system-ui;margin:0 8px 0 2px;letter-spacing:.3px}
+#btop h1{font-weight:800;font-size:20px;line-height:1;margin:0 8px 0 2px;display:flex;align-items:center;gap:8px}
 #btop .sp{flex:1}
 #pal{grid-row:2/4;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #cats{display:flex;flex-wrap:wrap;gap:4px;padding:8px}
@@ -45,6 +52,7 @@ button:disabled{opacity:.45;cursor:default}
 .warn{color:#ffb4a0}
 #zoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
 #zoom button{width:44px;height:44px;padding:0;font-size:20px;background:#0009}
+#bwrap.del{box-shadow:inset 0 0 0 3px #c0392b}
 #hint{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);text-align:center;color:var(--mut);pointer-events:none;max-width:320px}
 /* ---- MODALLAR ---- */
 .modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:14px;z-index:20}
@@ -63,35 +71,59 @@ kbd{background:#ffffff22;border-radius:4px;padding:0 5px;font:inherit;font-size:
 /* ---- UÇUŞ ---- */
 #flight{position:fixed;inset:0}
 #fcv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-#hud{position:absolute;left:8px;top:8px;background:#0009;border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.55;pointer-events:none;min-width:190px}
-#hud b{font-size:15px}
+#hud{position:absolute;left:8px;top:8px;background:rgba(7,13,28,.72);border:1px solid #ffffff1a;border-radius:14px;padding:10px 14px 10px;font-size:13px;pointer-events:none;width:230px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-variant-numeric:tabular-nums}
+#hud .alt{font:700 28px/1.05 "Exo 2",Inter,sans-serif;letter-spacing:.2px}
+#hud .cap{color:var(--mut);font-size:12px}
+#hud .g{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin-top:8px}
+#hud .g span{color:var(--mut)}
+#hud .g b{text-align:right;font-weight:600;white-space:nowrap}
+#hud .g i{font-style:normal}
+#hud .meter{display:grid;grid-template-columns:44px 1fr 52px;align-items:center;gap:8px;margin-top:6px}
+#hud .meter span{color:var(--mut)}
+#hud .meter em{font-style:normal;text-align:right}
+#hud .mb{height:8px;border-radius:4px;background:#ffffff1f;overflow:hidden}
+#hud .mb i{display:block;height:100%;border-radius:4px}
+#hud .foot{display:flex;justify-content:space-between;margin-top:8px;padding-top:6px;border-top:1px solid #ffffff1a;color:var(--mut)}
+#hud .foot b{color:#fff}
+#pauseTxt{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font:800 34px "Exo 2",Inter,sans-serif;text-align:center;pointer-events:none;text-shadow:0 2px 12px #000}
+#pauseTxt small{display:block;font:500 15px Inter,sans-serif;color:var(--mut);margin-top:6px}
 .bar{display:inline-block;width:90px;height:9px;border-radius:5px;background:#ffffff26;vertical-align:middle;overflow:hidden}
 .bar>i{display:block;height:100%;background:#ffc23d}
 #ftop{position:absolute;right:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:60%}
-#ftop button{background:#000a;min-width:44px}
+#ftop button{background:rgba(7,13,28,.72);min-width:44px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#ftop button.on{background:#2f6bff}
 #fl{position:absolute;left:8px;bottom:10px;display:flex;gap:8px;align-items:flex-end}
 #fr{position:absolute;right:8px;bottom:10px;display:flex;gap:8px;align-items:flex-end}
-.fb{width:62px;height:62px;border-radius:50%;background:#000a;font-size:22px;padding:0}
-#stageBtn{width:84px;height:84px;border-radius:50%;background:var(--acc);font-size:14px;line-height:1.1}
+.fb{width:62px;height:62px;border-radius:50%;background:rgba(7,13,28,.72);padding:0}
+.fb svg{width:26px;height:26px}
+.fb.on{background:#2f6bff}
+#stageBtn{width:88px;height:88px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9a5a,#e8541c);font:800 14px/1.1 "Exo 2",Inter,sans-serif;flex-direction:column;gap:2px;box-shadow:0 4px 0 #9b2c1a,0 8px 20px #0007;border:2px solid #ffffff40}
+#stageBtn small{font:600 12px Inter,sans-serif;opacity:.85}
 .thr{display:flex;flex-direction:column;gap:6px;align-items:center}
-.thr .tv{width:26px;height:110px;border-radius:8px;background:#000a;position:relative;overflow:hidden}
+.thr .tv{width:28px;height:110px;border-radius:8px;background:rgba(7,13,28,.72);position:relative;overflow:hidden;border:1px solid #ffffff1a}
+.thr .tv b{position:absolute;left:0;right:0;top:4px;text-align:center;font-size:10px;z-index:1;text-shadow:0 1px 2px #000}
 .thr .tv i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#ffd23d,#ff7a2f)}
-.thr button{width:52px;height:44px;background:#000a;padding:0}
-#sas{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:4px;background:#0009;border-radius:12px;padding:4px}
-#sas button{min-height:36px;padding:6px 9px;font-size:13px;background:transparent}
+.thr button{width:52px;height:44px;background:rgba(7,13,28,.72);padding:0;font-size:20px}
+#sas{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:4px;background:rgba(7,13,28,.72);border:1px solid #ffffff1a;border-radius:12px;padding:4px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#sas button{min-height:36px;padding:6px 10px;font-size:13px;background:transparent;border-color:transparent}
 #sas button.on{background:#2f6bff}
 #toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:#000c;padding:9px 14px;border-radius:12px;font-weight:700;text-align:center;pointer-events:none;display:none;max-width:90%}
-#gauge{position:absolute;left:10px;bottom:84px;pointer-events:none}
+#gauge{position:absolute;left:10px;bottom:84px;pointer-events:none;width:120px;height:120px}
 @media(max-width:700px){
  #build{grid-template-columns:118px minmax(0,1fr)}
  #btop h1{font-size:16px}
  .pi{flex-direction:column;text-align:center;gap:3px;padding:5px}
  .pi small{display:none}
  #cats button{font-size:12px;padding:5px 7px}
- #hud{font-size:12.5px;min-width:0}
+ #hud{font-size:11.5px;width:150px;padding:7px 9px}
+ #hud .opt{display:none}
+ #ftop button span{display:none}
+ #ftop button{min-width:40px;min-height:40px;padding:6px 8px}
+ #hud .alt{font-size:22px}
+ #hud .meter{grid-template-columns:36px 1fr 44px}
  #ftop{max-width:50%}
  .fb{width:54px;height:54px}
- #sas{left:auto;right:8px;top:150px;bottom:auto;transform:none;flex-direction:column}
+ #sas{left:auto;right:8px;top:108px;bottom:auto;transform:none;flex-direction:column}
  #sas button{font-size:12px;padding:5px 7px;min-height:32px}
  #btop{gap:5px;padding:6px}
  #btop button{font-size:13px;padding:6px 9px;min-height:36px}
@@ -104,7 +136,7 @@ kbd{background:#ffffff22;border-radius:4px;padding:0 5px;font:inherit;font-size:
 <!-- ===== YAPIM EKRANI ===== -->
 <div id="build">
   <div id="btop">
-    <h1>Roket Mühendisi</h1>
+    <h1><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2c3 2.5 4.5 6 4.5 10v5h-9v-5C7.5 8 9 4.5 12 2z" fill="#eef4ff"/><circle cx="12" cy="9.5" r="1.8" fill="#2f6bff"/><path d="M7.5 13l-3 4.5h3zM16.5 13l3 4.5h-3z" fill="#ff7a2f"/><path d="M10 18.5h4l-2 3.5z" fill="#ffc23d"/></svg>Roket Mühendisi</h1>
     <button id="bTpl">Hazır roketler</button>
     <button id="bMis">Görevler</button>
     <button id="bSym" class="on" title="Yan parçalar iki tarafa birden takılır">Simetri: 2</button>
@@ -125,21 +157,35 @@ kbd{background:#ffffff22;border-radius:4px;padding:0 5px;font:inherit;font-size:
 <!-- ===== UÇUŞ EKRANI ===== -->
 <div id="flight" class="hide">
   <canvas id="fcv"></canvas>
-  <div id="hud"></div>
-  <div id="ftop">
-    <button id="fWarpD" title="Zamanı yavaşlat">⏪</button>
-    <button id="fWarp" disabled>1×</button>
-    <button id="fWarpU" title="Zamanı hızlandır">⏩</button>
-    <button id="fMap">Harita</button>
-    <button id="fPause">Duraklat</button>
-    <button id="fBack">Garaj</button>
+  <div id="hud">
+    <div class="cap">Yükseklik</div><div class="alt" id="hAlt">0 m</div>
+    <div class="g">
+      <span>Hız</span><b id="hSpd"></b>
+      <span class="opt">Dikey hız</span><b id="hVs" class="opt"></b>
+      <span>En yüksek <i class="opt">(Ap)</i></span><b id="hAp"></b>
+      <span>En alçak <i class="opt">(Pe)</i></span><b id="hPe"></b>
+      <span class="opt">Ufka göre açı</span><b id="hPit" class="opt"></b>
+      <span class="opt">İtiş/ağırlık</span><b id="hTwr" class="opt"></b>
+    </div>
+    <div class="meter"><span>Yakıt</span><div class="mb"><i id="hFuel" style="background:linear-gradient(90deg,#ffb020,#ffd84a)"></i></div><em id="hFuelT"></em></div>
+    <div class="meter"><span>Isı</span><div class="mb"><i id="hHeat"></i></div><em id="hHeatT"></em></div>
+    <div class="foot"><span>Kademe <b id="hStage"></b></span><span id="hWarp"></span></div>
   </div>
-  <canvas id="gauge" width="120" height="120"></canvas>
+  <div id="pauseTxt" class="hide">Duraklatıldı<small>Devam etmek için Esc ya da Devam</small></div>
+  <div id="ftop">
+    <button id="fWarpD" title="Zamanı yavaşlat (,)" aria-label="Zamanı yavaşlat"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg></button>
+    <button id="fWarp" disabled>1×</button>
+    <button id="fWarpU" title="Zamanı hızlandır (.)" aria-label="Zamanı hızlandır"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6l6 6-6 6M5 6l6 6-6 6"/></svg></button>
+    <button id="fMap" title="Harita (M)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Harita</span></button>
+    <button id="fPause" title="Duraklat (Esc)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg><span>Duraklat</span></button>
+    <button id="fBack" title="Garaja dön"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg><span>Garaj</span></button>
+  </div>
+  <canvas id="gauge" width="240" height="240"></canvas>
   <div id="sas"><button data-s="hold" class="on">Yönü tut</button><button data-s="pro">Hız yönü</button><button data-s="retro">Ters yön</button><button data-s="free">Serbest</button></div>
-  <div id="fl"><button class="fb" id="tL">⟲</button><button class="fb" id="tR">⟳</button></div>
+  <div id="fl"><button class="fb" id="tL" title="Sola döndür (A)" aria-label="Sola döndür"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v6h6"/><path d="M5 10a8 8 0 1 1 2 6.5"/></svg></button><button class="fb" id="tR" title="Sağa döndür (D)" aria-label="Sağa döndür"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4v6h-6"/><path d="M19 10a8 8 0 1 0-2 6.5"/></svg></button></div>
   <div id="fr">
-    <button class="fb" id="chuteBtn" title="Paraşüt">☂</button>
-    <div class="thr"><button id="thU">+</button><div class="tv"><i id="thV"></i></div><button id="thD">−</button></div>
+    <button class="fb" id="chuteBtn" title="Paraşüt (P)" aria-label="Paraşüt"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 7 0 0 1 18 0z"/><path d="M3 11l9 9 9-9M8 11l4 9 4-9"/></svg></button>
+    <div class="thr"><button id="thU" title="Gaz arttır (W)">+</button><div class="tv"><b id="thT">100</b><i id="thV"></i></div><button id="thD" title="Gaz azalt (S)">−</button></div>
     <button id="stageBtn">KALKIŞ</button>
   </div>
   <div id="toast"></div>
@@ -183,6 +229,7 @@ const PARTS = [
   { id: 'srb_k', cat: 'motor', era: 1, kind: 'srb', name: 'Pire (katı yakıt)', d: 1.25, h: 3, dry: 0.75, fuel: 5, th: 230, isp: [195, 220], solid: 1, desc: 'Kendi yakıtı içinde. Bir kez yanınca durdurulamaz.' },
   { id: 'motor_kvak', cat: 'motor', era: 2, kind: 'engine', vac: 1, name: 'Vakum motoru', d: 1.25, h: 1.2, dry: 0.5, th: 60, isp: [90, 345], desc: 'Havasız ortamda çok verimli. Üst kademe için.' },
   { id: 'srb_b', cat: 'motor', era: 2, kind: 'srb', name: 'Fil (katı yakıt)', d: 1.25, h: 6, dry: 1.5, fuel: 10, th: 450, isp: [200, 225], solid: 1, desc: 'Büyük yan güçlendirici.' },
+  { id: 'uydu', cat: 'ust', era: 2, kind: 'sat', name: 'Uydu', d: 1.25, h: 1.4, dry: 0.6, ctrl: 0.6, desc: 'Yörüngeye taşınacak yük. Kendi kendini döndürür, kapsül gerekmez. Üstüne burun konisi koy.' },
   { id: 'ayirici_k', cat: 'ayr', era: 1, kind: 'dec', name: 'Kademe ayırıcı', d: 1.25, h: 0.3, dry: 0.05, desc: 'Boşlukla altındaki kademeyi bırakır.' },
   { id: 'ayirici_yan', cat: 'ayr', era: 2, kind: 'rdec', radial: 1, name: 'Yan ayırıcı', d: 0.35, h: 1, dry: 0.05, desc: 'Tankın yanına tak, ucuna güçlendirici ekle.' },
   { id: 'kanat', cat: 'diger', era: 1, kind: 'fin', radial: 1, name: 'Kanatçık', d: 0.8, h: 1.3, dry: 0.05, desc: 'Tankın yanına. Havada dengeyi artırır.' },
@@ -231,6 +278,7 @@ const MISSIONS = [
   { id: 'm3', name: 'Yörüngeye otur', desc: 'En alçak noktan (Pe) 50 km\'nin üstünde olsun.', reward: 3 },
   { id: 'm4', name: 'Eve dönüş', desc: 'Uzaya çıktıktan sonra kapsülle yere 10 m/sn\'den yavaş in.', reward: null },
   { id: 'm5', name: 'Yüksek yörünge', desc: 'En yüksek noktan (Ap) 1.000 km\'yi geçsin.', reward: null },
+  { id: 'm6', name: 'Uydu taşı', desc: 'Bir uyduyu yörüngeye oturt (Pe 50 km\'nin üstünde).', reward: null },
 ];
 function eraOpen(e) { if (e === 1) return true; if (e === 2) return !!save.done.m2; if (e === 3) return !!save.done.m3; return false; }
 
@@ -538,6 +586,21 @@ function drawPart(g, def, side, ghost) {
     g.strokeStyle = '#3a404c'; g.lineWidth = 0.06;
     for (const x of [-0.85, 0, 0.85]) { g.beginPath(); g.moveTo(x - 0.3, -h / 2 + h * 0.45); g.lineTo(x, h / 2); g.lineTo(x + 0.3, -h / 2 + h * 0.45); g.stroke(); }
     g.fillStyle = '#2a2e36'; for (const x of [-0.85, 0, 0.85]) g.fillRect(x - 0.25, h / 2 - 0.08, 0.5, 0.08);
+  } else if (k === 'sat') {
+    // altın folyo gövde, katlanmış güneş panelleri, anten
+    const bw = w * 0.62;
+    const fg = g.createLinearGradient(-bw / 2, 0, bw / 2, 0); fg.addColorStop(0, '#7a5a12'); fg.addColorStop(0.3, '#f2cf62'); fg.addColorStop(0.5, '#fff1b8'); fg.addColorStop(0.75, '#c99a2e'); fg.addColorStop(1, '#5a420e');
+    g.fillStyle = fg; g.fillRect(-bw / 2, -h * 0.32, bw, h * 0.7); g.strokeRect(-bw / 2, -h * 0.32, bw, h * 0.7);
+    g.strokeStyle = '#00000030'; g.lineWidth = 0.02; for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(-bw / 2, -h * 0.32 + h * 0.14 * i); g.lineTo(bw / 2, -h * 0.32 + h * 0.14 * i); g.stroke(); }
+    for (const sx of [-1, 1]) {
+      const px = sx * (bw / 2 + w * 0.09);
+      g.fillStyle = '#1b2f63'; g.fillRect(px - w * 0.08, -h * 0.4, w * 0.16, h * 0.8);
+      g.strokeStyle = '#7fa6e8'; g.lineWidth = 0.015; for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(px - w * 0.08, -h * 0.4 + h * 0.8 * i / 6); g.lineTo(px + w * 0.08, -h * 0.4 + h * 0.8 * i / 6); g.stroke(); }
+      g.strokeStyle = '#141a24'; g.lineWidth = 0.03; g.strokeRect(px - w * 0.08, -h * 0.4, w * 0.16, h * 0.8);
+    }
+    g.fillStyle = '#d9dde3'; g.beginPath(); g.ellipse(0, -h * 0.38, w * 0.22, h * 0.06, 0, Math.PI, 0); g.fill(); g.stroke();
+    g.strokeStyle = '#d9dde3'; g.lineWidth = 0.03; g.beginPath(); g.moveTo(0, -h * 0.4); g.lineTo(0, -h / 2); g.stroke();
+    g.fillStyle = cylGrad(g, w, '#5d6575', '#262b34'); g.fillRect(-w / 2, h * 0.38, w, h * 0.12); g.strokeStyle = '#141a24'; g.strokeRect(-w / 2, h * 0.38, w, h * 0.12);
   } else if (k === 'adapter') {
     const tw = def.top;
     g.beginPath(); g.moveTo(-tw / 2, -h / 2); g.lineTo(tw / 2, -h / 2); g.lineTo(w / 2, h / 2); g.lineTo(-w / 2, h / 2); g.closePath();
@@ -631,6 +694,14 @@ function drawBuild() {
       const [sx, sy] = toB(p.x, p.y);
       g.save(); g.translate(sx, sy); g.scale(bScale, bScale); drawPart(g, P[p.t], p.side || 1, !d.snap && parts.length > 0); g.restore();
     }
+    if (!d.snap && parts.length) {
+      const [sx, sy] = toB(d.list[0].x, d.list[0].y);
+      const msg = !d.fromPal ? 'Bırakırsan silinir' : 'Mavi noktaya yaklaştır';
+      g.font = '600 13px Inter, system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const tw = g.measureText(msg).width + 18;
+      g.fillStyle = !d.fromPal ? '#c0392bdd' : '#0b1220cc'; g.beginPath(); g.roundRect ? g.roundRect(sx - tw / 2, sy - def.h / 2 * bScale - 34, tw, 26, 8) : g.rect(sx - tw / 2, sy - def.h / 2 * bScale - 34, tw, 26); g.fill();
+      g.fillStyle = '#fff'; g.fillText(msg, sx, sy - def.h / 2 * bScale - 21);
+    }
   }
   $('hint').classList.toggle('hide', parts.length > 0 || !!drag);
 }
@@ -645,7 +716,8 @@ function renderStats() {
     '<span class="' + (s.twr < 1 ? 'warn' : '') + '">İtiş/ağırlık: <b>' + nf(s.twr, 2) + '</b>' + (s.twr < 1 ? ' (kalkamaz!)' : '') + '</span>' +
     '<span>Toplam Δv: <b>' + nf(s.dv) + ' m/sn</b></span>' +
     '<span>Kademe: <b>' + stageCount(parts) + '</b></span>' +
-    (hasCap ? '' : '<span class="warn">Kapsül yok: roket dönemez</span>') +
+    (hasCap ? '' : '<span class="warn">Kapsül ya da uydu yok: roket dönemez</span>') +
+    (parts.some(p => P[p.t].kind === 'capsule') && !parts.some(p => P[p.t].shield) ? '<span class="warn">Isı kalkanı yok: dönüşte yanabilirsin</span>' : '') +
     '<span style="color:var(--mut)">Yörünge için yaklaşık 3.300 m/sn Δv gerekir</span>';
 }
 function refreshBuild() { fitView(); drawBuild(); renderStats(); save.parts = parts; store(); }
@@ -679,6 +751,9 @@ function moveDrag(px, py) {
   const dx = mx - root.x, dy = my - root.y;
   for (const p of drag.list) { p.x += dx; p.y += dy; }
   const ex = new Set(drag.list.map(p => p.id));
+  const out = px < r.left || px > r.right || py < r.top || py > r.bottom;
+  drag.out = out;
+  $('bwrap').classList.toggle('del', out && !drag.fromPal);
   drag.snap = parts.length ? findSnap(P[root.t], mx, my, ex) : null;
   if (drag.snap && drag.snap.side && P[root.t].radial && (root.side || 1) !== drag.snap.side) {
     for (const p of drag.list) { p.x = root.x - (p.x - root.x); p.side = -(p.side || 1); }
@@ -689,6 +764,7 @@ function endDrag(px, py) {
   if (!drag) return;
   const r = $('bwrap').getBoundingClientRect();
   const inside = px > r.left && px < r.right && py > r.top && py < r.bottom;
+  $('bwrap').classList.remove('del');
   const d = drag; drag = null;
   if (inside && d.snap) attachDragged(d, d.snap);
   else if (inside && !parts.length && !P[d.list[0].t].radial) { const root = d.list[0]; root.par = null; root.at = null; root.pn = null; parts.push(...d.list); }
@@ -853,9 +929,9 @@ function startFlight() {
   const v = makeVessel(parts);
   const com = vCom(v);
   v.y = R + vBottom(v, com) + 0.01;
-  F = { v, debris: [], fx: [], smoke: [], t: 0, launched: false, throttle: 1, sas: 'hold', warp: 0, maxAlt: 0, reachedSpace: false, msgs: [], cam: 1, landedT: 0, over: false };
+  F = { stTotal: stageCount(parts), v, debris: [], fx: [], smoke: [], t: 0, launched: false, throttle: 1, sas: 'hold', warp: 0, maxAlt: 0, reachedSpace: false, msgs: [], cam: 1, landedT: 0, over: false };
   setSas('hold');
-  paused = false; mapView = false; mode = 'flight';
+  setPaused(false); mapView = false; $('fMap').classList.remove('on'); mode = 'flight';
   $('build').classList.add('hide'); $('flight').classList.remove('hide');
   $('stageBtn').textContent = 'KALKIŞ';
   fResize(); updateWarpBtn(); updateThrottle();
@@ -867,8 +943,9 @@ function backToBuild() {
 }
 
 function ignite(v) {
-  const A = analyze(v.parts), ready = readySegs(v.parts, A);
-  for (const p of v.parts) if (P[p.t].th && ready.has(A.seg[p.id])) p.on = true;
+  v.A = null;
+  const A = vCache(v);
+  for (const p of v.parts) if (P[p.t].th && A.ready.has(A.seg[p.id])) p.on = true;
 }
 function doStage() {
   if (!F || F.v.dead || F.over) return;
@@ -881,7 +958,7 @@ function doStage() {
   for (const d of nd) {
     const list = subtreeOf(v.parts, d);
     const ids = new Set(list.map(p => p.id));
-    v.parts = v.parts.filter(p => !ids.has(p.id));
+    v.parts = v.parts.filter(p => !ids.has(p.id)); v.A = null;
     // enkaz: aynı konum ve hızla, biraz itilerek
     const deb = { parts: list.map(p => Object.assign({}, p, { on: false })), x: v.x, y: v.y, vx: v.vx, vy: v.vy, a: v.a, w: 0, cx: com.x, cy: com.y, dead: false };
     const kick = P[d.t].kind === 'rdec' ? 3 : 1.5;
@@ -908,6 +985,18 @@ function toggleChute() {
 }
 
 // --- fizik ---
+// kademe analizi her adımda değil, yalnızca kademe değişince hesaplanır
+function vCache(v) {
+  if (v.A) return v.A;
+  const A = analyze(v.parts);
+  A.ready = readySegs(v.parts, A);
+  A.tanks = {};
+  for (const p of v.parts) if (P[p.t].kind === 'tank') (A.tanks[A.seg[p.id]] = A.tanks[A.seg[p.id]] || []).push(p);
+  A.shield = v.parts.some(p => P[p.t].shield);
+  A.capsOnly = !v.parts.some(p => { const k = P[p.t].kind; return k === 'tank' || k === 'engine' || k === 'srb'; });
+  A.stages = stageCount(v.parts);
+  return (v.A = A);
+}
 function step(v, dt, ctl) {
   const r = Math.hypot(v.x, v.y), h = r - R;
   const upx = v.x / r, upy = v.y / r;
@@ -917,9 +1006,9 @@ function step(v, dt, ctl) {
   let thrust = 0;
   const pres = clamp(rho(h) / RHO0, 0, 1);
   if (!v.dead) {
-    const A = analyze(v.parts);
+    const A = vCache(v);
     const pool = {}; // kademe başına sıvı yakıt
-    for (const p of v.parts) if (P[p.t].kind === 'tank') pool[A.seg[p.id]] = (pool[A.seg[p.id]] || 0) + p.f;
+    for (const s in A.tanks) { let t = 0; for (const p of A.tanks[s]) t += p.f; pool[s] = t; }
     for (const e of v.parts) {
       const d = P[e.t]; e.burn = 0; if (!e.on || !d.th) continue;
       const thr = d.solid ? 1 : (ctl ? ctl.throttle : 0);
@@ -931,7 +1020,7 @@ function step(v, dt, ctl) {
       else {
         const s = A.seg[e.id]; if (!(pool[s] > 1e-6)) continue;
         // kademedeki tanklardan orantılı çek
-        const tanks = v.parts.filter(p => P[p.t].kind === 'tank' && A.seg[p.id] === s && p.f > 0);
+        const tanks = A.tanks[s].filter(p => p.f > 0);
         const tot = tanks.reduce((a, p) => a + p.f, 0); const use = Math.min(need, tot);
         for (const t of tanks) t.f -= use * t.f / tot;
         pool[s] -= use;
@@ -953,15 +1042,19 @@ function step(v, dt, ctl) {
     let cda = ae.cd * ae.A;
     // geri geri gidiyorsa (ısı kalkanı önde) küt yüzey: sürüklenme büyük
     const back = Math.cos(v.a - Math.atan2(v.vx, v.vy)) < 0;
+    v.back = back;
     if (back) cda = Math.max(cda, 1.2 * ae.A);
     if (v.chute) { const n = v.parts.reduce((s, p) => s + (P[p.t].chute || 0), 0); cda += 300 * n; }
     const D = 0.5 * rh * sp * sp * cda;
     fx -= v.vx / sp * D; fy -= v.vy / sp * D;
     v.q = 0.5 * rh * sp * sp;
-    // ısınma
-    const shield = v.parts.some(p => P[p.t].shield) ? 0.15 : 1;
-    v.heat = Math.max(0, v.heat + (rh * sp * sp * sp / 2e7 * shield - 3) * dt);
-  } else { v.q = 0; v.heat = Math.max(0, v.heat - 3 * dt); }
+    // ısınma (Sutton-Graves gibi: √yoğunluk × hız³). Isı kalkanı yalnızca öndeyse (ters yön) korur.
+    const A2 = vCache(v);
+    const prot = A2.shield && back ? 0.12 : 1;
+    const hv = Math.max(0, sp - 900); // ~900 m/sn altında ısınma önemsiz
+    v.flux = Math.sqrt(rh) * hv * hv * hv / 2.5e6 * prot;
+    v.heat = Math.max(0, v.heat + (v.flux - 20) * dt);
+  } else { v.q = 0; v.flux = 0; v.heat = Math.max(0, v.heat - 20 * dt); }
   v.vx += fx / m * dt; v.vy += fy / m * dt;
   v.x += v.vx * dt; v.y += v.vy * dt;
   // dönme
@@ -977,11 +1070,13 @@ function step(v, dt, ctl) {
       let d = Math.atan2(-v.vx, -v.vy) - v.a; d = Math.atan2(Math.sin(d), Math.cos(d));
       target = clamp(d * 1.5, -1.5, 1.5); v.w = target;
     } else if (!ctl.turn && v.parts.some(p => P[p.t].ctrl)) {
-      let want = null;
-      if (ctl.sas === 'hold') target = 0;
-      if ((ctl.sas === 'pro' || ctl.sas === 'retro') && sp > 1) { want = Math.atan2(v.vx, v.vy) + (ctl.sas === 'retro' ? Math.PI : 0); }
+      let want = null, mode = ctl.sas;
+      // motorsuz kapsül havada kendiliğinden ısı kalkanını öne çevirir (gerçek kapsüller gibi)
+      if (vCache(v).capsOnly && rh > 0.002 && mode === 'hold') mode = 'retro';
+      if (mode === 'hold') target = 0;
+      if ((mode === 'pro' || mode === 'retro') && sp > 1) { want = Math.atan2(v.vx, v.vy) + (mode === 'retro' ? Math.PI : 0); }
       if (want != null) { let d = want - v.a; d = Math.atan2(Math.sin(d), Math.cos(d)); target = clamp(d * 2, -rate, rate); }
-      if (ctl.sas === 'free') target = v.w;
+      if (mode === 'free') target = v.w;
     }
     v.w += clamp(target - v.w, -rate * 2 * dt, rate * 2 * dt);
   }
@@ -1093,13 +1188,15 @@ function updateFlight(dtReal) {
       const lim = (v.parts.some(p => P[p.t].kind === 'fin') ? 40 : 30) * Math.PI / 180;
       if (aoa > lim) { crash('Hızlı giderken roketi fazla yana yatırdın. Hava basıncı roketi kırdı. Alçakta yavaş yavaş dön.'); break; }
     }
-    if (v.heat > 100) { crash('Sürtünme ısısı çok yükseldi ve roket yandı. Isı kalkanı kullan ya da daha yavaş gir.'); break; }
+    if (v.heat > 100) { crash(vCache(v).shield ? 'Sürtünme ısısı roketi yaktı. Isı kalkanı önde değildi: dönüşte "Ters yön" düğmesine bas.' : 'Sürtünme ısısı roketi yaktı. Kapsülün altına ısı kalkanı tak ve dönüşte "Ters yön" ile kalkanı öne çevir.'); break; }
+    if (v.heat > 45 && !F.heatWarn) { F.heatWarn = true; toast(vCache(v).shield ? 'Isınıyorsun! Isı kalkanını öne çevir: Ters yön' : 'Isınıyorsun! Isı kalkanın yok, yavaşla.', 3.5); }
     // görevler
     if (h > 5000) complete('m1');
     if (h > ATM) { F.reachedSpace = true; complete('m2'); }
     const o = orbitOf(v.x, v.y, v.vx, v.vy);
     if (o.pe > ATM && o.e < 1) complete('m3');
     if (o.ap > 1e6 && o.e < 1 && h > ATM) complete('m5');
+    if (o.pe > ATM && o.e < 1 && v.parts.some(p => P[p.t].kind === 'sat')) complete('m6');
     if (h < -50) { crash('Yere çarptın.'); break; }
   }
   for (const d of F.debris) for (let i = 0; i < Math.min(steps, 200); i++) debrisStep(d, DT * steps / Math.min(steps, 200));
@@ -1445,34 +1542,71 @@ function renderMap(g) {
   g.fillStyle = '#a9bde0'; g.font = '13px system-ui'; g.fillText('Harita · M ile kapat · kesikli çizgi atmosferin sınırı (50 km)', 12, fH - 14);
   drawHud();
 }
+let hudT = 0;
 function drawHud() {
   const v = F.v, r = Math.hypot(v.x, v.y), h = r - R;
   const sp = Math.hypot(v.vx, v.vy), up = { x: v.x / r, y: v.y / r };
+  const phi = Math.atan2(up.x, up.y);
+  drawGauge(v, phi, sp);
+  const now = performance.now();
+  if (now - hudT < 100) return; // yazılar saniyede 10 kez yenilenir
+  hudT = now;
   const vr = v.vx * up.x + v.vy * up.y;
   const o = orbitOf(v.x, v.y, v.vx, v.vy);
-  // aktif kademe yakıtı
-  const A = analyze(v.parts), ready = readySegs(v.parts, A);
-  let f = 0, fm = 0; for (const p of v.parts) if (ready.has(A.seg[p.id]) && P[p.t].fuel) { f += p.f; fm += P[p.t].fuel; }
-  const pitch = 90 - Math.abs(Math.atan2(Math.sin(v.a - Math.atan2(up.x, up.y)), Math.cos(v.a - Math.atan2(up.x, up.y)))) * 180 / Math.PI;
+  const A = vCache(v);
+  let f = 0, fm = 0; for (const p of v.parts) if (A.ready.has(A.seg[p.id]) && P[p.t].fuel) { f += p.f; fm += P[p.t].fuel; }
+  const pitch = 90 - Math.abs(Math.atan2(Math.sin(v.a - phi), Math.cos(v.a - phi))) * 180 / Math.PI;
   const twr = (v.thrust || 0) / (vMass(v) * 1000 * MU / (r * r));
-  $('hud').innerHTML =
-    'Yükseklik: <b>' + fmtD(Math.max(0, h)) + '</b><br>' +
-    'Hız: <b>' + nf(sp) + ' m/sn</b> <span style="color:var(--mut)">(dikey ' + nf(vr) + ')</span><br>' +
-    'Ap: <b>' + (o.e < 1 && isFinite(o.ap) ? fmtD(o.ap) : 'kaçış') + '</b> · Pe: <b>' + fmtD(o.pe) + '</b><br>' +
-    'Ufka göre açı: <b>' + nf(pitch) + '°</b><br>' +
-    'Yakıt: <span class="bar"><i style="width:' + (fm ? f / fm * 100 : 0) + '%"></i></span> ' + (fm ? nf(f, 1) + ' t' : '-') + '<br>' +
-    'İtiş/ağırlık: <b>' + nf(twr, 2) + '</b>' + (v.heat > 5 ? '<br><span style="color:#ff9a6a">Isı: <span class="bar"><i style="width:' + clamp(v.heat, 0, 100) + '%;background:#ff5a2a"></i></span></span>' : '') +
-    (F.warp ? '<br><b>Zaman ×' + WARPS[F.warp] + '</b>' : '');
-  // pusula: roket yönü ve hız yönü
+  const set = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+  set('hAlt', fmtD(Math.max(0, h)));
+  set('hSpd', nf(sp) + ' m/sn');
+  set('hVs', (vr > 0 ? '+' : '') + nf(vr) + ' m/sn');
+  set('hAp', o.e < 1 && isFinite(o.ap) ? (o.ap > 0 ? fmtD(o.ap) : '—') : 'kaçış');
+  set('hPe', o.pe > 0 ? fmtD(o.pe) : '—');
+  $('hPe').style.color = o.pe > ATM ? 'var(--ok)' : '';
+  set('hPit', nf(pitch) + '°');
+  set('hTwr', nf(twr, 2));
+  $('hFuel').style.width = (fm ? f / fm * 100 : 0) + '%';
+  set('hFuelT', fm ? nf(f, 1) + ' t' : '—');
+  const ht = clamp(v.heat, 0, 100);
+  const hb = $('hHeat'); hb.style.width = ht + '%'; hb.style.background = ht > 60 ? '#ff4a3a' : ht > 30 ? '#ff9a3a' : '#7fb4ff';
+  set('hHeatT', nf(ht) + '%');
+  const left = A.stages, tot = F.stTotal || left;
+  set('hStage', (tot - left + 1) + ' / ' + tot);
+  set('hWarp', F.warp ? 'Zaman ×' + WARPS[F.warp] : '');
+  if (F.launched) { const t = 'KADEME' + (left > 1 ? '' : ''); const html = t + '<small>' + (left > 1 ? (left - 1) + ' kaldı' : 'son') + '</small>'; const sb = $('stageBtn'); if (sb.innerHTML !== html) sb.innerHTML = html; }
+}
+// pusula: ufuk, roket yönü, hız yönü (sarı) ve ters yön (×)
+function drawGauge(v, phi, sp) {
   const g = $('gauge').getContext('2d');
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 120, 120);
-  g.fillStyle = '#000a'; g.beginPath(); g.arc(60, 60, 56, 0, 7); g.fill();
-  g.fillStyle = '#2a5a9a'; g.beginPath(); g.arc(60, 60, 54, Math.PI, 0); g.fill();
-  g.fillStyle = '#6b4a2a'; g.beginPath(); g.arc(60, 60, 54, 0, Math.PI); g.fill();
-  const phi = Math.atan2(up.x, up.y);
+  g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 120, 120);
   const ra = v.a - phi;
-  g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.moveTo(60, 60); g.lineTo(60 + Math.sin(ra) * 44, 60 - Math.cos(ra) * 44); g.stroke();
-  if (sp > 2) { const va = Math.atan2(v.vx, v.vy) - phi; g.fillStyle = '#ffd23d'; g.beginPath(); g.arc(60 + Math.sin(va) * 44, 60 - Math.cos(va) * 44, 6, 0, 7); g.fill(); }
+  g.save(); g.beginPath(); g.arc(60, 60, 54, 0, 7); g.clip();
+  g.fillStyle = '#2b6cc4'; g.fillRect(0, 0, 120, 60); g.fillStyle = '#7a5230'; g.fillRect(0, 60, 120, 60);
+  const sk = g.createLinearGradient(0, 6, 0, 60); sk.addColorStop(0, '#174a8c'); sk.addColorStop(1, '#4f9be8'); g.fillStyle = sk; g.fillRect(0, 6, 120, 54);
+  const gr = g.createLinearGradient(0, 60, 0, 114); gr.addColorStop(0, '#9a6a3e'); gr.addColorStop(1, '#4a3018'); g.fillStyle = gr; g.fillRect(0, 60, 120, 54);
+  g.strokeStyle = '#ffffffcc'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(6, 60); g.lineTo(114, 60); g.stroke();
+  g.restore();
+  // açı çentikleri
+  g.strokeStyle = '#ffffff88'; g.lineWidth = 1;
+  for (let a = -90; a <= 90; a += 15) { const t = a * Math.PI / 180, r1 = a % 45 ? 49 : 45; g.beginPath(); g.moveTo(60 + Math.sin(t) * r1, 60 - Math.cos(t) * r1); g.lineTo(60 + Math.sin(t) * 54, 60 - Math.cos(t) * 54); g.stroke(); }
+  g.strokeStyle = '#0b1220'; g.lineWidth = 3; g.beginPath(); g.arc(60, 60, 55, 0, 7); g.stroke();
+  // hız yönü ve ters yön
+  if (sp > 2) {
+    const va = Math.atan2(v.vx, v.vy) - phi;
+    const px = 60 + Math.sin(va) * 40, py = 60 - Math.cos(va) * 40;
+    g.strokeStyle = '#ffd23d'; g.lineWidth = 2.5; g.beginPath(); g.arc(px, py, 6, 0, 7); g.stroke();
+    g.beginPath(); g.moveTo(px, py - 6); g.lineTo(px, py - 11); g.moveTo(px - 6, py); g.lineTo(px - 11, py); g.moveTo(px + 6, py); g.lineTo(px + 11, py); g.stroke();
+    const qx = 60 - Math.sin(va) * 40, qy = 60 + Math.cos(va) * 40;
+    g.beginPath(); g.moveTo(qx - 5, qy - 5); g.lineTo(qx + 5, qy + 5); g.moveTo(qx + 5, qy - 5); g.lineTo(qx - 5, qy + 5); g.stroke();
+  }
+  // roket
+  g.save(); g.translate(60, 60); g.rotate(ra);
+  g.fillStyle = '#fff'; g.strokeStyle = '#0b1220'; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(0, -34); g.lineTo(5, -22); g.lineTo(5, 10); g.lineTo(-5, 10); g.lineTo(-5, -22); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#ff7a2f'; g.beginPath(); g.moveTo(-5, 2); g.lineTo(-10, 12); g.lineTo(-5, 10); g.fill(); g.beginPath(); g.moveTo(5, 2); g.lineTo(10, 12); g.lineTo(5, 10); g.fill();
+  g.restore();
+  g.fillStyle = '#0b1220'; g.beginPath(); g.arc(60, 60, 3, 0, 7); g.fill();
 }
 
 // ================= KONTROLLER =================
@@ -1486,13 +1620,14 @@ bindHold('tL', 'L'); bindHold('tR', 'R'); bindHold('thU', 'U'); bindHold('thD', 
 $('stageBtn').addEventListener('pointerdown', e => { e.preventDefault(); doStage(); });
 $('chuteBtn').onclick = toggleChute;
 $('fMap').onclick = () => { mapView = !mapView; $('fMap').classList.toggle('on', mapView); };
-$('fPause').onclick = () => { paused = !paused; $('fPause').classList.toggle('on', paused); };
-$('fBack').onclick = () => { if (F && !F.over && F.launched) { paused = true; openModal('<h2>Garaja dön</h2><p>Bu uçuş bitecek. Emin misin?</p><div class="row"><button id="bNo">Uçuşa devam</button><button class="acc" id="bYes">Garaja dön</button></div>', () => { $('bNo').onclick = () => { closeModal(); paused = false; }; $('bYes').onclick = backToBuild; }); } else backToBuild(); };
+function setPaused(p) { paused = p; $('fPause').classList.toggle('on', paused); $('fPause').querySelector('span').textContent = paused ? 'Devam' : 'Duraklat'; $('pauseTxt').classList.toggle('hide', !paused || !!(F && F.over)); }
+$('fPause').onclick = () => setPaused(!paused);
+$('fBack').onclick = () => { if (F && !F.over && F.launched) { setPaused(true); openModal('<h2>Garaja dön</h2><p>Bu uçuş bitecek. Emin misin?</p><div class="row"><button id="bNo">Uçuşa devam</button><button class="acc" id="bYes">Garaja dön</button></div>', () => { $('bNo').onclick = () => { closeModal(); setPaused(false); }; $('bYes').onclick = backToBuild; }); } else backToBuild(); };
 $('fWarpU').onclick = () => setWarp(1);
 $('fWarpD').onclick = () => setWarp(-1);
 function setWarp(d) { if (!F) return; F.warp = clamp(F.warp + d, 0, WARPS.length - 1); updateWarpBtn(); }
 function updateWarpBtn() { $('fWarp').textContent = (F ? WARPS[F.warp] : 1) + '×'; }
-function updateThrottle() { if (F) $('thV').style.height = F.throttle * 100 + '%'; }
+function updateThrottle() { if (F) { $('thV').style.height = F.throttle * 100 + '%'; const t = String(Math.round(F.throttle * 100)); if ($('thT').textContent !== t) $('thT').textContent = t; } }
 function setSas(s) { if (F) F.sas = s; for (const b of $('sas').querySelectorAll('button')) b.classList.toggle('on', b.dataset.s === s); }
 $('sas').addEventListener('click', e => { const s = e.target.dataset.s; if (s) setSas(s); });
 $('bLaunch').onclick = startFlight;
@@ -1514,7 +1649,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyG') setSas('retro');
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; for (const k in hold) hold[k] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; for (const k in hold) hold[k] = false; if (mode === 'flight' && F && F.launched && !F.over) setPaused(true); });
 fcv.addEventListener('wheel', e => { if (F) F.cam = clamp(F.cam * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 0.2, 6); }, { passive: true });
 
 let toastT = 0;
@@ -1566,7 +1701,7 @@ bResize(); renderPalette(); refreshBuild();
 requestAnimationFrame(loop);
 
 // test ve denge için
-window.__rm = { get F() { return F; }, get parts() { return parts; }, tpl, set parts(v) { parts = v; refreshBuild(); }, save: () => save, stats, startFlight, doStage, orbitOf, R, setSas, unlock: () => { save.done.m2 = save.done.m3 = true; store(); renderPalette(); } };
+window.__rm = { get F() { return F; }, tick: (dt, n) => { for (let i = 0; i < n && F && !F.over; i++) updateFlight(dt); }, get parts() { return parts; }, tpl, set parts(v) { parts = v; refreshBuild(); }, save: () => save, stats, startFlight, doStage, orbitOf, R, setSas, unlock: () => { save.done.m2 = save.done.m3 = true; store(); renderPalette(); } };
 }
 </script>
 </body>
