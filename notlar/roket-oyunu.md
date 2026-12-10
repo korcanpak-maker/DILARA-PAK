@@ -122,7 +122,7 @@ Gökyüzünün rengi yükseldikçe maviden laciverte, sonra siyaha döner, yıld
 - [x] Ses efektleri (aç/kapat düğmesi)
 - [x] Patlama, alev, duman efektleri
 - [ ] Kostümler (renk / desen)
-- [ ] Ana menü ve "Nasıl oynanır?" ekranı
+- [x] Ana menü ve "Nasıl oynanır?" ekranı
 - [ ] Telefonda ve bilgisayarda test
 - [ ] Oyunu yayınla (link ile paylaşılabilir)
 
