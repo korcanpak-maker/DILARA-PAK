@@ -244,7 +244,7 @@ function credText(items) {
 function showCreds(title, items, to) {
   const text = credText(items);
   modal(mhead(title) + `<div class="cred">${items.map(i => `<div>${esc(i.label)}: <code>${esc(i.login)}</code> · şifre <code>${esc(i.password)}</code></div>`).join('')}</div>
-   <p class="mut" style="margin-top:10px">Bu şifreler bir daha gösterilmez. WhatsApp ile gönderin ya da not alın.</p>
+   <p class="mut" style="margin-top:10px">Güvenlik için bu şifreler bir daha gösterilmez; WhatsApp ile gönderin ya da not alın. Unutulursa sorun değil: öğrenci kartında “Bilgileri düzenle · şifre sıfırla” ile (öğretmende Öğretmenler sayfasında) yeni şifre verilir.</p>
    <div class="row">${to?.phone ? `<a class="btn wa" href="${waUrl(to.phone, text)}" target="_blank" rel="noopener" data-act="credSent" data-uid="${to.id || ''}">${esc(first(to.name))}’e WhatsApp’tan gönder</a>` : ''}<button class="btn ghost" data-act="close">Tamam</button></div>`, { close: route });
   WA = [{ user_id: to?.id, text, kind: 'sifre' }];
 }
