@@ -67,6 +67,16 @@ button:disabled{opacity:.45;cursor:default}
 .mis small{color:var(--mut)}
 .era{padding:8px 10px;border-radius:10px;background:#ffffff0d;margin:6px 0}
 .era.lock{opacity:.55}
+.box h3{margin:14px 0 4px;font:700 15px "Exo 2",Inter,sans-serif;color:var(--mut);text-transform:uppercase;letter-spacing:.6px}
+.shi{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}
+.shi small{color:var(--mut)}
+.shi button{flex:none;min-width:96px}
+.shi.lock{opacity:.55}
+.shi.foc{background:#2f6bff22;border-radius:10px;padding:9px 8px}
+.shi .own{flex:none;color:var(--ok);font-weight:700}
+#btop .shop{background:linear-gradient(180deg,#ffc23d,#ff9d2f);color:#2a1600;border-color:transparent;font-weight:700}
+#refBtn{position:relative}
+#refBtn em{position:absolute;right:-4px;top:-4px;font-style:normal;font-size:11px;font-weight:700;background:var(--ok);color:#06210f;border-radius:9px;min-width:18px;height:18px;line-height:18px;padding:0 4px}
 kbd{background:#ffffff22;border-radius:4px;padding:0 5px;font:inherit;font-size:13px}
 /* ---- UÇUŞ ---- */
 #flight{position:fixed;inset:0}
@@ -125,6 +135,7 @@ kbd{background:#ffffff22;border-radius:4px;padding:0 5px;font:inherit;font-size:
  #hud .meter{grid-template-columns:36px 1fr 44px}
  #ftop{max-width:50%}
  .fb{width:54px;height:54px}
+ #fr #refBtn{position:absolute;right:12px;bottom:calc(100% + 12px)}
  #sas{left:auto;right:8px;top:108px;bottom:auto;transform:none;flex-direction:column}
  #sas button{font-size:12px;padding:5px 7px;min-height:32px}
  #btop{gap:5px;padding:6px}
@@ -143,6 +154,7 @@ kbd{background:#ffffff22;border-radius:4px;padding:0 5px;font:inherit;font-size:
     <button id="bMis">Görevler</button>
     <button id="bSym" class="on" title="Yan parçalar iki tarafa birden takılır">Simetri: 2</button>
     <button id="bClear">Temizle</button>
+    <button id="bShop" class="shop">Mağaza</button>
     <button id="bHelp">Nasıl oynanır?</button>
     <span class="sp"></span>
     <button id="bLaunch" class="acc">Fırlat</button>
@@ -189,6 +201,7 @@ kbd{background:#ffffff22;border-radius:4px;padding:0 5px;font:inherit;font-size:
   <div id="fr">
     <button class="fb" id="chuteBtn" title="Paraşüt (P)" aria-label="Paraşüt"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 7 0 0 1 18 0z"/><path d="M3 11l9 9 9-9M8 11l4 9 4-9"/></svg></button>
     <div class="thr"><button id="thU" title="Gaz arttır (W)">+</button><div class="tv"><b id="thT">100</b><i id="thV"></i></div><button id="thD" title="Gaz azalt (S)">−</button></div>
+    <button class="fb" id="refBtn" title="Yakıt ikmali (F)" aria-label="Yakıt ikmali"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/><path d="M7 8h4"/></svg><em id="refN">0</em></button>
     <button id="stageBtn">KALKIŞ</button>
   </div>
   <div id="toast"></div>
@@ -279,12 +292,90 @@ for (const p of save.parts) uid = Math.max(uid, p.id + 1);
 const MISSIONS = [
   { id: 'm1', name: 'İlk uçuş', desc: '5 km yüksekliğe çık.', reward: null },
   { id: 'm2', name: 'Uzayın kıyısı', desc: 'Atmosferin bittiği 50 km\'yi geç.', reward: 2 },
-  { id: 'm3', name: 'Yörüngeye otur', desc: 'En alçak noktan (Pe) 50 km\'nin üstünde olsun.', reward: 3 },
+  { id: 'm3', name: 'Yörüngeye otur', desc: 'En alçak noktan (Pe) 50 km\'nin üstünde olsun.', reward: null, gift: 2 },
   { id: 'm4', name: 'Eve dönüş', desc: 'Uzaya çıktıktan sonra kapsülle yere 10 m/sn\'den yavaş in.', reward: null },
-  { id: 'm5', name: 'Yüksek yörünge', desc: 'En yüksek noktan (Ap) 1.000 km\'yi geçsin.', reward: null },
+  { id: 'm5', name: 'Yüksek yörünge', desc: 'En yüksek noktan (Ap) 1.000 km\'yi geçsin.', reward: null, gift: 1 },
   { id: 'm6', name: 'Uydu taşı', desc: 'Bir uyduyu yörüngeye oturt (Pe 50 km\'nin üstünde).', reward: null },
 ];
-function eraOpen(e) { if (e === 1) return true; if (e === 2) return !!save.done.m2; if (e === 3) return !!save.done.m3; return false; }
+function eraOpen(e) { if (e === 1) return true; if (e === 2) return !!save.done.m2; if (e === 3) return owned('donem3'); return false; }
+
+// ================= MAĞAZA =================
+// Her şey ayrı ayrı alınır: dönem paketleri, sıralı geliştirmeler, ihtiyaç anında yakıt ikmali.
+// Uygulamada (Capacitor + cordova-plugin-purchase) App Store / Google Play ödemesi kullanılır.
+// Tarayıcıda gerçek ödeme yoktur: "deneme modu" alımı yalnız bu cihazda kaydeder.
+const SKU_PREFIX = 'roketmuhendisi.';
+const PRODUCTS = [
+  { id: 'donem3', grp: 'donem', name: 'Ay yarışı paketi', desc: 'Saturn V tipi dev roketler: büyük kapsül, büyük tanklar, F-1 ve J-2 tipi motorlar, 3\'lü motor tabanı.', price: '79,99 ₺' },
+  { id: 'donem4', grp: 'donem', name: 'Uzay mekiği paketi', desc: 'Kanatlı, yeniden kullanılan uzay aracı.', soon: true },
+  { id: 'donem5', grp: 'donem', name: 'Geri dönen roketler paketi', desc: 'İlk kademesi geri gelip inen roketler.', soon: true },
+  { id: 'donem6', grp: 'donem', name: 'Yıldız gemisi paketi', desc: 'Tamamen yeniden kullanılan dev roketler.', soon: true },
+  { id: 'motor1', grp: 'gel', name: 'Motor verimi I', desc: 'Sıvı yakıtlı motorlar %5 daha az yakıt harcar.', price: '24,99 ₺' },
+  { id: 'motor2', grp: 'gel', need: 'motor1', name: 'Motor verimi II', desc: 'Toplam %10 daha az yakıt.', price: '34,99 ₺' },
+  { id: 'motor3', grp: 'gel', need: 'motor2', name: 'Motor verimi III', desc: 'Toplam %15 daha az yakıt.', price: '44,99 ₺' },
+  { id: 'hafif1', grp: 'gel', name: 'Hafif tank I', desc: 'Tankların boş ağırlığı %15 azalır.', price: '24,99 ₺' },
+  { id: 'hafif2', grp: 'gel', need: 'hafif1', name: 'Hafif tank II', desc: 'Toplam %30 daha hafif tanklar.', price: '34,99 ₺' },
+  { id: 'rcs2', grp: 'gel', name: 'Güçlü RCS', desc: 'Yan iticiler %70 daha güçlü ve daha az yakıt harcar.', price: '19,99 ₺' },
+  { id: 'kalkan2', grp: 'gel', name: 'Gelişmiş ısı kalkanı', desc: 'Kalkan ısıyı iki kat daha iyi tutar. Dik girişlerde bile güvende.', price: '19,99 ₺' },
+  { id: 'ikmal3', grp: 'ihtiyac', cons: 3, name: '3 yakıt ikmali', desc: 'Uçuşta yakıtın bitince bir dokunuşla tüm tanklar dolar.', price: '14,99 ₺' },
+  { id: 'ikmal10', grp: 'ihtiyac', cons: 10, name: '10 yakıt ikmali', desc: 'Daha ucuza 10 ikmal.', price: '39,99 ₺' },
+];
+const PR = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
+if (!save.owned) save.owned = {};
+if (!(save.refuel >= 0)) save.refuel = 0;
+function owned(id) { return !!save.owned[id]; }
+const U = {}; // geliştirme çarpanları
+function calcUpg() {
+  U.fuel = 1 - 0.05 * (owned('motor1') + owned('motor2') + owned('motor3')); // sıvı yakıt tüketimi
+  U.tank = 1 - 0.15 * (owned('hafif1') + owned('hafif2'));                   // tank boş kütlesi
+  U.rcs = owned('rcs2') ? 1.7 : 1; U.rcsUse = owned('rcs2') ? 0.7 : 1;
+  U.shield = owned('kalkan2') ? 0.06 : 0.12;
+}
+calcUpg();
+const dryOf = d => d.kind === 'tank' ? d.dry * U.tank : d.dry;
+function grant(id) {
+  const p = PR[id]; if (!p) return;
+  if (p.cons) save.refuel += p.cons; else save.owned[id] = true;
+  store(); calcUpg();
+  if (typeof renderPalette === 'function') { renderPalette(); refreshBuild(); }
+  if (typeof updateRefuel === 'function') updateRefuel();
+}
+const Shop = {
+  native: null, prices: {},
+  init() {
+    const CP = window.CdvPurchase; if (this.native || !CP || !CP.store) return;
+    const plat = window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'android' ? CP.Platform.GOOGLE_PLAY : CP.Platform.APPLE_APPSTORE;
+    const st = CP.store; this.native = st;
+    st.register(PRODUCTS.filter(p => !p.soon).map(p => ({ id: SKU_PREFIX + p.id, platform: plat, type: p.cons ? CP.ProductType.CONSUMABLE : CP.ProductType.NON_CONSUMABLE })));
+    st.when().approved(t => t.verify()).verified(r => r.finish()).finished(t => { for (const q of t.products) grant(q.id.replace(SKU_PREFIX, '')); })
+      .productUpdated(pp => { const o = pp.pricing; if (o) this.prices[pp.id.replace(SKU_PREFIX, '')] = o.price; });
+    st.initialize([plat]);
+  },
+  price(id) { return this.prices[id] || PR[id].price; },
+  buy(id) {
+    if (this.native) { const pp = this.native.get(SKU_PREFIX + id); const o = pp && pp.getOffer(); if (o) o.order(); else showModalMsg('Mağazaya şu an ulaşılamıyor. Biraz sonra tekrar dene.'); return; }
+    openModal('<h2>Deneme modu</h2><p>Bu tarayıcı sürümünde gerçek ödeme alınmaz. Uygulamada bu adım App Store ya da Google Play ödeme ekranıdır.</p><p><b>' + esc(PR[id].name) + '</b> · ' + esc(this.price(id)) + '</p><div class="row"><button data-close>Vazgeç</button><button class="acc" id="shOk">Deneme olarak al</button></div>', () => {
+      $('shOk').onclick = () => { grant(id); toast2(PR[id].name + ' alındı.'); if (mode === 'build') openShop(); else closeModal(); };
+    });
+  },
+  restore() { if (this.native) { this.native.restorePurchases(); toast2('Satın alımlar geri yükleniyor…'); } else showModalMsg('Deneme modunda satın alımlar bu cihazda saklanır.'); },
+};
+function openShop(focus) {
+  if (mode === 'flight' && F && !paused) { setPaused(true); F.modalPause = true; }
+  const row = p => {
+    const has = !p.cons && owned(p.id), lockNeed = p.need && !owned(p.need);
+    const btn = p.soon ? '<small>Yakında</small>' : has ? '<span class="own">Sende</span>' : lockNeed ? '<small>Önce ' + esc(PR[p.need].name) + '</small>' : '<button class="acc" data-buy="' + p.id + '">' + esc(Shop.price(p.id)) + '</button>';
+    return '<div class="shi' + (has ? ' has' : '') + (p.soon || lockNeed ? ' lock' : '') + (focus === p.id ? ' foc' : '') + '"><div><b>' + esc(p.name) + '</b><br><small>' + esc(p.desc) + '</small></div>' + btn + '</div>';
+  };
+  const sec = (g, t) => '<h3>' + t + '</h3>' + PRODUCTS.filter(p => p.grp === g).map(row).join('');
+  openModal('<h2>Mağaza</h2><p style="color:var(--mut)">Her paket ve geliştirme ayrı ayrı alınır. İhtiyacın olanı seç.</p>' +
+    sec('donem', 'Dönem paketleri') + sec('gel', 'Geliştirmeler') + sec('ihtiyac', 'İhtiyaç anında') +
+    '<p style="color:var(--mut)">Elindeki yakıt ikmali: <b>' + save.refuel + '</b>' + (Shop.native ? '' : ' · Deneme modu: gerçek ödeme alınmaz.') + '</p>' +
+    '<div class="row"><button id="shRe">Satın alımları geri yükle</button><button data-close>Kapat</button></div>', () => {
+    for (const b of $('mbox').querySelectorAll('[data-buy]')) b.onclick = () => Shop.buy(b.dataset.buy);
+    $('shRe').onclick = () => Shop.restore();
+    const f = $('mbox').querySelector('.foc'); if (f) f.scrollIntoView({ block: 'center' });
+  });
+}
 
 // ================= ROKET YAPISI =================
 // Her parça: {id, t (tür), x, y (merkez, metre, y aşağı), par (ebeveyn id), at (ebeveynin düğümü), pn (kendi düğümü), sym (eş parça id)}
@@ -408,7 +499,7 @@ function stats(ps) {
   const A = analyze(ps);
   const ready = readySegs(ps, A);
   for (const p of ps) {
-    const d = P[p.t]; m += d.dry + (d.fuel || 0) + (d.mono || 0); fuel += d.fuel || 0;
+    const d = P[p.t]; m += dryOf(d) + (d.fuel || 0) + (d.mono || 0); fuel += d.fuel || 0;
     if (d.th && ready.has(A.seg[p.id])) { th += d.th * d.isp[0] / d.isp[1]; thv += d.th; }
   }
   return { m, th, thv, fuel, twr: th / (m * G0), dv: deltaV(ps) };
@@ -439,12 +530,12 @@ function deltaV(ps0) {
     const eng = ps.filter(p => P[p.t].th && ready.has(A.seg[p.id]));
     if (eng.length) {
       let F = 0, flow = 0;
-      for (const e of eng) { F += P[e.t].th; flow += P[e.t].th / P[e.t].isp[1]; }
+      for (const e of eng) { F += P[e.t].th; flow += P[e.t].th / P[e.t].isp[1] * (P[e.t].solid ? 1 : U.fuel); }
       const isp = F / flow;
       const segs = new Set(eng.map(e => A.seg[e.id]));
       let burn = 0;
       for (const p of ps) if (segs.has(A.seg[p.id]) && (P[p.t].kind === 'tank' || P[p.t].kind === 'srb')) { burn += p.f; p.f = 0; }
-      const m0 = ps.reduce((s, p) => s + P[p.t].dry + p.f, 0) + burn;
+      const m0 = ps.reduce((s, p) => s + dryOf(P[p.t]) + p.f, 0) + burn;
       if (burn > 0) total += isp * G0 * Math.log(m0 / (m0 - burn));
     }
     const nd = nextDecouplers(ps, A);
@@ -797,13 +888,17 @@ function tapAdd(t) {
   const list = [{ id: uid++, t, x: best.x, y: best.y - best.m.y, side: 1 }];
   attachDragged({ list }, { q: best.q, at: best.at, pn: best.m.n, x: best.x, y: best.y - best.m.y });
 }
+function lockedEra(e, what) {
+  if (e === 3) openModal('<p>' + esc(what) + ', <b>Ay yarışı paketi</b> ile açılır.</p><div class="row"><button data-close>Kapat</button><button class="acc" id="goShop">Mağazada gör</button></div>', () => { $('goShop').onclick = () => openShop('donem3'); });
+  else showModalMsg(what + ' kilitli. ' + ERAS[e - 1].name + ' dönemini açmak için Görevler\'e bak.');
+}
 function toast2(s) { if (mode === 'build') showModalMsg(s); else toast(s); }
 function showModalMsg(s) { openModal('<p>' + esc(s) + '</p><div class="row"><button data-close>Tamam</button></div>'); }
 
 $('plist').addEventListener('pointerdown', e => {
   const it = e.target.closest('.pi'); if (!it) return;
   const def = P[it.dataset.p];
-  if (!eraOpen(def.era)) { showModalMsg(def.name + ' kilitli. ' + ERAS[def.era - 1].name + ' dönemini açmak için Görevler\'e bak.'); return; }
+  if (!eraOpen(def.era)) { lockedEra(def.era, def.name); return; }
   startDrag([{ id: uid++, t: def.id, x: 0, y: 0, side: 1 }], e.clientX, e.clientY, true);
 });
 $('bwrap').addEventListener('pointerdown', e => {
@@ -890,15 +985,16 @@ const TEMPLATES = [
 $('bTpl').onclick = () => openModal('<h2>Hazır roketler</h2>' + TEMPLATES.map(t => {
   const open = eraOpen(t.era);
   return '<div class="era' + (open ? '' : ' lock') + '"><b>' + esc(t.name) + '</b> · ' + esc(ERAS[t.era - 1].name) + '<br><small>' + esc(t.desc) + '</small><br>' +
-    (open ? '<button data-t="' + t.id + '" style="margin-top:6px">Bunu kullan</button>' : '<small>Kilitli</small>') + '</div>';
+    (open ? '<button data-t="' + t.id + '" style="margin-top:6px">Bunu kullan</button>' : t.era === 3 ? '<button data-shop style="margin-top:6px">Mağazada aç</button>' : '<small>Kilitli: Görevler\'e bak</small>') + '</div>';
 }).join('') + '<p style="color:var(--mut)">Seçince mevcut roketin yerine geçer.</p><div class="row"><button data-close>Kapat</button></div>', () => {
+  const sb = $('mbox').querySelector('[data-shop]'); if (sb) sb.onclick = () => openShop('donem3');
   for (const b of $('mbox').querySelectorAll('[data-t]')) b.onclick = () => { parts = tpl(b.dataset.t); for (const p of parts) uid = Math.max(uid, p.id + 1); bZoom = 1; closeModal(); refreshBuild(); };
 });
 $('bMis').onclick = showMissions;
 function showMissions() {
   openModal('<h2>Görevler</h2>' + MISSIONS.map(m => '<div class="mis' + (save.done[m.id] ? ' done' : '') + '"><i>' + (save.done[m.id] ? '✓' : '') + '</i><div><b>' + esc(m.name) + '</b><br><small>' + esc(m.desc) +
-    (m.reward ? ' Ödül: ' + esc(ERAS[m.reward - 1].name) + ' dönemi açılır.' : '') + '</small></div></div>').join('') +
-    '<h2 style="margin-top:16px">Dönemler</h2>' + ERAS.map(e => '<div class="era' + (eraOpen(e.id) ? '' : ' lock') + '"><b>' + esc(e.name) + '</b> <small>' + e.yrs + (e.soon ? ' · yakında' : eraOpen(e.id) ? ' · açık' : ' · kilitli') + '</small><br><small>' + esc(e.desc) + '</small></div>').join('') +
+    (m.reward ? ' Ödül: ' + esc(ERAS[m.reward - 1].name) + ' dönemi açılır.' : '') + (m.gift ? ' Ödül: ' + m.gift + ' yakıt ikmali.' : '') + '</small></div></div>').join('') +
+    '<h2 style="margin-top:16px">Dönemler</h2>' + ERAS.map(e => '<div class="era' + (eraOpen(e.id) ? '' : ' lock') + '"><b>' + esc(e.name) + '</b> <small>' + e.yrs + (e.soon ? ' · yakında' : eraOpen(e.id) ? ' · açık' : e.id === 3 ? ' · mağazada' : ' · kilitli') + '</small><br><small>' + esc(e.desc) + '</small></div>').join('') +
     '<div class="row"><button data-close>Kapat</button></div>');
 }
 $('bHelp').onclick = () => openModal('<h2>Nasıl oynanır?</h2>' +
@@ -908,6 +1004,7 @@ $('bHelp').onclick = () => openModal('<h2>Nasıl oynanır?</h2>' +
   '<p><b>Uçuş:</b> <kbd>Boşluk</kbd> kalkış ve kademe, <kbd>A</kbd>/<kbd>D</kbd> ya da oklar döndürür, <kbd>W</kbd>/<kbd>S</kbd> gaz, <kbd>Z</kbd> tam gaz, <kbd>X</kbd> gazı kes, <kbd>P</kbd> paraşüt, <kbd>M</kbd> harita, <kbd>,</kbd> <kbd>.</kbd> zaman hızı, <kbd>Esc</kbd> duraklat.</p>' +
   '<p><b>Yörüngeye çıkmak:</b> Dümdüz kalk. 8–10 km\'de roketi yavaşça sağa yatır. 35–40 km\'de neredeyse yere paralel git. Haritada en yüksek nokta (Ap) 70 km olunca gazı kes. Ap\'ye varınca hız yönünde tekrar yak, en alçak nokta (Pe) 50 km\'yi geçince yörüngedesin.</p>' +
   '<p><b>Dönmek:</b> Kapsül roketi yavaşça döndürür. Motorlar çalışırken yönlendirilebildiği için dönüş hızlanır. Büyük roketleri uzayda döndürmek için <b>RCS yan iticisi</b> tak (Diğer bölümünde, çift olarak, uçlara yakın). <kbd>R</kbd> RCS\'i açıp kapatır.</p>' +
+  '<p><b>Mağaza:</b> Dönem paketleri ve geliştirmeler ayrı ayrı alınır. Uçuşta yakıt biterse yakıt pompası düğmesi (<kbd>F</kbd>) tankları doldurur. Bazı görevler hediye ikmal verir.</p>' +
   '<p><b>Dikkat:</b> Alçakta çok hızlı gidip yan dönersen hava basıncı roketi parçalar. Dönüşte ısı kalkanı olmadan yanarsın. Paraşütü yavaşladıktan sonra aç.</p>' +
   '<div class="row"><button data-close>Tamam</button></div>');
 
@@ -927,8 +1024,8 @@ function rho(h) { return h >= ATM ? 0 : RHO0 * Math.exp(-h / HS) * (1 - h / ATM)
 function makeVessel(ps) {
   return { parts: ps.map(p => Object.assign({}, p, { f: P[p.t].fuel || P[p.t].mono || 0, on: false })), x: 0, y: R, vx: 0, vy: 0, a: 0, w: 0, heat: 0, chute: false, dead: false };
 }
-function vMass(v) { let m = 0; for (const p of v.parts) m += P[p.t].dry + p.f; return m; }
-function vCom(v) { let m = 0, cx = 0, cy = 0; for (const p of v.parts) { const k = P[p.t].dry + p.f; m += k; cx += p.x * k; cy += p.y * k; } return { x: cx / m, y: cy / m }; }
+function vMass(v) { let m = 0; for (const p of v.parts) m += dryOf(P[p.t]) + p.f; return m; }
+function vCom(v) { let m = 0, cx = 0, cy = 0; for (const p of v.parts) { const k = dryOf(P[p.t]) + p.f; m += k; cx += p.x * k; cy += p.y * k; } return { x: cx / m, y: cy / m }; }
 function vBottom(v, com) { let b = -1e9; for (const p of v.parts) b = Math.max(b, p.y + P[p.t].h / 2); return b - com.y; }
 function vTop(v, com) { let t = 1e9; for (const p of v.parts) t = Math.min(t, p.y - P[p.t].h / 2); return com.y - t; }
 // kesit alanı ve sürüklenme katsayısı
@@ -948,7 +1045,7 @@ function startFlight() {
   const com = vCom(v);
   v.y = R + vBottom(v, com) + 0.01;
   F = { rcs: true, stTotal: stageCount(parts), v, debris: [], fx: [], smoke: [], t: 0, launched: false, throttle: 1, sas: 'hold', warp: 0, maxAlt: 0, reachedSpace: false, msgs: [], cam: 1, landedT: 0, over: false };
-  setSas('hold'); $('rcsBtn').classList.add('on'); $('rcsBtn').classList.toggle('hide', !parts.some(p => P[p.t].kind === 'rcs'));
+  updateRefuel(); setSas('hold'); $('rcsBtn').classList.add('on'); $('rcsBtn').classList.toggle('hide', !parts.some(p => P[p.t].kind === 'rcs'));
   setPaused(false); mapView = false; $('fMap').classList.remove('on'); mode = 'flight';
   $('build').classList.add('hide'); $('flight').classList.remove('hide');
   $('stageBtn').textContent = 'KALKIŞ';
@@ -1021,12 +1118,12 @@ function vSpin(v) {
   const com = vCom(v);
   let I = 0, ctrlTq = 0, finTq = 0, rcsTq = 0; const arm = {};
   for (const p of v.parts) {
-    const d = P[p.t], m = d.dry + p.f, dx = p.x - com.x, dy = p.y - com.y;
+    const d = P[p.t], m = dryOf(d) + p.f, dx = p.x - com.x, dy = p.y - com.y;
     I += m * (dx * dx + dy * dy) + m * d.h * d.h / 12;
     const a = Math.abs(dy) + 0.3; arm[p.id] = a;
     ctrlTq += (d.ctrl || 0) * 15;
     if (d.kind === 'fin') finTq += 0.45 * a;
-    if (d.kind === 'rcs' && p.f > 0) rcsTq += 4 * a;
+    if (d.kind === 'rcs' && p.f > 0) rcsTq += 4 * a * U.rcs;
   }
   return (v.In = { n: 100, I: Math.max(I, 0.05), arm, ctrlTq, finTq, rcsTq, com });
 }
@@ -1047,7 +1144,7 @@ function step(v, dt, ctl) {
       const thr = d.solid ? 1 : (ctl ? ctl.throttle : 0);
       if (thr <= 0) continue;
       const isp = d.isp[0] + (d.isp[1] - d.isp[0]) * (1 - pres);
-      const mdot = d.th * thr / (d.isp[1] * G0); // t/s
+      const mdot = d.th * thr / (d.isp[1] * G0) * (d.solid ? 1 : U.fuel); // t/s
       let need = mdot * dt;
       if (d.solid) { if (e.f <= 0) { e.on = false; continue; } const use = Math.min(need, e.f); e.f -= use; }
       else {
@@ -1083,7 +1180,7 @@ function step(v, dt, ctl) {
     v.q = 0.5 * rh * sp * sp;
     // ısınma (Sutton-Graves gibi: √yoğunluk × hız³). Isı kalkanı yalnızca öndeyse (ters yön) korur.
     const A2 = vCache(v);
-    const prot = A2.shield && back ? 0.12 : 1;
+    const prot = A2.shield && back ? U.shield : 1;
     const hv = Math.max(0, sp - 900); // ~900 m/sn altında ısınma önemsiz
     v.flux = Math.sqrt(rh) * hv * hv * hv / 2.5e6 * prot;
     v.heat = Math.max(0, v.heat + (v.flux - 20) * dt);
@@ -1122,7 +1219,7 @@ function step(v, dt, ctl) {
     if (useRcs && Math.abs(need) > alpha0 * dt * 1.5) {
       alpha = alphaR; v.rcsFire = Math.sign(need);
       const rcs = v.parts.filter(p => P[p.t].kind === 'rcs' && p.f > 0);
-      for (const p of rcs) p.f = Math.max(0, p.f - 0.004 * dt);
+      for (const p of rcs) p.f = Math.max(0, p.f - 0.004 * U.rcsUse * dt);
       if (rcs.some(p => p.f <= 0)) v.In = null;
     }
     v.w += clamp(need, -alpha * dt, alpha * dt);
@@ -1176,7 +1273,8 @@ function complete(id) {
   if (save.done[id]) return;
   save.done[id] = true; store();
   const m = MISSIONS.find(q => q.id === id);
-  const rw = m.reward ? ' Yeni dönem açıldı: ' + ERAS[m.reward - 1].name + '!' : '';
+  if (m.gift) { save.refuel += m.gift; store(); updateRefuel(); }
+  const rw = (m.reward ? ' Yeni dönem açıldı: ' + ERAS[m.reward - 1].name + '!' : '') + (m.gift ? ' Hediye: ' + m.gift + ' yakıt ikmali!' : '');
   F.msgs.push(m.name + rw);
   toast('Görev tamam: ' + m.name + '.' + rw, 4);
   beep(523, 0.15, 'triangle', 0.15); setTimeout(() => beep(659, 0.15, 'triangle', 0.15), 140); setTimeout(() => beep(784, 0.3, 'triangle', 0.15), 280);
@@ -1692,6 +1790,20 @@ function updateWarpBtn() { $('fWarp').textContent = (F ? WARPS[F.warp] : 1) + '�
 function updateThrottle() { if (F) { $('thV').style.height = F.throttle * 100 + '%'; const t = String(Math.round(F.throttle * 100)); if ($('thT').textContent !== t) $('thT').textContent = t; } }
 function setSas(s) { if (F) F.sas = s; for (const b of $('sas').querySelectorAll('button')) b.classList.toggle('on', b.dataset.s === s); }
 $('sas').addEventListener('click', e => { const s = e.target.dataset.s; if (s) setSas(s); });
+function updateRefuel() { const n = $('refN'); if (n) n.textContent = save.refuel; }
+function doRefuel() {
+  if (!F || F.over || !F.v || F.v.dead) return;
+  if (save.refuel <= 0) { openShop('ikmal3'); return; }
+  const v = F.v; let need = 0;
+  const fillable = p => P[p.t].kind === 'tank' || P[p.t].kind === 'rcs';
+  for (const p of v.parts) if (fillable(p)) { const d = P[p.t]; need += (d.fuel || d.mono) - p.f; }
+  if (need < 0.01) { toast('Tanklar zaten dolu.', 1.5); return; }
+  for (const p of v.parts) if (fillable(p)) p.f = P[p.t].fuel || P[p.t].mono;
+  v.In = null; save.refuel--; store(); updateRefuel();
+  toast('Yakıt ikmali yapıldı. Kalan: ' + save.refuel, 2); beep(660, 0.12, 'triangle', 0.12);
+}
+$('refBtn').onclick = doRefuel;
+$('bShop').onclick = () => openShop();
 function setRcs(on) { if (!F) return; F.rcs = on; $('rcsBtn').classList.toggle('on', on); toast(on ? 'RCS açık' : 'RCS kapalı', 1.2); }
 $('rcsBtn').onclick = () => F && setRcs(!F.rcs);
 $('bLaunch').onclick = startFlight;
@@ -1712,6 +1824,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyF') setSas('pro');
   if (e.code === 'KeyG') setSas('retro');
   if (e.code === 'KeyR' && F) setRcs(!F.rcs);
+  if (e.code === 'KeyF' && F) doRefuel();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; for (const k in hold) hold[k] = false; if (mode === 'flight' && F && F.launched && !F.over) setPaused(true); });
@@ -1766,7 +1879,9 @@ bResize(); renderPalette(); refreshBuild();
 requestAnimationFrame(loop);
 
 // test ve denge için
-window.__rm = { get F() { return F; }, tick: (dt, n) => { for (let i = 0; i < n && F && !F.over; i++) updateFlight(dt); }, get parts() { return parts; }, tpl, set parts(v) { parts = v; refreshBuild(); }, save: () => save, stats, startFlight, doStage, orbitOf, R, setSas, unlock: () => { save.done.m2 = save.done.m3 = true; store(); renderPalette(); } };
+window.__rm = { get F() { return F; }, tick: (dt, n) => { for (let i = 0; i < n && F && !F.over; i++) updateFlight(dt); }, get parts() { return parts; }, tpl, set parts(v) { parts = v; refreshBuild(); }, save: () => save, stats, startFlight, doStage, orbitOf, R, setSas, unlock: () => { save.done.m2 = save.done.m3 = true; grant('donem3'); }, grant, U, openShop };
+document.addEventListener('deviceready', () => Shop.init(), false);
+if (window.CdvPurchase) Shop.init();
 }
 </script>
 </body>
