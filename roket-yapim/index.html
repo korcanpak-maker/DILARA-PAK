@@ -391,7 +391,7 @@ function subtree(p) { const out = [p]; for (let i = 0; i < out.length; i++) out.
 function nodePos(p, n) { const nd = nodesOf(P[p.t]).find(q => q.n === n); const s = p.side || 1; return { x: p.x + nd.x * s, y: p.y + nd.y }; }
 function usedNodes(p) {
   const u = new Set();
-  if (p.par != null) u.add(p.pn);
+  if (p.par != null && !P[p.t].radial) u.add(p.pn); // yan parçanın dış ucu boş kalır
   for (const k of kids(p)) if (k.at !== 'side') u.add(k.at);
   return u;
 }
@@ -1910,7 +1910,7 @@ bResize(); renderPalette(); refreshBuild();
 requestAnimationFrame(loop);
 
 // test ve denge için
-window.__rm = { get F() { return F; }, tick: (dt, n) => { for (let i = 0; i < n && F && !F.over; i++) updateFlight(dt); }, get parts() { return parts; }, tpl, set parts(v) { parts = v; refreshBuild(); }, save: () => save, stats, startFlight, doStage, orbitOf, R, setSas, unlock: () => { save.done.m2 = save.done.m3 = true; grant('donem3'); }, grant, U, openShop };
+window.__rm = { get F() { return F; }, tick: (dt, n) => { for (let i = 0; i < n && F && !F.over; i++) updateFlight(dt); }, get parts() { return parts; }, tpl, set parts(v) { parts = v; refreshBuild(); }, save: () => save, stats, startFlight, doStage, orbitOf, R, setSas, unlock: () => { save.done.m2 = save.done.m3 = true; grant('donem3'); }, grant, U, openShop, toB: (x, y) => toB(x, y) };
 document.addEventListener('deviceready', () => Shop.init(), false);
 if (window.CdvPurchase) Shop.init();
 }
