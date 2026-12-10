@@ -86,13 +86,13 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const set = settings();
     const out = {
       student: pub(s), parent: p ? { id: p.id, name: p.name, phone: p.phone } : null,
-      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n, cs.fee_type, cs.fee, cs.lessons, cs.months, cs.start, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and paid_on is not null) prepaid_paid, (select count(*) from attendance a where a.class_id = c.id and a.student_id = cs.student_id and a.status in ('G', 'Y') and a.date >= coalesce(cs.start, '')) used from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid),
+      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n, cs.fee_type, cs.fee, cs.lessons, cs.months, cs.start, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and paid_on is not null) prepaid_paid, (select count(*) from attendance a where a.class_id = c.id and a.student_id = cs.student_id and a.status in ('G', 'Y', 'X') and a.date >= coalesce(cs.start, '')) used from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid),
       xp, ...level(xp),
       stars: Object.fromEntries(q('select level, stars from stars where student_id = ?', sid).map(r => [r.level, r.stars])),
       cards: q('select deck from cards where student_id = ?', sid).map(r => r.deck),
       practice: days, week: days.slice(-7).reduce((a, d) => a + d.minutes, 0), streak: streak(days),
       homework: homeworkOf(sid),
-      attendance: att, attendanceRate: att.length ? Math.round(att.filter(a => a.status !== 'X').length / att.length * 100) : null,
+      attendance: att, attendanceRate: att.length ? Math.round(att.filter(a => a.status === 'G' || a.status === 'Y').length / att.length * 100) : null,
       grades: q(`select g.teacher_id, g.term, g.data, g.note, g.updated_at, u.name teacher from grades g left join users u on u.id = g.teacher_id where g.student_id = ? order by g.updated_at desc`, sid)
         .map(g => ({ ...g, data: JSON.parse(g.data) })),
       criteria: criteriaFor(s.branch, set), term: set.term,
@@ -133,7 +133,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   const ANY = ['admin', 'teacher', 'student', 'parent'], STAFF = ['admin', 'teacher'];
 
   route('GET', '/api/health', null, () => ({ ok: true }));
-  route('GET', '/api/setup', null, () => ({ needed: !q1('select 1 from users where role = ?', 'admin'), school: settings().school }));
+  route('GET', '/api/setup', null, () => ({ needed: !q1('select 1 from users where role = ?', 'admin'), school: settings().school, logo: settings().logo || '' }));
   route('POST', '/api/setup', null, ({ body, req, res }) => {
     if (q1('select 1 from users where role = ?', 'admin')) throw deny();
     const phone = normPhone(body.phone), name = str(body.name, 80), pw = String(body.password || '');
@@ -352,7 +352,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const absent = [];
     tx(db, () => {
       for (const [sid, st] of Object.entries(body.marks || {})) {
-        if (!ids.has(+sid) || !['G', 'Y', 'X'].includes(st)) continue;
+        if (!ids.has(+sid) || !['G', 'Y', 'X', 'M'].includes(st)) continue;
         run('insert into attendance values (?, ?, ?, ?) on conflict(class_id, student_id, date) do update set status = excluded.status', c.id, +sid, date, st);
         if (st === 'X') {
           const s = getUser(+sid), p = s.parent_id ? getUser(s.parent_id) : null;
@@ -448,7 +448,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (!paid) return { collected: 0, detail: 'peşin ödeme henüz alınmadı' };
     const from = e.start || '';
     if (e.fee_type === 'paket') {
-      const n = Math.max(1, e.lessons || 1), cnt = d => q1(`select count(*) c from attendance where class_id = ? and student_id = ? and status in ('G', 'Y') and date >= ? and date < ?`, e.class_id, e.student_id, from, d).c;
+      const n = Math.max(1, e.lessons || 1), cnt = d => q1(`select count(*) c from attendance where class_id = ? and student_id = ? and status in ('G', 'Y', 'X') and date >= ? and date < ?`, e.class_id, e.student_id, from, d).c;
       const before = Math.min(n, cnt(month + '-01')), upto = Math.min(n, cnt(addMonths(month + '-01', 1))), k = upto - before;
       return { collected: Math.round(paid * k / n), detail: `${k} ders · toplam ${upto}/${n}` };
     }
@@ -647,6 +647,11 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   route('PUT', '/api/settings', ['admin'], ({ body }) => {
     const set = (k, v) => run('insert into settings values (?, ?) on conflict(k) do update set v = excluded.v', k, v);
     if (body.school !== undefined) { const s = str(body.school, 80); if (!s) throw bad('Okul adı boş olamaz.'); set('school', s); }
+    if (body.logo !== undefined) {
+      const l = String(body.logo || '');
+      if (l && !(l.length <= 600000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(l))) throw bad('Logo PNG, JPG ya da WEBP olmalı ve çok büyük olmamalı.');
+      set('logo', l);
+    }
     if (body.term !== undefined) set('term', str(body.term, 60) || '1. dönem');
     if (body.payment_info !== undefined) set('payment_info', str(body.payment_info, 300));
     if (Array.isArray(body.branches)) set('branches', JSON.stringify(body.branches.map(b => str(b, 40)).filter(Boolean).slice(0, 40)));

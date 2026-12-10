@@ -27,7 +27,7 @@ create table if not exists classes(
   time text not null, minutes integer not null default 45, room text not null default '', active integer not null default 1);
 create table if not exists class_students(class_id integer not null, student_id integer not null, primary key(class_id, student_id));
 create table if not exists attendance(class_id integer not null, student_id integer not null, date text not null,
-  status text not null check(status in ('G','Y','X')), primary key(class_id, student_id, date));
+  status text not null check(status in ('G','Y','X','M')), primary key(class_id, student_id, date));
 create table if not exists installments(id integer primary key, student_id integer not null, no integer not null,
   amount integer not null, due text not null, paid_on text, method text, note text not null default '');
 create table if not exists homework(id integer primary key, teacher_id integer not null, title text not null,
@@ -72,6 +72,11 @@ export function openDb(dir) {
   if (!cols('class_students').includes('fee_type')) db.exec(`alter table class_students add column fee_type text not null default 'aylik';
     alter table class_students add column fee integer not null default 0; alter table class_students add column lessons integer;
     alter table class_students add column months integer; alter table class_students add column start text`);
+  // yoklamaya "mazeretli gelmedi" (M) eklendi; eski tablodaki kısıt yenilenir, eski "gelmedi" kayıtları mazeretsiz sayılır
+  if (!/'M'/.test(db.prepare("select sql from sqlite_master where name = 'attendance'").get().sql)) db.exec(`begin;
+    create table attendance_new(class_id integer not null, student_id integer not null, date text not null,
+      status text not null check(status in ('G','Y','X','M')), primary key(class_id, student_id, date));
+    insert into attendance_new select * from attendance; drop table attendance; alter table attendance_new rename to attendance; commit`);
   if (!cols('installments').includes('class_id')) db.exec('alter table installments add column class_id integer');
   const ins = db.prepare('insert or ignore into settings(k, v) values (?, ?)');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) ins.run(k, v);

@@ -244,4 +244,23 @@ test('ders ücreti: aylık, paket ve yıllık ödemeden öğretmen payı', async
   await admin('PUT', `/api/classes/${G}`, { name: 'Solfej · Eda', branch: 'Solfej', teacher_id: mert, day, time: '12:00', student_ids: [sid] });
   const cl = (await admin('GET', `/api/students/${sid}`)).data.classes.find(c => c.id === G);
   assert.deepEqual([cl.fee_type, cl.lessons, cl.used, cl.prepaid_paid], ['paket', 10, 1, 500000]);
+  // mazeretli gelmeyen paketten düşmez, mazeretsiz gelmeyen düşer; veliye mesaj yalnız mazeretsizde
+  let r = await admin('POST', '/api/attendance', { class_id: G, marks: { [sid]: 'M' } });
+  assert.equal(r.data.absent.length, 0);
+  assert.equal((await row(mert, G)).collected, 0);
+  r = await admin('POST', '/api/attendance', { class_id: G, marks: { [sid]: 'X' } });
+  assert.equal(r.data.absent.length, 1);
+  assert.equal((await row(mert, G)).collected, 50000);
+  assert.equal((await admin('POST', '/api/attendance', { class_id: G, marks: { [sid]: 'Z' } })).data.absent.length, 0);
+});
+
+test('logo: yalnız küçük PNG/JPG/WEBP kabul edilir, girişte görünür', async () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  assert.equal((await teacher('PUT', '/api/settings', { logo: png })).status, 403);
+  assert.equal((await admin('PUT', '/api/settings', { logo: 'data:image/svg+xml;base64,PHN2Zz4=' })).status, 400);
+  assert.equal((await admin('PUT', '/api/settings', { logo: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await admin('PUT', '/api/settings', { logo: png })).status, 200);
+  assert.equal((await other('GET', '/api/setup')).data.logo, png);
+  assert.equal((await admin('PUT', '/api/settings', { logo: '' })).status, 200);
+  assert.equal((await other('GET', '/api/setup')).data.logo, '');
 });

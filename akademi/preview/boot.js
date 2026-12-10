@@ -80,7 +80,7 @@ async function seed() {
   const fees = { pd: { Defne: 2000 }, sol: { Defne: 750, Zeynep: 750, Mira: 750, Kerem: 750 }, pz: { Zeynep: 2000 }, pm: { Mira: 2000 }, git: { Kerem: 1650, Arda: 1200 }, ga: { Arda: 1200 }, ky: { Yusuf: 2600 }, res: { Nehir: 2200, Duru: 2200 } };
   for (const [k, m] of Object.entries(fees)) for (const [n, fee] of Object.entries(m)) await j('PUT', `/api/classes/${C[k]}/students/${S[n].id}`, { fee_type: 'aylik', fee });
   // geçmiş yoklamalar
-  const pat = { Defne: 'GGYGGXG', Zeynep: 'GGGGYGG', Mira: 'GGGGGGG', Kerem: 'GXGGYGX', Ada: 'GGGGGGY', Nehir: 'GGGGGGG', Duru: 'GYGGGGG', Arda: 'GGXGGGG', Elif: 'GGGGGGG' };
+  const pat = { Defne: 'GGYGGMG', Zeynep: 'GGGGYGG', Mira: 'GGGGGGG', Kerem: 'GXGGYGX', Ada: 'GGMGGGY', Nehir: 'GGGGGGG', Duru: 'GYGGGGG', Arda: 'GGXGGGG', Elif: 'GGGGGGG' };
   for (const [k, names] of [['pd', ['Defne']], ['sol', ['Defne', 'Zeynep', 'Mira', 'Kerem']], ['res', ['Ada', 'Nehir', 'Duru']], ['git', ['Kerem', 'Arda']], ['ke', ['Elif']]])
     for (let w = 1; w <= 7; w++) await j('POST', '/api/attendance', { class_id: C[k], date: addDays(T, -7 * w), marks: Object.fromEntries(names.map(n => [S[n].id, pat[n][w - 1]])) });
   // indirimler (taksit planından önce, planda kendiliğinden düşülür)

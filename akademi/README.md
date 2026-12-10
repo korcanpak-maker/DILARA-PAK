@@ -23,6 +23,9 @@ Okulun kendi kullanımı için yönetim sistemi. Dört ayrı panel var:
   - Aylık ödeyende o ay **tahsil edilen** ödeme; öğrencinin birden fazla dersi varsa ders ücretlerine göre bölünür.
   - Pakette ödenen tutar ders sayısına bölünür; o ay yoklamada “geldi/geç” işaretlenen ders kadar hesaba geçer.
   - Yıllık peşinde ödenen tutar aylara eşit bölünür. SGK, vergi, avans gibi kesintiler TL olarak yazılır; ekran brüt, kesinti ve net tutarı gösterir. “Ödendi” işaretlenen ay kilitlenir, gerekirse geri alınır.
+- **Yoklama:** Geldi, Geç, Mazeretli ve Mazeretsiz seçenekleri var. Veliye WhatsApp mesajı yalnız mazeretsiz gelmeyen için hazırlanır. Ders paketinde mazeretsiz gelinmeyen ders paketten düşer ve öğretmene yazılır; mazeretli gelinmeyen ders düşmez.
+- **Öğrenci kartı:** Öğrencinin adına tıklayınca sekmeli bir kart açılır: Özet, Dersler (ders ekleme), Tahsilatlar (taksit, plan, indirim), Karne, Ödevler ve Mesaj. Bilgileri düzenleme ve şifre sıfırlama Özet sekmesindedir.
+- **Logo:** Ayarlar’dan okulun logosu yüklenir; üst başlıkta, giriş sayfasında ve tarayıcı sekmesinde görünür.
 - **Mesajlar:** SMS firması gerekmez. Sistem mesajı hazırlar, “WhatsApp’ta aç” deyince WhatsApp açılır ve gönder tuşuna siz basarsınız. Gönderilen mesajlar kayda geçer, veli de kendi panelinde görür.
 - **Ödevler:**
   - Oyun seviyesi, kart destesi ve pratik süresi ödevleri öğrenci yaptıkça kendiliğinden tamamlanır.

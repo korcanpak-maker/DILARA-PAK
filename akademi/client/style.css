@@ -151,13 +151,14 @@ input.pct{width:6em!important;min-height:38px!important;padding:6px 8px!importan
 .seg button[aria-pressed=true].G{background:var(--ok);color:#fff}
 .seg button[aria-pressed=true].Y{background:var(--yel);color:#141722}
 .seg button[aria-pressed=true].X{background:var(--red);color:#fff}
+.seg button[aria-pressed=true].M{background:#6b7280;color:#fff}
 .lessons{display:grid;gap:8px;align-content:start}
 .lesson{text-align:left;border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:4em minmax(0,1fr);gap:10px}
 .lesson[aria-pressed=true]{border-color:var(--blue)}
 .lesson time{font-weight:800;font-size:18px}
 .dots{display:flex;flex-wrap:wrap;gap:6px}
 .dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff}
-.dot.G{background:var(--ok)}.dot.Y{background:var(--yel);color:#141722}.dot.X{background:var(--red)}
+.dot.G{background:var(--ok)}.dot.Y{background:var(--yel);color:#141722}.dot.X{background:var(--red)}.dot.M{background:#6b7280}
 .week{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
 .log{list-style:none;padding:0;margin:0}
 .log li{padding:12px 0;border-bottom:1px solid var(--line);display:grid;gap:2px}
@@ -210,3 +211,13 @@ input.pct{width:6em!important;min-height:38px!important;padding:6px 8px!importan
  .opts{grid-template-columns:minmax(0,1fr)}
  .box{padding:16px}
 }
+
+.mtabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:12px 0 14px}
+.mtabs button{flex:none;background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px 8px;font-weight:600;color:var(--mute);white-space:nowrap;min-height:44px}
+.mtabs button[aria-selected=true]{color:var(--ink);border-color:var(--red)}
+@media (max-width:600px){.pane .kpis{grid-template-columns:1fr 1fr;gap:8px}.pane .kpi b{font-size:22px}}
+.logo.img{width:auto;max-width:150px;height:46px;border-radius:10px;background:#fff;padding:3px 8px}
+.logo.img img{height:40px;max-height:40px;width:auto;max-width:134px;object-fit:contain;display:block}
+.authlogo{display:block;max-width:220px;max-height:110px;margin:0 auto 6px;object-fit:contain}
+.logoprev{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;place-items:center}.logoprev img{max-width:100%;max-height:140px}
+label.btn{font-size:inherit;font-weight:600;margin:0;display:inline-flex;align-items:center}
