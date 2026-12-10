@@ -78,16 +78,18 @@ function brand(logo) {
 function shrinkImage(file) {
   return new Promise((ok, no) => {
     if (!/^image\//.test(file.type)) return no(new Error('Lütfen bir resim dosyası seçin (PNG, JPG).'));
-    const url = URL.createObjectURL(file), img = new Image();
+    // blob: adresi güvenlik kuralına (CSP img-src) takılır; dosya data: adresi olarak okunur
+    const img = new Image(), rd = new FileReader();
     img.onload = () => {
       const k = Math.min(1, 600 / img.width, 300 / img.height), c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       let d = c.toDataURL('image/png'); if (d.length > 550000) d = c.toDataURL('image/jpeg', 0.85);
       ok(d);
     };
-    img.onerror = () => { URL.revokeObjectURL(url); no(new Error('Resim okunamadı.')); };
-    img.src = url;
+    img.onerror = () => no(new Error('Resim okunamadı. PNG ya da JPG olarak kaydedip yeniden deneyin.'));
+    rd.onload = () => { img.src = rd.result; }; rd.onerror = () => no(new Error('Dosya okunamadı.'));
+    rd.readAsDataURL(file);
   });
 }
 
