@@ -1,6 +1,6 @@
 # 🚀 Rocket Engineer – Plan ve Yapılacaklar
 
-**Başlangıç:** 04.12.2026 · **Son güncelleme:** 07.12.2026
+**Başlangıç:** 04.12.2026 · **Son güncelleme:** 10.12.2026 · **Oyun:** `roket-oyunu/index.html` (ilk sürüm hazır)
 
 > İşaretli olanlar (💡) benim önerim. Beğenmediğini söyle, değiştiririz.
 
@@ -88,39 +88,39 @@ Gökyüzünün rengi yükseldikçe maviden laciverte, sonra siyaha döner, yıld
 ## ✅ Yapılacaklar Listesi
 
 ### Aşama 1: Temel (oynanabilir ilk sürüm)
-- [ ] `roket-oyunu/index.html` dosyasını oluştur
-- [ ] Ekranı çiz: gökyüzü, yer, fırlatma rampası
-- [ ] Roketi çiz
-- [ ] "FIRLAT" düğmesi ve 3-2-1 geri sayım
-- [ ] Roketin yükselmesi (hız, yakıt, yer çekimi)
-- [ ] Yakıt göstergesi ve yükseklik sayacı
-- [ ] Yakıt bitince düşüş ve uçuşun bitmesi
-- [ ] Sonuç ekranı (yükseklik, para, rekor)
+- [x] `roket-oyunu/index.html` dosyasını oluştur
+- [x] Ekranı çiz: gökyüzü, yer, fırlatma rampası
+- [x] Roketi çiz
+- [x] "FIRLAT" düğmesi ve 3-2-1 geri sayım
+- [x] Roketin yükselmesi (hız, yakıt, yer çekimi)
+- [x] Yakıt göstergesi ve yükseklik sayacı
+- [x] Yakıt bitince düşüş ve uçuşun bitmesi
+- [x] Sonuç ekranı (yükseklik, para, rekor)
 
 ### Aşama 2: Kontrol ve Engeller
-- [ ] Klavye ile sağa/sola yönlendirme
-- [ ] Telefon için dokunmatik kontrol
-- [ ] Kamera roketi takip etsin
-- [ ] Engeller: kuş, bulut, uçak, meteor
-- [ ] Çarpınca hasar / yavaşlama
-- [ ] Toplanabilir altın ve yakıt bidonları
+- [x] Klavye ile sağa/sola yönlendirme
+- [x] Telefon için dokunmatik kontrol
+- [x] Kamera roketi takip etsin
+- [x] Engeller: kuş, bulut, uçak, meteor
+- [x] Çarpınca hasar / yavaşlama
+- [x] Toplanabilir altın ve yakıt bidonları
 
 ### Aşama 3: Geliştirme Sistemi
-- [ ] Garaj ekranı
-- [ ] 6 parça × 5 seviye geliştirme
-- [ ] Geliştirmeler uçuşu gerçekten etkilesin
-- [ ] Roketin görüntüsü seviyeye göre değişsin
-- [ ] İlerlemeyi kaydetme (sayfa kapanınca kaybolmasın)
+- [x] Garaj ekranı
+- [x] 6 parça × 5 seviye geliştirme
+- [x] Geliştirmeler uçuşu gerçekten etkilesin
+- [x] Roketin görüntüsü seviyeye göre değişsin
+- [x] İlerlemeyi kaydetme (sayfa kapanınca kaybolmasın)
 
 ### Aşama 4: Uzay ve Hedefler
-- [ ] Yükseldikçe değişen gökyüzü rengi ve yıldızlar
-- [ ] Bölgeler (atmosfer, uzay)
-- [ ] Ay, Mars, Satürn hedefleri ve ödülleri
+- [x] Yükseldikçe değişen gökyüzü rengi ve yıldızlar
+- [x] Bölgeler (atmosfer, uzay)
+- [x] Ay, Mars, Satürn hedefleri ve ödülleri
 - [ ] Görevler sistemi
 
 ### Aşama 5: Cila
-- [ ] Ses efektleri (aç/kapat düğmesi)
-- [ ] Patlama, alev, duman efektleri
+- [x] Ses efektleri (aç/kapat düğmesi)
+- [x] Patlama, alev, duman efektleri
 - [ ] Kostümler (renk / desen)
 - [ ] Ana menü ve "Nasıl oynanır?" ekranı
 - [ ] Telefonda ve bilgisayarda test
@@ -131,8 +131,8 @@ Gökyüzünün rengi yükseldikçe maviden laciverte, sonra siyaha döner, yıld
 ## ❓ Karar Vermemiz Gerekenler
 
 - [x] Oyunun adı: **Rocket Engineer** (çalışma adı)
-- [ ] Roket sağa/sola gidebilsin mi, yoksa sadece düz yukarı mı uçsun?
-- [ ] Engeller olsun mu, yoksa sadece yükseklik yarışı mı?
+- [x] Roket sağa/sola gidebilsin mi? → **Evet**
+- [x] Engeller olsun mu? → **Evet**
 - [ ] Parça listesi uygun mu? Eklemek/çıkarmak istediğin var mı?
-- [ ] Oyunu kim oynayacak? (çocuklar için mi, herkes için mi → zorluk ayarı)
-- [ ] Ana sitedeki (DİLARA PAK SANAT AKADEMİ) sayfadan oyuna link verilsin mi?
+- [x] Oyunu kim oynayacak? → **Herkes**
+- [x] Ana siteden link verilsin mi? → **Hayır, siteye dokunulmayacak**
