@@ -54,6 +54,14 @@ const used = new Set();
 for (const f of files) for (const m of readFileSync(f, 'utf8').matchAll(/'((?:err|note)\.[A-Za-z0-9_]+)'/g)) if (m[1] !== 'err.key') used.add(m[1]);
 for (const k of used) if (!(k in en)) errors.push(`locale: missing ${k} (used in code)`);
 
+// 5b) every other locale has exactly the same keys and the same {placeholders} as English
+const ph = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+for (const f of readdirSync(join(ROOT, 'locales')).filter((x) => x.endsWith('.json') && x !== 'en.json')) {
+  const loc = JSON.parse(readFileSync(join(ROOT, 'locales', f), 'utf8'));
+  for (const k of Object.keys(en)) if (!(k in loc)) errors.push(`${f}: missing ${k}`); else if (ph(en[k]) !== ph(loc[k])) errors.push(`${f}: placeholders differ in ${k}`);
+  for (const k of Object.keys(loc)) if (!(k in en)) errors.push(`${f}: unknown key ${k}`);
+}
+
 // 6) image assets (warnings)
 const A = join(ROOT, 'client', 'assets');
 const want = {

@@ -87,13 +87,12 @@ tools/               e2e senaryosu, veri doğrulayıcı
 - **Sohbet filtrelemesi** yalnızca kontrol karakteri / HTML temizliği yapar, küfür filtresi yok.
 - **Bildirimler oyun içi** (SSE); e-posta ya da mobil bildirim yok.
 - **Denge** otomatik testlerle kabaca doğrulandı, gerçek oyuncu testinden geçmedi.
-- Arayüz yalnızca İngilizce metin içerir (çeviri altyapısı hazır: `locales/`).
+- Arayüz Türkçe ve İngilizce (`locales/tr.json`, `locales/en.json`); dil, ana menüden ya da Oyun sekmesinden değiştirilir. Oyuncunun verdiği adlar (üs, filo) çevrilmez.
 
 ## Sonraki adımlar
 
 1. Gerçek oyuncularla denge testi (ekonomi hızı, savaş süresi, korsan baskısı).
-2. Türkçe çeviri (`locales/tr.json`) ve dil seçimi.
-3. Galaksi haritasında gezegen görsellerinin daha büyük gösterilmesi, savaş animasyonu.
-4. Online için veritabanı (SQLite/Postgres), parola + e-posta ile hesap kurtarma.
-5. Yönetici paneli (işaretli takaslar, oyuncu yasaklama), küfür filtresi.
-6. Ses ve müzik.
+2. Galaksi haritasında gezegen görsellerinin daha büyük gösterilmesi, savaş animasyonu.
+3. Online için veritabanı (SQLite/Postgres), parola + e-posta ile hesap kurtarma.
+4. Yönetici paneli (işaretli takaslar, oyuncu yasaklama), küfür filtresi.
+5. Ses ve müzik.

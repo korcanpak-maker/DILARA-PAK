@@ -23,7 +23,7 @@ const select = (id, options, def) => `<select id="${id}" data-form>${options.map
 const btn = (action, label, data = {}, cls = '') => `<button class="${cls}" data-action="${action}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${esc(label)}</button>`;
 const val = (id) => { const el = document.getElementById(id); return el ? el.value : forms[id]; };
 const nval = (id) => Number(val(id));
-const costHtml = (c) => (c ? `${bagHtml(c.cost)} <span class="muted">· ${c.time}h</span>` : '');
+const costHtml = (c) => (c ? `${bagHtml(c.cost)} <span class="muted">· ${c.time} ${t('unit.h')}</span>` : '');
 const planetName = (pid) => view.planets[pid]?.name || pid;
 const myBase = (id) => view.bases.find((b) => b.id === id);
 const myFleet = (id) => view.fleets.find((f) => f.id === id);
@@ -50,7 +50,7 @@ function renderTop() {
   $('#s-credits').textContent = '¢ ' + fmt(view.me.credits);
   $('#s-credits').className = view.me.credits < 0 ? 'danger' : '';
   $('#s-rp').textContent = fmt(view.me.rp);
-  $('#s-upkeep').textContent = '−' + fmt(view.me.upkeep) + '/h';
+  $('#s-upkeep').textContent = '−' + fmt(view.me.upkeep) + '/' + t('unit.h');
   $('#s-date').textContent = date(view.tick);
   if (client.kind === 'local') {
     $('#speed').innerHTML = [0, 1, 4, 12].map((s) => `<button class="small ${client.speed === s ? 'on' : ''}" data-action="speed" data-speed="${s}">${s === 0 ? '❚❚' : s + '×'}</button>`).join('') + btn('stepDay', t('ui.plusDay'), {}, 'small');
@@ -70,16 +70,16 @@ function pOverview() {
   <div class="grid2">
     <div class="card"><h3>${t('ui.empire')}</h3><div class="kv">
       <span>${t('ui.credits')}</span><span>¢ ${fmt(me.credits)} ${me.credits < 0 ? `<b class="danger">${t('ui.bankrupt')}</b>` : ''}</span>
-      <span>${t('ui.upkeep')}</span><span>${fmt(me.upkeep)} / h</span>
+      <span>${t('ui.upkeep')}</span><span>${fmt(me.upkeep)} / ${t('unit.h')}</span>
       <span>${t('ui.netWorth')}</span><span>¢ ${fmt(me.netWorth)}</span>
       <span>${t('ui.research')}</span><span>${research}</span>
       <span>${t('ui.bases')}</span><span>${view.bases.length}</span>
       <span>${t('ui.fleets')}</span><span>${view.fleets.length} (${view.fleets.reduce((s, f) => s + f.ships.length, 0)} ${t('ui.ships')})</span>
       <span>${t('ui.systemsKnown')}</span><span>${Object.values(view.systems).filter((s) => s.known).length} / ${Object.keys(view.systems).length}</span>
-      ${me.protectedUntil > view.tick ? `<span>${t('ui.protection')}</span><span class="good">${me.protectedUntil - view.tick} h</span>` : ''}
+      ${me.protectedUntil > view.tick ? `<span>${t('ui.protection')}</span><span class="good">${me.protectedUntil - view.tick} ${t('unit.h')}</span>` : ''}
     </div></div>
     <div class="card"><h3>${t('ui.missions')}</h3>
-      ${me.missions.map((m) => `<div class="list-item"><b>${t('mission.' + m.type)}</b> · ¢ ${fmt(m.reward)} <span class="muted">(${m.expires - view.tick} h)</span><br>
+      ${me.missions.map((m) => `<div class="list-item"><b>${t('mission.' + m.type)}</b> · ¢ ${fmt(m.reward)} <span class="muted">(${m.expires - view.tick} ${t('unit.h')})</span><br>
         ${m.type === 'deliver' ? `${resIcon(m.res, m.amount)} ${view.bases.filter((b) => b.tradeHub).map((b) => btn('deliverMission', t('ui.deliverFrom', { base: b.name }), { mission: m.id, base: b.id }, 'small')).join(' ')}`
           : `${t('ui.progress')}: ${m.progress} / ${m.need} ${bar(m.progress, m.need)}`}
         ${btn('abandonMission', t('ui.abandon'), { mission: m.id }, 'small danger')}</div>`).join('') || `<p class="muted">${t('ui.none')}</p>`}
@@ -134,7 +134,7 @@ function planetCard(p) {
     <h4>${t('ui.fleetsHere')}</h4>
     ${fleetsHere.map((f) => `<div class="row list-item"><b>${esc(f.name)}</b>
       ${f.ships.some((s) => D.ships[s.cls].abilities?.includes('survey')) ? btn('survey', t('ui.survey'), { fleet: f.id }, 'small') : ''}
-      ${f.ships.some((s) => D.ships[s.cls].abilities?.includes('found_base')) && p.landable && !p.alien ? select('fb-site-' + f.id, p.sites.filter((s) => !s.taken).map((s) => [s.id, t('site.' + s.kind)]), '') + inp('fb-name-' + f.id, p.name + ' Outpost', 'style="width:140px"') + btn('foundBase', t('ui.foundBase'), { fleet: f.id }, 'small primary') : ''}
+      ${f.ships.some((s) => D.ships[s.cls].abilities?.includes('found_base')) && p.landable && !p.alien ? select('fb-site-' + f.id, p.sites.filter((s) => !s.taken).map((s) => [s.id, t('site.' + s.kind)]), '') + inp('fb-name-' + f.id, t('ui.outpostName', { planet: p.name }), 'style="width:140px"') + btn('foundBase', t('ui.foundBase'), { fleet: f.id }, 'small primary') : ''}
       ${f.ships.some((s) => D.ships[s.cls].abilities?.includes('salvage')) ? wrecks.map((w) => btn('salvage', t('ui.salvage'), { fleet: f.id, wreck: w.id }, 'small')).join('') : ''}
       ${(p.alien || p.pirateHaven || others.length) && f.power > 0 ? btn('attack', t('ui.attack'), { fleet: f.id }, 'small danger') : ''}
     </div>`).join('') || `<p class="muted">${t('ui.noFleetsHere')}</p>`}
@@ -147,7 +147,7 @@ function pBases() {
   const b = myBase(sel.base) || view.bases[0]; sel.base = b.id;
   const p = view.planets[b.planetId];
   const st = b.status;
-  const params = (type) => (D.buildings[type].param === 'deposit' ? (p.deposits || []).map((d) => [d.id, name('res', d.res) + (d.deep ? ' (deep)' : '')])
+  const params = (type) => (D.buildings[type].param === 'deposit' ? (p.deposits || []).map((d) => [d.id, name('res', d.res) + (d.deep ? ' (' + t('ui.deep') + ')' : '')])
     : D.buildings[type].param === 'recipe' ? Object.entries(D.recipes).filter(([, r]) => r.facility === type && (!r.tech || view.me.techs[r.tech])).map(([id]) => [id, name('recipe', id)]) : null);
   const paramLabel = (f) => (f.param ? (D.buildings[f.type].param === 'deposit' ? name('res', p.deposits?.find((d) => d.id === f.param)?.res) : name('recipe', f.param)) : '');
   const newType = forms['nb-type'] || Object.keys(b.buildable)[0];
@@ -168,7 +168,7 @@ function pBases() {
       <h4>${t('ui.stock')}</h4><div>${bagHtml(b.storage)}</div>
     </div>
     <div class="card"><h3>${t('ui.construction')}</h3>
-      ${b.queue.map((q, i) => `<div class="row">${i === 0 ? '🔨' : '⏳'} ${q.kind === 'build' ? t('ui.building', { facility: q.type }) : t('ui.upgrading', { facility: q.type })} ${bar(q.total - q.ticksLeft, q.total, 'amber')} ${q.ticksLeft} h ${btn('cancelBuild', t('ui.cancel'), { base: b.id, queue: q.id }, 'small danger')}</div>`).join('') || `<p class="muted">${t('ui.queueEmpty')}</p>`}
+      ${b.queue.map((q, i) => `<div class="row">${i === 0 ? '🔨' : '⏳'} ${q.kind === 'build' ? t('ui.building', { facility: q.type }) : t('ui.upgrading', { facility: q.type })} ${bar(q.total - q.ticksLeft, q.total, 'amber')} ${q.ticksLeft} ${t('unit.h')} ${btn('cancelBuild', t('ui.cancel'), { base: b.id, queue: q.id }, 'small danger')}</div>`).join('') || `<p class="muted">${t('ui.queueEmpty')}</p>`}
       <h4>${t('ui.buildNew')}</h4>
       <div class="row">${select('nb-type', Object.keys(b.buildable).map((k) => [k, name('bld', k)]), newType)}
         ${np ? select('nb-param', np, np[0]?.[0]) : ''} ${btn('build', t('ui.build'), { base: b.id }, 'primary')}</div>
@@ -186,8 +186,8 @@ function pBases() {
     <table><tr><th>${t('ui.ship')}</th><th>${t('ui.stats')}</th><th>${t('ui.cost')}</th><th></th></tr>
     ${D.playerShips.map((id) => { const s = D.ships[id]; const locked = s.tech && !view.me.techs[s.tech]; const big = s.size > b.yardSize;
       return `<tr class="${locked || big ? 'muted' : ''}"><td><img src="/client/assets/ships/${id}.png" onerror="this.remove()" style="width:36px;vertical-align:middle"> ${name('ship', id)} <span class="pill">${t('role.' + s.role)} · ${s.size}</span></td>
-      <td>⛨${s.hull} ◈${s.shield} ⚔${s.weapons.reduce((a, w) => a + w[1] * w[2], 0)} ⇢${s.speed} ${s.cargo ? '📦' + s.cargo : ''}</td><td>${bagHtml(s.cost)} · ${s.time}h</td>
-      <td>${locked ? t('ui.needs', { tech: s.tech }) : big ? t('ui.yardTooSmall') : num('qs-' + id, 1, 'style="width:55px" min="1" max="20"') + btn('queueShip', t('ui.queue'), { base: b.id, ship: id }, 'small primary')}</td></tr>`; }).join('')}
+      <td>⛨${s.hull} ◈${s.shield} ⚔${s.weapons.reduce((a, w) => a + w[1] * w[2], 0)} ⇢${s.speed} ${s.cargo ? '📦' + s.cargo : ''}</td><td>${bagHtml(s.cost)} · ${s.time} ${t('unit.h')}</td>
+      <td>${locked ? t('ui.requires') + ': ' + name('tech', s.tech) : big ? t('ui.yardTooSmall') : num('qs-' + id, 1, 'style="width:55px" min="1" max="20"') + btn('queueShip', t('ui.queue'), { base: b.id, ship: id }, 'small primary')}</td></tr>`; }).join('')}
     </table>
     ${b.shipQueue.map((q, i) => `<div class="row">${i === 0 ? '🛠' : '⏳'} ${name('ship', q.ship)} ×${q.count} ${bar(q.total - q.ticksLeft, q.total, 'amber')} ${btn('cancelShip', t('ui.cancel'), { base: b.id, queue: q.id }, 'small danger')}</div>`).join('')}
   </div>` : ''}`;
@@ -216,7 +216,7 @@ function pFleets() {
       <span>${t('ui.cargo')}</span><span>${fmt(f.cargoUsed)} / ${fmt(f.cargoCap)} ${bagHtml(f.cargo)}</span>
       <span>${t('ui.morale')}</span><span>${Math.round(f.morale)} ${bar(f.morale, 100, f.morale < 30 ? 'red' : '')}</span>
       <span>${t('ui.speed')}</span><span>${f.speed} AU/h</span>
-      <span>${t('ui.mission')}</span><span>${f.mission ? t('missionType.' + f.mission.type) + (f.mission.stage ? ' · ' + t('stage.' + f.mission.stage) : '') + (f.mission.repeat ? ' ⟳' : '') + ' ' + btn('cancelMission', t('ui.cancel'), { fleet: f.id }, 'small') : t('ui.none')}${f.busy ? ' · ' + t('busy.' + f.busy.kind) + ` (${f.busy.until - view.tick} h)` : ''}</span>
+      <span>${t('ui.mission')}</span><span>${f.mission ? t('missionType.' + f.mission.type) + (f.mission.stage ? ' · ' + t('stage.' + f.mission.stage) : '') + (f.mission.repeat ? ' ⟳' : '') + ' ' + btn('cancelMission', t('ui.cancel'), { fleet: f.id }, 'small') : t('ui.none')}${f.busy ? ' · ' + t('busy.' + f.busy.kind) + ` (${f.busy.until - view.tick} ${t('unit.h')})` : ''}</span>
     </div>
     <div class="row" style="margin-top:8px">${select('fs-form', [['line', t('formation.line')], ['wedge', t('formation.wedge')], ['screen', t('formation.screen')]], f.formation)}
       ${select('fs-stance', [['aggressive', t('stance.aggressive')], ['defensive', t('stance.defensive')], ['evasive', t('stance.evasive')]], f.stance)}
@@ -252,18 +252,18 @@ function pResearch() {
   const tech = (id) => {
     const T = D.techs[id]; const known = me.techs[id]; const cur = me.research.current === id;
     const cls = known ? 'known' : cur ? 'current' : avail(id) ? 'avail' : '';
-    return `<div class="tech ${cls}"><b>${name('tech', id)}</b> <span class="muted">${T.cost} RP</span><br><span class="muted">${t('techDesc.' + id)}</span><br>
+    return `<div class="tech ${cls}"><b>${name('tech', id)}</b> <span class="muted">${T.cost} ${t('unit.rp')}</span><br><span class="muted">${t('techDesc.' + id)}</span><br>
       ${known ? `<span class="good">✓ ${known.q < 1 ? Math.round(known.q * 100) + '%' : ''}</span>` : cur ? bar(me.research.progress, T.cost, 'amber') : avail(id) ? btn('research', t('ui.research'), { tech: id }, 'small primary') + ' ' + btn('queueResearch', '+', { tech: id }, 'small') : `<span class="muted">${t('ui.requires')}: ${(T.req || []).map((r) => name('tech', r)).join(', ')}</span>`}</div>`;
   };
   const hub = view.bases.find((b) => b.facilities.some((f) => f.type === 'research_lab'));
-  return `<div class="card"><h3>${t('ui.research')}</h3><p>${me.research.current ? t('ui.researching', { tech: me.research.current }) : t('ui.noResearch')} · RP ${fmt(me.rp)}
+  return `<div class="card"><h3>${t('ui.research')}</h3><p>${me.research.current ? t('ui.researching', { tech: me.research.current }) : t('ui.noResearch')} · ${t('unit.rp')} ${fmt(me.rp)}
     ${me.research.queue.length ? ' · ' + t('ui.queue') + ': ' + me.research.queue.map((q) => name('tech', q) + ' ' + btn('dequeueResearch', '✕', { tech: q }, 'small')).join(', ') : ''}</p></div>
   ${cats.map((c) => `<div class="card"><h3>${t('cat.' + c)}</h3><div class="grid3">${Object.keys(D.techs).filter((id) => D.techs[id].cat === c).map(tech).join('')}</div></div>`).join('')}
   <div class="card"><h3>${t('ui.artifacts')}</h3><p class="muted">${t('ui.artifactsHint')}</p>
     ${me.artifacts.map((a) => `<div class="list-item">${name('tech', a.tech)} · ${t('ui.quality')} ${Math.round(a.quality * 100)}% · <span class="muted">${t('source.' + a.source)}</span>
       ${hub ? btn('reOdds', t('ui.odds'), { artifact: a.id, base: hub.id }, 'small') + btn('reverse', t('ui.reverseEngineer'), { artifact: a.id, base: hub.id }, 'small primary') : t('ui.needsLab')}
       ${forms['re-' + a.id] ? `<span class="muted">${t('ui.reOdds', forms['re-' + a.id])}</span>` : ''}</div>`).join('') || `<p class="muted">${t('ui.none')}</p>`}
-    ${me.reOps.map((o) => `<div class="row">🔬 ${name('tech', me.artifacts.find((a) => a.id === o.artifactId)?.tech)} ${bar(view.tick - o.start, o.done - o.start, 'amber')} ${o.done - view.tick} h · ${Math.round(o.odds.chance * 100)}%</div>`).join('')}
+    ${me.reOps.map((o) => `<div class="row">🔬 ${name('tech', me.artifacts.find((a) => a.id === o.artifactId)?.tech)} ${bar(view.tick - o.start, o.done - o.start, 'amber')} ${o.done - view.tick} ${t('unit.h')} · ${Math.round(o.odds.chance * 100)}%</div>`).join('')}
   </div>`;
 }
 
@@ -281,7 +281,7 @@ function pDiplomacy() {
       <span>${t('ui.needs')}</span><span>${r.needs.map((n) => resIcon(n)).join('')}</span>
       <span>${t('ui.techLevel')}</span><span>${r.techLevel} · ${r.techs.map((x) => name('tech', x)).join(', ')}</span>
       <span>${t('ui.treaties')}</span><span>${['trade', 'nap', 'research', 'alliance'].map((tr) => `<span class="pill ${rel.treaties[tr] !== undefined ? 'on' : ''}">${t('treaty.' + tr)}</span>`).join('')}</span>
-      ${rel.sanctionsUntil > view.tick ? `<span>${t('ui.sanctions')}</span><span class="danger">${rel.sanctionsUntil - view.tick} h</span>` : ''}
+      ${rel.sanctionsUntil > view.tick ? `<span>${t('ui.sanctions')}</span><span class="danger">${rel.sanctionsUntil - view.tick} ${t('unit.h')}</span>` : ''}
     </div><div>
       <div class="row">${['trade', 'nap', 'research', 'alliance'].map((tr) => rel.treaties[tr] !== undefined ? btn('cancelTreaty', t('ui.cancelTreaty', { treaty: tr }), { race: r.id, treaty: tr }, 'small') : btn('proposeTreaty', t('ui.propose', { treaty: tr }), { race: r.id, treaty: tr }, 'small')).join('')}</div>
       <div class="row">${num('gift-' + r.id, 500)} ${btn('gift', t('ui.giftCredits'), { race: r.id }, 'small')} ${btn('techShare', t('ui.techShare'), { race: r.id }, 'small')}
@@ -290,8 +290,8 @@ function pDiplomacy() {
       <div class="row">${select('spy-op-' + r.id, [['steal_tech', t('op.steal_tech')], ['steal_credits', t('op.steal_credits')], ['sabotage', t('op.sabotage')]], 'steal_tech')}
         ${btn('spyOdds', t('ui.odds'), { race: r.id }, 'small')} ${btn('spy', t('ui.launchOp'), { race: r.id }, 'small primary')}</div>
       ${forms['spy-' + r.id] ? `<p class="muted">${t('ui.spyOdds', forms['spy-' + r.id])}</p>` : ''}
-      ${view.spyOps.filter((o) => o.raceId === r.id).map((o) => `<div class="row">🕵 ${t('op.' + o.op)} ${bar(view.tick - o.start, o.done - o.start)} ${o.done - view.tick} h</div>`).join('')}
-      ${rel.requests.map((q) => `<div class="list-item">${t('ui.request')}: ${resIcon(q.res, q.amount)} → ¢ ${fmt(q.reward)} <span class="muted">(${q.expires - view.tick} h)</span>
+      ${view.spyOps.filter((o) => o.raceId === r.id).map((o) => `<div class="row">🕵 ${t('op.' + o.op)} ${bar(view.tick - o.start, o.done - o.start)} ${o.done - view.tick} ${t('unit.h')}</div>`).join('')}
+      ${rel.requests.map((q) => `<div class="list-item">${t('ui.request')}: ${resIcon(q.res, q.amount)} → ¢ ${fmt(q.reward)} <span class="muted">(${q.expires - view.tick} ${t('unit.h')})</span>
         ${hubs.map((b) => btn('fulfill', t('ui.deliverFrom', { base: b.name }), { race: r.id, request: q.id, base: b.id }, 'small')).join('')}</div>`).join('')}
       ${rel.memory.length ? `<p class="muted">${rel.memory.slice(-4).map((m) => `${t('memo.' + m.reason.split(':')[0])} (${m.dScore > 0 ? '+' : ''}${m.dScore})`).join(' · ')}</p>` : ''}
     </div></div></div>`; }).join('')}`;
@@ -330,7 +330,7 @@ function pOnline() {
       <h4>${t('ui.diplomacy')}</h4><div class="row">${select('cx-clan', O.clans.filter((x) => x.id !== c.id).map((x) => [x.id, `[${x.tag}] ${x.name}`]), '')} ${btn('clanAlly', t('ui.ally'), {}, 'small')} ${btn('clanWar', t('ui.declareWar'), {}, 'small danger')} ${btn('clanPeace', t('ui.offerPeace'), {}, 'small')}</div>
       <h4>${t('ui.chat')}</h4><div class="chat">${c.chat.slice(-40).map((m) => `<div><b>${esc(m.name)}</b>: ${esc(m.text)}</div>`).join('')}</div>
       <div class="row">${inp('chat-text', '', 'style="flex:1" maxlength="280"')} ${btn('clanChat', t('ui.send'), {}, 'small primary')}</div>`
-    : `<div class="row">${inp('cc-name', '', 'placeholder="Name"')} ${inp('cc-tag', '', 'placeholder="TAG" style="width:70px"')} ${btn('clanCreate', t('ui.createClan'), {}, 'primary')}</div>
+    : `<div class="row">${inp('cc-name', '', `placeholder="${t('ui.clanName')}"`)} ${inp('cc-tag', '', `placeholder="${t('ui.clanTag')}" style="width:70px"`)} ${btn('clanCreate', t('ui.createClan'), {}, 'primary')}</div>
       ${O.invites.map((i) => `<div class="row">${t('ui.invitedTo', { clan: i.name })} ${btn('clanJoin', t('ui.join'), { clan: i.id }, 'small primary')}</div>`).join('')}`}
     <h4>${t('ui.clans')}</h4>${O.clans.map((x) => `<div>[${esc(x.tag)}] ${esc(x.name)} · ${x.members} · L${x.level}</div>`).join('') || t('ui.none')}
   </div>
@@ -347,7 +347,7 @@ function pOnline() {
       ${select('of-to', [['', t('ui.anyone')], ...O.players.map((p) => [p.id, p.name])], '')} ${btn('offerCreate', t('ui.create'), {}, 'small primary')}</div>
   </div>
   <div class="card"><h3>${t('ui.auctions')}</h3>
-    ${O.auctions.map((a) => `<div class="list-item">${esc(a.sellerName)}: ${bagHtml(a.goods)} · ${t('ui.bid')} ¢ ${fmt(a.bid || a.minBid)} ${a.buyout ? '· ' + t('ui.buyout') + ' ¢ ' + fmt(a.buyout) : ''} · ${a.status === 'open' ? (a.ends - view.tick) + ' h' : t('auction.' + a.status)}
+    ${O.auctions.map((a) => `<div class="list-item">${esc(a.sellerName)}: ${bagHtml(a.goods)} · ${t('ui.bid')} ¢ ${fmt(a.bid || a.minBid)} ${a.buyout ? '· ' + t('ui.buyout') + ' ¢ ' + fmt(a.buyout) : ''} · ${a.status === 'open' ? (a.ends - view.tick) + ' ' + t('unit.h') : t('auction.' + a.status)}
       ${a.status === 'open' && !a.mine && !a.leading ? num('ab-' + a.id, Math.ceil((a.bid || a.minBid) * (a.bid ? 1.05 : 1))) + btn('auctionBid', t('ui.bid'), { auction: a.id }, 'small primary') : ''}
       ${a.leading ? `<span class="good">${t('ui.leading')}</span>` : ''} ${a.mine && a.status === 'open' && !a.bidder ? btn('auctionCancel', t('ui.cancel'), { auction: a.id }, 'small danger') : ''}</div>`).join('') || `<p class="muted">${t('ui.none')}</p>`}
     <h4>${t('ui.newAuction')}</h4><div class="row">${select('au-res', res, 'steel')} ${num('au-q', 100)} ${t('ui.minBid')} ${num('au-min', 500)} ${t('ui.buyout')} ${num('au-bo', 0)} ${btn('auctionCreate', t('ui.create'), {}, 'small primary')}</div>
@@ -363,9 +363,10 @@ function pLog() {
 }
 function pSettings() {
   return `<div class="card"><h3>${t('tab.settings')}</h3>
+    <p>${t('ui.language')}: </p>${langSwitch()}
     ${client.kind === 'local' ? `<div class="row">${btn('save', t('ui.save'), {}, 'primary')} ${btn('export', t('ui.exportSave'))} <label class="file-btn"><span>${t('ui.importSave')}</span><input type="file" id="import-file2" accept=".json"></label> ${btn('quit', t('ui.mainMenu'), {}, 'danger')}</div>
       <p class="muted">${t('ui.autosave')}</p>` : `<p>${t('ui.onlineAs', { name: view.me.name })}</p>${btn('logout', t('ui.logout'), {}, 'danger')}`}
-    <p class="muted">${t('ui.seed')}: ${esc(view.seed)} · ${t('ui.mode')}: ${view.mode}</p></div>
+    <p class="muted">${t('ui.seed')}: ${esc(view.seed)} · ${t('ui.mode')}: ${t('mode.' + view.mode)}</p></div>
   <div class="card"><h3>${t('ui.howToPlay')}</h3><p class="muted">${t('ui.howToPlayText')}</p></div>`;
 }
 
@@ -390,7 +391,20 @@ function drawCanvases() {
 
 /* ---------- actions ---------- */
 const goods = (res, q) => ({ [res]: Number(q) });
+const LANGS = { tr: 'Türkçe', en: 'English' };
+const langSwitch = () => `<div class="row lang-switch">${Object.entries(LANGS).map(([k, v]) => btn('setLang', v, { lang: k }, 'small' + (currentLang === k ? ' primary' : ''))).join(' ')}</div>`;
+let currentLang = 'en';
+async function setLanguage(lang) {
+  currentLang = LANGS[lang] ? lang : 'en';
+  localStorage.setItem('re_lang', currentLang);
+  await loadLocale(currentLang);
+  document.documentElement.lang = currentLang;
+  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
+  const sw = document.getElementById('start-lang'); if (sw) sw.innerHTML = langSwitch();
+  const nm = document.getElementById('sp-name'); if (nm && ['Commander', 'Komutan', ''].includes(nm.value)) nm.value = t('ui.defaultCommander');
+}
 const A = {
+  setLang: async (d) => { await setLanguage(d.lang); if (view) render(true); },
   tab: (d) => { tab = d.tab; render(true); },
   speed: (d) => { client.setSpeed(Number(d.speed)); renderTop(); },
   stepDay: () => client.step(24),
@@ -470,7 +484,10 @@ const A = {
   quit: () => { client.stop(); location.reload(); },
   logout: () => { client.logout(); location.reload(); },
   // start screen
-  newGame: () => { client = new LocalClient(D); wire(); client.newGame(val('sp-seed') || 'sol-1', val('sp-name') || 'Commander'); enterGame(); },
+  newGame: () => { client = new LocalClient(D); wire(); client.newGame(val('sp-seed') || 'sol-1', val('sp-name') || t('ui.defaultCommander'));
+    for (const f of Object.values(client.state.fleets)) if (f.name === 'Home Fleet') f.name = t('ui.homeFleet'); // engine default name, localised once
+    client.emit();
+    enterGame(); },
   continueGame: () => { client = new LocalClient(D); wire(); const r = client.loadSaved(); if (!r.ok) return startMsg(t(r.error)); enterGame(); },
   register: async () => { client = new RemoteClient(D); const r = await client.register(val('on-name')); if (!r.ok) return startMsg(t(r.error)); goOnline(); },
   resume: () => { client = new RemoteClient(D); if (!client.token) return startMsg(t('err.unauthorized')); goOnline(); },
@@ -506,9 +523,8 @@ window.addEventListener('resize', () => drawCanvases());
 window.addEventListener('beforeunload', () => { if (client?.kind === 'local' && client.state) client.save(); });
 
 (async function boot() {
-  await loadLocale('en');
+  await setLanguage(localStorage.getItem('re_lang') || ((navigator.language || '').toLowerCase().startsWith('tr') ? 'tr' : 'en'));
   D = await loadGameData();
-  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
   const probe = new LocalClient(D);
   $('#btn-continue').disabled = !probe.hasSave();
   $('#btn-resume').disabled = !localStorage.getItem('re_token');
