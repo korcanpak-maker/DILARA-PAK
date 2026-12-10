@@ -34,6 +34,8 @@ button:disabled{opacity:.45;cursor:default}
 #btop{grid-column:1/3;display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
 #btop h1{font-weight:800;font-size:20px;line-height:1;margin:0 8px 0 2px;display:flex;align-items:center;gap:8px}
 #btop .sp{flex:1}
+#btop .ico{display:inline-flex;align-items:center;gap:6px}
+#btop button:disabled{opacity:.4;cursor:default}
 #pal{grid-row:2/4;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #cats{display:flex;flex-wrap:wrap;gap:4px;padding:8px}
 #cats button{padding:6px 9px;min-height:34px;font-size:13px}
@@ -122,6 +124,7 @@ kbd{background:#ffffff22;border-radius:4px;padding:0 5px;font:inherit;font-size:
 #toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:#000c;padding:9px 14px;border-radius:12px;font-weight:700;text-align:center;pointer-events:none;display:none;max-width:90%}
 #gauge{position:absolute;left:10px;bottom:84px;pointer-events:none;width:120px;height:120px}
 @media(max-width:700px){
+ #btop .ico span{display:none}
  #build{grid-template-columns:118px minmax(0,1fr)}
  #btop h1{font-size:16px}
  .pi{flex-direction:column;text-align:center;gap:3px;padding:5px}
@@ -153,6 +156,8 @@ kbd{background:#ffffff22;border-radius:4px;padding:0 5px;font:inherit;font-size:
     <button id="bTpl">Hazır roketler</button>
     <button id="bMis">Görevler</button>
     <button id="bSym" class="on" title="Yan parçalar iki tarafa birden takılır">Simetri: 2</button>
+    <button id="bUndo" class="ico" title="Geri al (Ctrl+Z)" aria-label="Geri al" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Geri al</span></button>
+    <button id="bRedo" class="ico" title="Yinele (Ctrl+Y)" aria-label="Yinele" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
     <button id="bClear">Temizle</button>
     <button id="bShop" class="shop">Mağaza</button>
     <button id="bHelp">Nasıl oynanır?</button>
@@ -201,7 +206,7 @@ kbd{background:#ffffff22;border-radius:4px;padding:0 5px;font:inherit;font-size:
   <div id="fr">
     <button class="fb" id="chuteBtn" title="Paraşüt (P)" aria-label="Paraşüt"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 7 0 0 1 18 0z"/><path d="M3 11l9 9 9-9M8 11l4 9 4-9"/></svg></button>
     <div class="thr"><button id="thU" title="Gaz arttır (W)">+</button><div class="tv"><b id="thT">100</b><i id="thV"></i></div><button id="thD" title="Gaz azalt (S)">−</button></div>
-    <button class="fb" id="refBtn" title="Yakıt ikmali (F)" aria-label="Yakıt ikmali"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/><path d="M7 8h4"/></svg><em id="refN">0</em></button>
+    <button class="fb" id="refBtn" title="Yakıt ikmali (Y)" aria-label="Yakıt ikmali"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/><path d="M7 8h4"/></svg><em id="refN">0</em></button>
     <button id="stageBtn">KALKIŞ</button>
   </div>
   <div id="toast"></div>
@@ -821,7 +826,20 @@ function renderStats() {
     (parts.some(p => P[p.t].kind === 'capsule') && !parts.some(p => P[p.t].shield) ? '<span class="warn">Isı kalkanı yok: dönüşte yanabilirsin</span>' : '') +
     '<span style="color:var(--mut)">Yörünge için yaklaşık 3.300 m/sn Δv gerekir</span>';
 }
-function refreshBuild() { fitView(); drawBuild(); renderStats(); save.parts = parts; store(); }
+// geri al / yinele: her değişiklikte roketin bir kopyası saklanır
+const hist = { u: [], r: [], last: null };
+function recordHist() {
+  const j = JSON.stringify(parts);
+  if (hist.last === null) { hist.last = j; updUndo(); return; }
+  if (j === hist.last) return;
+  hist.u.push(hist.last); if (hist.u.length > 80) hist.u.shift();
+  hist.r = []; hist.last = j; updUndo();
+}
+function restoreHist(j) { hist.last = j; parts = JSON.parse(j); for (const p of parts) uid = Math.max(uid, p.id + 1); refreshBuild(); updUndo(); }
+function undo() { if (!hist.u.length || drag) return; hist.r.push(hist.last); restoreHist(hist.u.pop()); }
+function redo() { if (!hist.r.length || drag) return; hist.u.push(hist.last); restoreHist(hist.r.pop()); }
+function updUndo() { $('bUndo').disabled = !hist.u.length; $('bRedo').disabled = !hist.r.length; }
+function refreshBuild() { fitView(); drawBuild(); renderStats(); save.parts = parts; store(); if (!drag) recordHist(); }
 
 function renderPalette() {
   $('cats').innerHTML = CATS.map(([id, n]) => '<button data-c="' + id + '" class="' + (id === curCat ? 'on' : '') + '">' + n + '</button>').join('');
@@ -931,6 +949,7 @@ window.addEventListener('pointercancel', () => { if (drag && drag.fromPal && !dr
 $('zIn').onclick = () => { bZoom = Math.min(4, bZoom * 1.25); refreshBuild(); };
 $('zOut').onclick = () => { bZoom = Math.max(0.3, bZoom / 1.25); refreshBuild(); };
 $('bSym').onclick = () => { save.sym = !save.sym; $('bSym').classList.toggle('on', save.sym); $('bSym').textContent = save.sym ? 'Simetri: 2' : 'Simetri: yok'; store(); };
+$('bUndo').onclick = undo; $('bRedo').onclick = redo;
 $('bClear').onclick = () => openModal('<h2>Roketi temizle</h2><p>Tüm parçalar kaldırılsın mı?</p><div class="row"><button data-close>Vazgeç</button><button class="acc" id="clrOk">Temizle</button></div>', () => { $('clrOk').onclick = () => { parts = []; closeModal(); refreshBuild(); }; });
 
 // ================= HAZIR ROKETLER =================
@@ -1004,7 +1023,7 @@ $('bHelp').onclick = () => openModal('<h2>Nasıl oynanır?</h2>' +
   '<p><b>Uçuş:</b> <kbd>Boşluk</kbd> kalkış ve kademe, <kbd>A</kbd>/<kbd>D</kbd> ya da oklar döndürür, <kbd>W</kbd>/<kbd>S</kbd> gaz, <kbd>Z</kbd> tam gaz, <kbd>X</kbd> gazı kes, <kbd>P</kbd> paraşüt, <kbd>M</kbd> harita, <kbd>,</kbd> <kbd>.</kbd> zaman hızı, <kbd>Esc</kbd> duraklat.</p>' +
   '<p><b>Yörüngeye çıkmak:</b> Dümdüz kalk. 8–10 km\'de roketi yavaşça sağa yatır. 35–40 km\'de neredeyse yere paralel git. Haritada en yüksek nokta (Ap) 70 km olunca gazı kes. Ap\'ye varınca hız yönünde tekrar yak, en alçak nokta (Pe) 50 km\'yi geçince yörüngedesin.</p>' +
   '<p><b>Dönmek:</b> Kapsül roketi yavaşça döndürür. Motorlar çalışırken yönlendirilebildiği için dönüş hızlanır. Büyük roketleri uzayda döndürmek için <b>RCS yan iticisi</b> tak (Diğer bölümünde, çift olarak, uçlara yakın). <kbd>R</kbd> RCS\'i açıp kapatır.</p>' +
-  '<p><b>Mağaza:</b> Dönem paketleri ve geliştirmeler ayrı ayrı alınır. Uçuşta yakıt biterse yakıt pompası düğmesi (<kbd>F</kbd>) tankları doldurur. Bazı görevler hediye ikmal verir.</p>' +
+  '<p><b>Mağaza:</b> Dönem paketleri ve geliştirmeler ayrı ayrı alınır. Uçuşta yakıt biterse yakıt pompası düğmesi (<kbd>Y</kbd>) tankları doldurur. Bazı görevler hediye ikmal verir.</p>' +
   '<p><b>Dikkat:</b> Alçakta çok hızlı gidip yan dönersen hava basıncı roketi parçalar. Dönüşte ısı kalkanı olmadan yanarsın. Paraşütü yavaşladıktan sonra aç.</p>' +
   '<div class="row"><button data-close>Tamam</button></div>');
 
@@ -1817,6 +1836,10 @@ $('rcsBtn').onclick = () => F && setRcs(!F.rcs);
 $('bLaunch').onclick = startFlight;
 
 window.addEventListener('keydown', e => {
+  if (mode === 'build' && (e.ctrlKey || e.metaKey) && $('modal').classList.contains('hide') && !drag) {
+    if (e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); undo(); }
+    else if (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey)) { e.preventDefault(); redo(); }
+  }
   if (mode !== 'flight') return;
   if (!$('modal').classList.contains('hide')) return;
   keys[e.code] = true;
@@ -1832,7 +1855,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyF') setSas('pro');
   if (e.code === 'KeyG') setSas('retro');
   if (e.code === 'KeyR' && F) setRcs(!F.rcs);
-  if (e.code === 'KeyF' && F) doRefuel();
+  if (e.code === 'KeyY' && F) doRefuel();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; for (const k in hold) hold[k] = false; if (mode === 'flight' && F && F.launched && !F.over) setPaused(true); });
