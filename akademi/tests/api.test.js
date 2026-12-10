@@ -153,7 +153,7 @@ test('karne kaydı ve veliye görünmesi', async () => {
 
 test('şifre sıfırlama oturumu kapatır', async () => {
   const r = await admin('POST', `/api/users/${S.parent.user.id}/reset`);
-  assert.match(r.data.password, /^\d{6}$/);
+  assert.match(r.data.password, /^\d{8}$/);
   assert.equal((await parent('GET', '/api/parent')).status, 401);
 });
 
@@ -267,7 +267,7 @@ test('paket yenileme, öğretmene ücret gizliliği, indirim ve pasif öğretmen
   await admin('POST', '/api/attendance', { class_id: K, marks: { [sid]: 'G' } });
   assert.equal((await row()).collected, 10000);
   // aynı paket yenilenip yeniden ödenir: ders başı tutar ikiye katlanmaz
-  await admin('PUT', `/api/classes/${K}/students/${sid}`, { fee_type: 'paket', fee: 1000, lessons: 10, start: today(), installments: 1 });
+  await admin('PUT', `/api/classes/${K}/students/${sid}`, { fee_type: 'paket', fee: 1000, lessons: 10, start: today(), installments: 1, renew: true });
   await pay();
   const c = (await admin('GET', `/api/students/${sid}`)).data.classes.find(x => x.id === K);
   assert.deepEqual([c.prepaid_paid, c.prepaid_due], [100000, 100000], 'yalnız yeni dönemin ödemesi');
@@ -280,7 +280,7 @@ test('paket yenileme, öğretmene ücret gizliliği, indirim ve pasif öğretmen
   assert.deepEqual([k.fee, k.prepaid_paid, k.lessons, k.fee_type], [undefined, undefined, 10, 'paket']);
   // sabit indirim peşin toplamdan bir kez düşülür
   await admin('POST', `/api/students/${sid}/discounts`, { name: 'Kardeş', kind: 'amount', value: 100 });
-  await admin('PUT', `/api/classes/${K}/students/${sid}`, { fee_type: 'paket', fee: 1000, lessons: 10, start: today(), installments: 4 });
+  await admin('PUT', `/api/classes/${K}/students/${sid}`, { fee_type: 'paket', fee: 1000, lessons: 10, start: today(), installments: 4, renew: true });
   const parts = (await admin('GET', `/api/students/${sid}`)).data.installments.filter(i => i.class_id === K && !i.paid_on);
   assert.equal(parts.reduce((a, i) => a + i.amount, 0), 90000);
   assert.equal(parts.reduce((a, i) => a + i.discount, 0), 10000);

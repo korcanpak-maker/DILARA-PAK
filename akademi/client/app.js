@@ -210,9 +210,10 @@ function feeFields(p, c = {}) {
    <div data-ft="paket" ${sh('paket')}><label for="${p}fl">Paketteki ders sayısı</label><input id="${p}fl" name="lessons" type="number" min="1" max="500" value="${v('lessons') || 50}"></div>
    <div data-ft="yillik" ${sh('yillik')}><label for="${p}fm">Kaç aya yayılsın</label><input id="${p}fm" name="months" type="number" min="1" max="24" value="${v('months') || 12}"></div>
    <div data-ft="paket yillik" ${ft === 'aylik' ? 'hidden' : ''}><label for="${p}fs">Başlangıç</label><input id="${p}fs" name="start" type="date" value="${v('start') || TODAY}"></div>
-   <div data-ft="paket yillik" ${ft === 'aylik' ? 'hidden' : ''}><label for="${p}fp">Ödeme kaydı: kaç taksit</label><input id="${p}fp" name="installments" type="number" min="0" max="24" value="${c.fee_type && c.fee_type !== 'aylik' ? 0 : 1}"><small class="mut">0 yazarsanız taksit oluşmaz</small></div></div>`;
+   <div data-ft="paket yillik" ${ft === 'aylik' ? 'hidden' : ''}><label for="${p}fp">Ödeme kaydı: kaç taksit</label><input id="${p}fp" name="installments" type="number" min="0" max="24" value="${c.fee_type && c.fee_type !== 'aylik' ? 0 : 1}"><small class="mut">0 yazarsanız taksit oluşmaz</small></div>
+   ${c.fee_type && c.fee_type !== 'aylik' ? `<div data-ft="paket yillik"><label class="row" style="font-weight:600;gap:8px"><input type="checkbox" name="renew" data-renew> Yeni dönem başlat (paket bitti, yenileniyor)</label><small class="mut">İşaretlenince başlangıç bugün olur; eski dönemin ödemeleri yeni döneme sayılmaz.</small></div>` : ''}</div>`;
 }
-const feeBody = d => ({ fee_type: d.fee_type, fee: d.fee, lessons: d.lessons, months: d.months, start: d.start, installments: d.installments });
+const feeBody = d => ({ fee_type: d.fee_type, fee: d.fee, lessons: d.lessons, months: d.months, start: d.start, installments: d.installments, renew: d.renew === 'on' });
 function feeText(c) {
   // öğretmene ücret gönderilmez (fee yok): yalnız ders/dönem bilgisi
   const money = c.fee !== undefined, due = c.prepaid_due || c.fee, paid = money && c.prepaid_paid < due ? ` · ödenen ${tl(c.prepaid_paid)} / ${tl(due)}` : '';
@@ -466,7 +467,7 @@ async function tOdevler() {
 const pageText = p => p.page ? p.page + (p.end_page ? '–' + p.end_page : '') : '';
 const pdfHref = (bookId, page) => `/api/books/${bookId}/file${page ? '#page=' + page : ''}`;
 // ---------- PDF okuyucu: kitabı uygulamanın içinde, istenen sayfada açar (telefonda da sayfaya gider) ----------
-const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const PDFJS = '/vendor/pdfjs/'; // pdf.js 3.11.174, sitenin kendi içinde
 let pdfLib = null;
 function loadPdfLib() {
   return pdfLib ||= new Promise((ok, no) => {
@@ -785,6 +786,7 @@ document.addEventListener('change', async e => {
   if (t.id === 'yd') { LS.date = t.value || TODAY; route(); }
   if (t.dataset.lbranch !== undefined) t.form.querySelector('[name=lteacher]').innerHTML = teacherOpts(t.value);
   if (t.id === 'asc') $('#asnew').hidden = t.value !== 'new';
+  if (t.dataset.renew !== undefined && t.checked) { const f = t.closest('.fee'); f.querySelector('[name=start]').value = TODAY; const n = f.querySelector('[name=installments]'); if (+n.value === 0) n.value = 1; }
   if (t.dataset.ftype !== undefined) t.closest('.fee').querySelectorAll('[data-ft]').forEach(el => { el.hidden = !el.dataset.ft.split(' ').includes(t.value); });
   if (t.id === 'logoFile' && t.files[0]) {
     try { const logo = await shrinkImage(t.files[0]); SET = await api('PUT', '/api/settings', { logo }); LOGO_V = null; await loadLogo(SET.logo_v); toast('Logo kaydedildi'); route(); } catch (err) { fail(err); }
@@ -914,6 +916,19 @@ document.addEventListener('submit', async e => {
   catch (err) { if (errEl) errEl.textContent = err.message; else fail(err); }
   finally { if (btn && btn.isConnected) btn.disabled = false; }
 });
+
+// sayfa gece boyunca açık kaldıysa, geri dönüldüğünde "bugün" yenilenir (yoklama, ödeme tarihi vb.)
+const trToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+function refreshDay() {
+  if (document.hidden || !ME || !TODAY) return;
+  const t = trToday(); if (t === TODAY) return;
+  if (LS.date === TODAY) LS.date = t;
+  TODAY = t;
+  const busy = $('#modal').classList.contains('on') || document.activeElement?.matches?.('input,select,textarea');
+  if (!busy) route();
+}
+document.addEventListener('visibilitychange', refreshDay);
+addEventListener('focus', refreshDay);
 
 window.__akademiBoot = boot; // önizleme rol değiştirirken arayüzü yeniden başlatır
 boot();

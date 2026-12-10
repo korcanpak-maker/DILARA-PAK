@@ -1,13 +1,13 @@
 // DİLARA PAK SANAT AKADEMİ – okul yönetim sunucusu. Dış paket yok: node:http + node:sqlite.
 import http from 'node:http';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync, unlinkSync, readFileSync } from 'node:fs';
-import { join, extname, dirname, resolve } from 'node:path';
+import { join, extname, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { gzipSync } from 'node:zlib';
 import KATALOG from '../kitaplar/katalog.js';
-import { openDb, tx, hashPass, checkPass, tempPass, today, addDays, addMonths, weekday, isDate, normPhone, backup, applyDiscounts } from './db.js';
+import { openDb, tx, nowTR, hashPass, checkPass, tempPass, today, addDays, addMonths, weekday, isDate, normPhone, backup, applyDiscounts } from './db.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const LEVELS = 5, DECKS = ['tempo', 'nuans', 'calgi', 'resim', 'aralik'];
@@ -22,7 +22,14 @@ const deny = () => new HttpError(403, 'Bu işlem için yetkiniz yok.');
 const notFound = () => new HttpError(404, 'Kayıt bulunamadı.');
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 const int = v => (Number.isInteger(+v) ? +v : NaN);
-const kurus = tl => { const n = Math.round(Number(String(tl).replace(',', '.')) * 100); if (!(n > 0)) throw bad('Tutar geçersiz.'); return n; };
+// Türkçe yazılan tutarlar: "1.250", "1.250,50", "1250,5", "2 750 TL" → sayı. Belirsiz yazım reddedilir.
+const num = v => {
+  let s = String(v ?? '').replace(/\s|₺|tl/gi, '');
+  if (s.includes(',')) s = s.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  return /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
+};
+const kurus = tl => { const n = Math.round(num(tl) * 100); if (!(n > 0)) throw bad('Tutar geçersiz. Örnek: 1.250 ya da 1250,50'); return n; };
 const wa = (phone, text) => phone ? `https://wa.me/90${phone}?text=${encodeURIComponent(text)}` : null;
 const tl = k => (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL';
 const trDate = k => k ? k.split('-').reverse().join('.') : '';
@@ -137,6 +144,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
 
   // ---------- rotalar ----------
   const R = [];
+  const dec = (v, d) => { try { return decodeURIComponent(v || d); } catch { return d; } };
   const route = (method, path, roles, fn) => R.push({ method, re: new RegExp('^' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), roles, fn });
   const ANY = ['admin', 'teacher', 'student', 'parent'], STAFF = ['admin', 'teacher'];
 
@@ -153,18 +161,26 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     startSession(req, res, getUser(id));
     return { ok: true };
   });
-  route('POST', '/api/login', null, ({ body, req, res }) => {
-    const login = str(body.login, 40), key = (req.socket.remoteAddress || '') + '|' + login.toLowerCase();
-    const f = fails.get(key);
-    if (f && f.n >= 8 && Date.now() - f.t < 15 * 60e3) throw new HttpError(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
-    const phone = normPhone(login);
+  // deneme sınırı: hem bu bağlantı+hesap, hem de hesabın kendisi için (farklı yazımlar aynı hesaba sayılır)
+  const LOCK = 15 * 60e3;
+  const clientIp = req => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
+  const tooMany = (k, max) => { const f = fails.get(k); return f && f.n >= max && Date.now() - f.t < LOCK; };
+  const addFail = k => {
+    const f = fails.get(k);
+    fails.set(k, { n: (f && Date.now() - f.t < LOCK ? f.n : 0) + 1, t: Date.now() });
+    if (fails.size > 5000) for (const [kk, v] of fails) if (Date.now() - v.t > LOCK) fails.delete(kk);
+    if (fails.size > 20000) fails.clear();
+  };
+  route('POST', '/api/login', null, async ({ body, req, res }) => {
+    const login = str(body.login, 40), phone = normPhone(login), acct = 'a|' + (phone || login.toUpperCase()), key = clientIp(req) + '|' + acct;
+    if (tooMany(key, 8) || tooMany(acct, 30)) throw new HttpError(429, 'Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.');
     const u = phone ? q1('select * from users where phone = ?', phone) : q1('select * from users where upper(code) = upper(?)', login);
-    if (!u || !u.active || !checkPass(body.password, u.pass)) {
-      fails.set(key, { n: (f && Date.now() - f.t < 15 * 60e3 ? f.n : 0) + 1, t: Date.now() });
-      if (fails.size > 2000) for (const [k, v] of fails) if (Date.now() - v.t > 15 * 60e3) fails.delete(k);
+    const ok = await checkPass(body.password, u?.pass);
+    if (!u || !u.active || !ok) {
+      addFail(key); addFail(acct);
       throw new HttpError(401, 'Telefon/öğrenci kodu ya da şifre hatalı.');
     }
-    fails.delete(key);
+    fails.delete(key); fails.delete(acct);
     startSession(req, res, u);
     return { user: pub(u) };
   });
@@ -178,12 +194,15 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const s = settings();
     return { user: pub(user), settings: { school: s.school, branches: s.branches, criteria: s.criteria, term: s.term, payment_info: s.payment_info, discount_types: s.discount_types, logo_v: s.logo_v }, today: today() };
   });
-  route('POST', '/api/me/password', ANY, ({ user, body }) => {
-    if (!checkPass(body.old, user.pass)) throw bad('Mevcut şifre hatalı.');
+  route('POST', '/api/me/password', ANY, async ({ user, body, req }) => {
+    if (!(await checkPass(body.old, user.pass))) throw bad('Mevcut şifre hatalı.');
     const pw = String(body.new || '');
     if (pw.length < 6) throw bad('Yeni şifre en az 6 karakter olmalı.');
     if (pw === String(body.old)) throw bad('Yeni şifre eskisiyle aynı olamaz.');
     run('update users set pass = ?, must_change = 0 where id = ?', hashPass(pw), user.id);
+    // şifre değişince diğer cihazlardaki oturumlar kapanır, bu cihaz açık kalır
+    const m = /(?:^|;\s*)sid=([a-f0-9]{64})/.exec(req.headers.cookie || '');
+    run('delete from sessions where user_id = ? and token <> ?', user.id, m ? tokHash(m[1]) : '');
     return { ok: true };
   });
 
@@ -337,13 +356,20 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (type !== 'aylik' && !fee) throw bad('Peşin ödenen toplam tutarı yazın.');
     const start = isDate(body.start) ? body.start : today();
     const parts = type === 'aylik' ? 0 : Math.max(0, Math.min(24, int(body.installments) || 0));
+    const old = q1('select * from class_students where class_id = ? and student_id = ?', cid, sid);
+    // yeni dönem (yenileme ya da peşin türe geçiş): eski dönemin ödemeleri bu döneme sayılmaz. Yenilemesiz düzenlemede
+    // dönemin taksitleri varken yeniden taksit açılmaz (eski başlangıçla geçmiş vadeli, mükerrer taksit oluşmasın)
+    const renew = type !== 'aylik' && (body.renew === true || old.fee_type !== type);
+    if (parts && type !== 'aylik' && !renew && q1('select 1 from installments where class_id = ? and student_id = ? and id >= ?', cid, sid, old.inst_from || 0))
+      throw bad('Bu dönemin taksitleri zaten var. Paket ya da peşin dönem yenileniyorsa “Yeni dönem başlat” kutusunu işaretleyin.');
     tx(db, () => {
       run('update class_students set fee_type = ?, fee = ?, lessons = ?, months = ?, start = ? where class_id = ? and student_id = ?', type, fee, lessons, months, start, cid, sid);
+      if (renew && !parts) run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
       if (parts) {
         run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
         // indirim peşin toplamdan bir kez düşülür, sonra taksitlere bölünür (sabit TL indirim her parçada tekrarlanmaz)
-        const no0 = q1('select coalesce(max(no), 0) m from installments where student_id = ?', sid).m, each = Math.round(fee / parts);
-        const tot = applyDiscounts(fee, discountsOf(sid)), eachD = Math.round(tot.discount / parts);
+        const no0 = q1('select coalesce(max(no), 0) m from installments where student_id = ?', sid).m, each = Math.floor(fee / parts);
+        const tot = applyDiscounts(fee, discountsOf(sid)), eachD = Math.floor(tot.discount / parts);
         for (let k = 0; k < parts; k++) {
           const last = k === parts - 1, g = last ? fee - each * (parts - 1) : each, discount = last ? tot.discount - eachD * (parts - 1) : eachD, amount = g - discount;
           run('insert into installments(student_id, no, amount, gross, discount, due, class_id) values (?, ?, ?, ?, ?, ?, ?)', sid, no0 + k + 1, amount, g, discount, addMonths(start, k), cid);
@@ -381,7 +407,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
         run('insert into attendance values (?, ?, ?, ?) on conflict(class_id, student_id, date) do update set status = excluded.status', c.id, +sid, date, st);
         if (st === 'X') {
           const s = getUser(+sid), p = s.parent_id ? getUser(s.parent_id) : null;
-          const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)} ${trDate(date)} tarihindeki ${c.time} ${c.name} dersine katılmadı. Bilginize. ${settings().school}`;
+          const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)} ${trDate(date)} tarihindeki ${slotsOf(c).find(x => x.day === weekday(date))?.time ?? c.time} ${c.name} dersine katılmadı. Bilginize. ${settings().school}`;
           absent.push({ student: s.name, parent: p?.name, parent_id: p?.id, phone: p?.phone, text, wa: wa(p?.phone, text) });
         }
       }
@@ -442,7 +468,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   const discountsOf = sid => q('select * from student_discounts where student_id = ? order by id', sid);
   route('POST', '/api/students/:id/discounts', ['admin'], ({ params, body }) => {
     const s = getUser(int(params.id)); if (s?.role !== 'student') throw notFound();
-    const name = str(body.name, 60), kind = body.kind, value = Number(String(body.value).replace(',', '.'));
+    const name = str(body.name, 60), kind = body.kind, value = num(body.value);
     if (!name) throw bad('İndirim adı gerekli.');
     if (!['percent', 'amount'].includes(kind)) throw bad('İndirim türü yüzde ya da tutar olmalı.');
     if (!(value > 0) || (kind === 'percent' && value > 100)) throw bad(kind === 'percent' ? 'Yüzde 0 ile 100 arasında olmalı.' : 'Tutar sıfırdan büyük olmalı.');
@@ -452,7 +478,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   route('DELETE', '/api/discounts/:id', ['admin'], ({ params }) => { run('delete from student_discounts where id = ?', int(params.id)); return { ok: true }; });
   route('POST', '/api/students/:id/discounts/apply', ['admin'], ({ params }) => {
     const sid = int(params.id), d = discountsOf(sid);
-    const rows = q('select * from installments where student_id = ? and paid_on is null', sid);
+    // peşin paket/yıllık taksitlerinde indirim ücret girilirken toplamdan bir kez düşüldü; burada yalnız genel taksitlere uygulanır
+    const rows = q('select * from installments where student_id = ? and paid_on is null and class_id is null', sid);
     tx(db, () => { for (const i of rows) { const g = i.gross ?? i.amount, r = applyDiscounts(g, d); run('update installments set gross = ?, amount = ?, discount = ? where id = ?', g, r.amount, r.discount, i.id); } });
     return { updated: rows.length };
   });
@@ -469,19 +496,25 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       const tot = all.reduce((a, x) => a + x.fee, 0);
       return { collected: Math.round(tot ? got * e.fee / tot : got / (all.length || 1)), detail: got ? (all.length > 1 ? `tahsilat ${all.length} derse bölündü` : 'bu ay tahsil edilen') : 'bu ay tahsilat yok' };
     }
-    // paket/yıllık yenilenince eski dönemin ödemeleri sayılmaz (inst_from: yeni dönemin ilk taksiti)
-    const paid = q1('select coalesce(sum(amount), 0) s from installments where class_id = ? and student_id = ? and paid_on is not null and id >= ?', e.class_id, e.student_id, e.inst_from || 0).s;
-    if (!paid) return { collected: 0, detail: 'peşin ödeme henüz alınmadı' };
+    // paket/yıllık: öğretmenin hakkı birikimli hesaplanır. Ay sonuna kadar ödenen tutar × o ana kadar tamamlanan oran (ders ya da ay);
+    // bu ayın payı = ay sonundaki birikim − ay başındaki birikim. Böylece taksitle ödenen peşin ücretin tamamı zamanla hakedişe girer,
+    // ödenmiş aylar değişmez. Yenilenince eski dönemin ödemeleri sayılmaz (inst_from: yeni dönemin ilk taksiti).
+    const ms = month + '-01', me = addMonths(ms, 1);
+    const paidBy = d => q1('select coalesce(sum(amount), 0) s from installments where class_id = ? and student_id = ? and paid_on is not null and paid_on < ? and id >= ?', e.class_id, e.student_id, d, e.inst_from || 0).s;
+    const pEnd = paidBy(me);
+    if (!pEnd) return { collected: 0, detail: 'peşin ödeme henüz alınmadı' };
     const from = e.start || '';
     if (e.fee_type === 'paket') {
-      const n = Math.max(1, e.lessons || 1), cnt = d => q1(`select count(*) c from attendance where class_id = ? and student_id = ? and status in ('G', 'Y', 'X') and date >= ? and date < ?`, e.class_id, e.student_id, from, d).c;
-      const before = Math.min(n, cnt(month + '-01')), upto = Math.min(n, cnt(addMonths(month + '-01', 1))), k = upto - before;
-      return { collected: Math.round(paid * k / n), detail: `${k} ders · toplam ${upto}/${n}` };
+      const n = Math.max(1, e.lessons || 1), cnt = d => Math.min(n, q1(`select count(*) c from attendance where class_id = ? and student_id = ? and status in ('G', 'Y', 'X') and date >= ? and date < ?`, e.class_id, e.student_id, from, d).c);
+      const before = cnt(ms), upto = cnt(me);
+      return { collected: Math.round(pEnd * upto / n) - Math.round(paidBy(ms) * before / n), detail: `${upto - before} ders · toplam ${upto}/${n}` };
     }
     const m = Math.max(1, e.months || 12), s0 = (e.start || today()).slice(0, 7);
     const idx = (+month.slice(0, 4) - +s0.slice(0, 4)) * 12 + (+month.slice(5, 7) - +s0.slice(5, 7));
-    if (idx < 0 || idx >= m) return { collected: 0, detail: idx < 0 ? 'dönem başlamadı' : 'dönem bitti' };
-    return { collected: Math.round(paid / m), detail: `${idx + 1}. ay / ${m}` };
+    if (idx < 0) return { collected: 0, detail: 'dönem başlamadı' };
+    const fr = i => Math.min(m, Math.max(0, i)) / m;
+    const collected = Math.round(pEnd * fr(idx + 1)) - Math.round(paidBy(ms) * fr(idx));
+    return { collected, detail: idx < m ? `${idx + 1}. ay / ${m}` : 'dönem bitti · sonradan gelen ödeme' };
   }
   function payroll(month) {
     return q(`select * from users where role = 'teacher' order by name`).map(t => {
@@ -500,7 +533,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   route('GET', '/api/payroll', ['admin'], ({ query }) => { const m = isMonth(query.month) ? query.month : today().slice(0, 7); return { month: m, teachers: payroll(m) }; });
   route('PUT', '/api/teachers/:id/rates', ['admin'], ({ params, body }) => {
     const t = getUser(int(params.id)); if (t?.role !== 'teacher') throw notFound();
-    const pct = v => { const n = Number(String(v).replace(',', '.')); if (!(n >= 0 && n <= 100)) throw bad('Yüzde 0 ile 100 arasında olmalı.'); return n; };
+    const pct = v => { const n = num(v); if (!(n >= 0 && n <= 100)) throw bad('Yüzde 0 ile 100 arasında olmalı.'); return n; };
     if (body.default_rate !== undefined) run('update users set default_rate = ? where id = ?', pct(body.default_rate), t.id);
     if (body.student_id !== undefined) {
       const sid = int(body.student_id);
@@ -526,6 +559,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (!isMonth(body.month)) throw bad('Ay geçersiz.');
     const p = payroll(body.month).find(t => t.teacher_id === int(body.teacher_id)); if (!p) throw notFound();
     paidMonth(p.teacher_id, body.month);
+    if (p.net < 0) throw bad('Kesintiler hakedişten fazla; net tutar eksi olamaz.');
     const on = isDate(body.paid_on) ? body.paid_on : today();
     run('insert into payouts values (?, ?, ?, ?, ?, ?)', p.teacher_id, body.month, p.gross, p.deduction_total, p.net, on);
     return { ok: true };
@@ -539,7 +573,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const to = int(body.user_id) ? getUser(int(body.user_id)) : null;
     const phone = to?.phone || normPhone(body.phone);
     if (user.role === 'teacher' && to && !(to.role === 'parent' && teacherStudents(user.id).some(sid => getUser(sid).parent_id === to.id))) throw deny();
-    run('insert into messages(user_id, phone, text, kind, by_id) values (?, ?, ?, ?, ?)', to?.id ?? null, phone, text, str(body.kind, 20) || 'genel', user.id);
+    run('insert into messages(user_id, phone, text, kind, by_id, at) values (?, ?, ?, ?, ?, ?)', to?.id ?? null, phone, text, str(body.kind, 20) || 'genel', user.id, nowTR());
     return { ok: true, wa: wa(phone, text) };
   });
 
@@ -562,7 +596,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (type === 'pratik' && !(target >= 5 && target <= 2000)) throw bad('Pratik hedefi 5–2000 dakika olmalı.');
     if (!isDate(body.due) || body.due < today()) throw bad('Son gün bugün ya da sonrası olmalı.');
     const allowed = user.role === 'admin' ? null : new Set(teacherStudents(user.id));
-    const ids = [...new Set((body.student_ids || []).map(int))].filter(id => getUser(id)?.role === 'student' && (!allowed || allowed.has(id)));
+    const ids = [...new Set((Array.isArray(body.student_ids) ? body.student_ids : []).map(int))].filter(id => getUser(id)?.role === 'student' && (!allowed || allowed.has(id)));
     if (!ids.length) throw bad('En az bir öğrenci seçin.');
     const out = tx(db, () => {
       const id = Number(run('insert into homework(teacher_id, title, type, level, deck, target, due, created_at, piece_id) values (?,?,?,?,?,?,?,?,?)', user.id, title, type, lvl, deck, target, body.due, today() + 'T' + new Date().toISOString().slice(11), piece?.id ?? null).lastInsertRowid);
@@ -656,7 +690,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   async function bookUpload(req, user, id) {
     const b = myBook(user, id);
     if (+req.headers['content-length'] > BOOK_MAX) throw new HttpError(413, 'PDF 150 MB’den büyük olamaz.');
-    const name = str(decodeURIComponent(req.headers['x-file-name'] || 'kitap.pdf'), 120).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+    const name = str(dec(req.headers['x-file-name'], 'kitap.pdf'), 120).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
     if (extname(name).toLowerCase() !== '.pdf') throw bad('Yalnız PDF dosyası yüklenebilir.');
     const key = `kitap-${b.id}-${randomBytes(6).toString('hex')}.pdf`, path = join(uploads, key);
     let size = 0, first = true, notPdf = false;
@@ -681,7 +715,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const path = bookPath(b.file_key); if (!existsSync(path)) throw notFound();
     res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': statSync(path).size, 'Cache-Control': 'private, max-age=3600',
       'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(b.file_name || 'kitap.pdf')}`, 'X-Content-Type-Options': 'nosniff' });
-    createReadStream(path).pipe(res);
+    stream(path, res);
   }
 
   // ----- karne -----
@@ -743,7 +777,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const hs = q1('select * from homework_students where hw_id = ? and student_id = ?', hwId, user.id);
     const h = q1('select * from homework where id = ?', hwId);
     if (!hs || h?.type !== 'dosya') throw notFound();
-    const name = str(decodeURIComponent(req.headers['x-file-name'] || 'dosya'), 120).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+    const name = str(dec(req.headers['x-file-name'], 'dosya'), 120).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
     const ext = extname(name).slice(1).toLowerCase();
     if (!UPLOAD_EXT.has(ext)) throw bad('Bu dosya türü kabul edilmiyor. Ses, video, fotoğraf ya da PDF yükleyin.');
     if (+req.headers['content-length'] > UPLOAD_MAX) throw new HttpError(413, 'Dosya 25 MB’den büyük olamaz.');
@@ -763,7 +797,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (!existsSync(path)) throw notFound();
     res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': statSync(path).size,
       'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(hs.file_name)}`, 'X-Content-Type-Options': 'nosniff' });
-    createReadStream(path).pipe(res);
+    stream(path, res);
   }
 
   // ----- veli -----
@@ -784,7 +818,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (body.term !== undefined) set('term', str(body.term, 60) || '1. dönem');
     if (body.payment_info !== undefined) set('payment_info', str(body.payment_info, 300));
     if (Array.isArray(body.branches)) set('branches', JSON.stringify(body.branches.map(b => str(b, 40)).filter(Boolean).slice(0, 40)));
-    if (Array.isArray(body.discount_types)) set('discount_types', JSON.stringify(body.discount_types.slice(0, 20).map(d => ({ name: str(d.name, 60), kind: d.kind === 'amount' ? 'amount' : 'percent', value: Number(d.value) }))
+    if (Array.isArray(body.discount_types)) set('discount_types', JSON.stringify(body.discount_types.slice(0, 20).filter(d => d && typeof d === 'object').map(d => ({ name: str(d.name, 60), kind: d.kind === 'amount' ? 'amount' : 'percent', value: num(d.value) }))
       .filter(d => d.name && d.value > 0 && (d.kind === 'amount' || d.value <= 100))));
     if (body.criteria && typeof body.criteria === 'object') {
       const c = {};
@@ -796,12 +830,12 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   });
 
   // ---------- HTTP ----------
-  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
-  const CSP = "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+  const CSP = "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
   const clientRoot = resolve(clientDir), staticCache = new Map();
   function serveStatic(req, res, path) {
-    let file = resolve(clientRoot, '.' + decodeURIComponent(path));
-    if (!file.startsWith(clientRoot) || !existsSync(file) || statSync(file).isDirectory()) file = join(clientRoot, 'index.html');
+    let file = resolve(clientRoot, '.' + dec(path, '/'));
+    if (!file.startsWith(clientRoot + sep) || !existsSync(file) || statSync(file).isDirectory()) file = join(clientRoot, 'index.html');
     // dosyalar bellekte sıkıştırılmış tutulur; tarayıcı elindeki sürümü sorar, değişmediyse yeniden indirmez (304)
     const ext = extname(file), mt = statSync(file).mtimeMs;
     let c = staticCache.get(file);
@@ -810,19 +844,22 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       c = { mt, buf, gz: gz && gz.length < buf.length ? gz : null, etag: '"' + createHash('sha1').update(buf).digest('hex').slice(0, 20) + '"' };
       staticCache.set(file, c);
     }
-    const h = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: c.etag, Vary: 'Accept-Encoding', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
+    const h = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: c.etag, Vary: 'Accept-Encoding', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', ...(req.headers['x-forwarded-proto'] === 'https' ? { 'Strict-Transport-Security': 'max-age=15552000' } : {}) };
     if (req.headers['if-none-match'] === c.etag) { res.writeHead(304, h); return res.end(); }
     const gz = c.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
     if (gz) h['Content-Encoding'] = 'gzip';
     res.writeHead(200, { ...h, 'Content-Length': gz ? c.gz.length : c.buf.length });
     res.end(gz ? c.gz : c.buf);
   }
+  const stream = (path, res) => createReadStream(path).on('error', () => res.destroy()).pipe(res);
   const send = (res, status, obj) => { const b = JSON.stringify(obj); res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(b); };
   async function readJson(req) {
     let size = 0; const chunks = [];
     for await (const c of req) { size += c.length; if (size > 1e6) throw new HttpError(413, 'İstek çok büyük.'); chunks.push(c); }
     if (!size) return {};
-    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw bad('Geçersiz JSON.'); }
+    let v; try { v = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw bad('Geçersiz JSON.'); }
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad('Geçersiz istek.');
+    return v;
   }
 
   async function handler(req, res) {
@@ -839,10 +876,10 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       m = /^\/api\/student\/upload\/(\d+)$/.exec(path);
       if (m && req.method === 'PUT') { if (user?.role !== 'student' || user.must_change) throw deny(); return send(res, 200, await upload(req, user, +m[1])); }
       if (path === '/api/backup' && req.method === 'GET') {
-        if (user?.role !== 'admin') throw deny();
+        if (user?.role !== 'admin' || user.must_change) throw deny();
         const f = backup(db, dataDir); if (!f) throw bad('Bellek içi veritabanı yedeklenemez.');
-        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="akademi-${today()}.db"` });
-        return createReadStream(f).pipe(res);
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="akademi-${today()}.db"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return stream(f, res);
       }
       for (const r of R) {
         if (r.method !== req.method) continue;
