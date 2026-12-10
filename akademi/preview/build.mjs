@@ -10,4 +10,7 @@ for (const f of ['server.js', 'db.js']) cpSync(join(root, 'server', f), join(out
 cpSync(join(root, 'preview', 'index.html'), join(out, 'index.html'));
 cpSync(join(root, 'preview', 'boot.js'), join(out, 'boot.js'));
 cpSync(join(root, 'preview', 'shim'), join(out, 'shim'), { recursive: true });
+// hazır kitaplar: katalog her zaman, PDF'ler yalnız --pdf verilirse (büyük dosyalar)
+cpSync(join(root, 'kitaplar', 'katalog.js'), join(out, 'kitaplar', 'katalog.js'));
+if (process.argv.includes('--pdf')) cpSync(join(root, 'kitaplar'), join(out, 'kitaplar'), { recursive: true });
 console.log('Önizleme hazır:', out);

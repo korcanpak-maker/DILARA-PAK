@@ -1,0 +1,2 @@
+# Kitap PDF'leri (telif) git'e girmez; sunucuda bu klasöre kopyalanır
+*.pdf

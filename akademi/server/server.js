@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { gzipSync } from 'node:zlib';
+import KATALOG from '../kitaplar/katalog.js';
 import { openDb, tx, hashPass, checkPass, tempPass, today, addDays, addMonths, weekday, isDate, normPhone, backup, applyDiscounts } from './db.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -27,7 +28,8 @@ const tl = k => (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, ma
 const trDate = k => k ? k.split('-').reverse().join('.') : '';
 const first = n => String(n).split(' ')[0];
 
-export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', 'data'), clientDir = join(HERE, '..', 'client') } = {}) {
+// kitapDir: okulun hazır kitaplarının PDF'leri; katalogFiles 'assume' ise dosya varlığı denetlenmez (tarayıcı önizlemesi)
+export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', 'data'), clientDir = join(HERE, '..', 'client'), kitapDir = join(HERE, '..', 'kitaplar'), katalogFiles = 'check' } = {}) {
   const db = openDb(dataDir);
   const uploads = dataDir === ':memory:' ? join(HERE, '..', 'data', 'test-uploads') : join(dataDir, 'uploads');
   mkdirSync(uploads, { recursive: true });
@@ -587,21 +589,47 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   });
   route('DELETE', '/api/books/:id', STAFF, ({ user, params }) => {
     const b = myBook(user, int(params.id));
-    if (b.file_key) try { unlinkSync(join(uploads, b.file_key)); } catch {}
+    dropBookFile(b.file_key);
     tx(db, () => { run('update homework set piece_id = null where piece_id in (select id from pieces where book_id = ?)', b.id); run('delete from pieces where book_id = ?', b.id); run('delete from books where id = ?', b.id); });
     return { ok: true };
   });
-  // eserler tek tek ya da toplu eklenir: her satır "Eser adı ; sayfa" ya da "Eser adı ; 14-15"
-  route('POST', '/api/books/:id/pieces', STAFF, ({ user, params, body }) => {
-    const b = myBook(user, int(params.id));
-    const rows = [];
-    const pg = v => { const n = int(v); return n >= 1 && n <= 5000 ? n : null; };
-    for (const line of String(body.text ?? `${body.title ?? ''};${body.page ?? ''}`).split('\n').map(x => x.trim()).filter(Boolean).slice(0, 300)) {
+  function parsePieces(text) {
+    const rows = [], pg = v => { const n = int(v); return n >= 1 && n <= 5000 ? n : null; };
+    for (const line of text.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 300)) {
       const m = /^(.*?)(?:\s*[;\t|]\s*(?:s\.?\s*)?(\d+)(?:\s*[-–]\s*(\d+))?)?\s*$/i.exec(line);
       const title = str(m[1].replace(/[;|]+$/, ''), 120); if (!title) continue;
       const page = pg(m[2]), end = pg(m[3]);
       rows.push([title, page, end && page && end >= page ? end : null]);
     }
+    return rows;
+  }
+  // hazır kitaplar (kitaplar/katalog.js): her biri bir kez eklenir; silinen yeniden gelmez. PDF klasörde yoksa kitap dosyasız eklenir,
+  // PDF sonradan konursa bağlanır. Dosya yolu "katalog/<dosya>" olarak tutulur, uploads'a kopyalanmaz.
+  function importKatalog() {
+    const done = new Set(JSON.parse(settings().katalog || '[]'));
+    const has = f => katalogFiles === 'assume' || existsSync(join(kitapDir, f));
+    tx(db, () => {
+      for (const k of KATALOG) {
+        const key = 'katalog/' + k.file, size = katalogFiles === 'assume' || !has(k.file) ? null : statSync(join(kitapDir, k.file)).size;
+        if (done.has(k.key)) {
+          const b = q1('select id from books where catalog = ?', k.key);
+          if (b && has(k.file)) run('update books set file_key = ?, file_name = ?, size = coalesce(?, size) where id = ? and file_key is null', key, k.file, size, b.id);
+          continue;
+        }
+        const id = Number(run('insert into books(title, branch, file_key, file_name, size, catalog, created_at) values (?, ?, ?, ?, ?, ?, ?)', k.title, k.branch, has(k.file) ? key : null, has(k.file) ? k.file : null, size, k.key, new Date().toISOString()).lastInsertRowid);
+        for (const r of parsePieces(k.pieces)) run('insert into pieces(book_id, title, page, end_page) values (?, ?, ?, ?)', id, ...r);
+        done.add(k.key);
+      }
+      run('insert into settings values (?, ?) on conflict(k) do update set v = excluded.v', 'katalog', JSON.stringify([...done]));
+    });
+  }
+  importKatalog();
+  const bookPath = key => key.startsWith('katalog/') ? join(kitapDir, key.slice(8)) : join(uploads, key);
+  const dropBookFile = key => { if (key && !key.startsWith('katalog/')) try { unlinkSync(join(uploads, key)); } catch {} };
+  // eserler tek tek ya da toplu eklenir: her satır "Eser adı ; sayfa" ya da "Eser adı ; 14-15"
+  route('POST', '/api/books/:id/pieces', STAFF, ({ user, params, body }) => {
+    const b = myBook(user, int(params.id));
+    const rows = parsePieces(String(body.text ?? `${body.title ?? ''};${body.page ?? ''}`));
     if (!rows.length) throw bad('Eser adı yazın. Toplu eklemede her satıra “Eser adı ; sayfa” yazın.');
     tx(db, () => { for (const r of rows) run('insert into pieces(book_id, title, page, end_page) values (?, ?, ?, ?)', b.id, ...r); });
     return bookOut(b);
@@ -625,7 +653,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     });
     try { await pipeline(req, createWriteStream(path)); } catch (e) { try { unlinkSync(path); } catch {} throw e instanceof HttpError ? e : bad('Yükleme yarıda kesildi.'); }
     if (first || !size || notPdf) { try { unlinkSync(path); } catch {} throw bad(notPdf ? 'Dosya geçerli bir PDF değil.' : 'Dosya boş.'); }
-    if (b.file_key) try { unlinkSync(join(uploads, b.file_key)); } catch {}
+    dropBookFile(b.file_key);
     run('update books set file_key = ?, file_name = ?, size = ? where id = ?', key, name, size, b.id);
     return bookOut(q1('select * from books where id = ?', b.id));
   }
@@ -637,7 +665,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
         where p.book_id = ? and (s.id = ? or s.parent_id = ?) limit 1`, b.id, user.id, user.id);
       if (!ok) throw deny();
     }
-    const path = join(uploads, b.file_key); if (!existsSync(path)) throw notFound();
+    const path = bookPath(b.file_key); if (!existsSync(path)) throw notFound();
     res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': statSync(path).size, 'Cache-Control': 'private, max-age=3600',
       'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(b.file_name || 'kitap.pdf')}`, 'X-Content-Type-Options': 'nosniff' });
     createReadStream(path).pipe(res);

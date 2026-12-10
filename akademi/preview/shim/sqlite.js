@@ -1,5 +1,5 @@
 // Önizleme: node:sqlite DatabaseSync arayüzü, sql.js (tarayıcıda SQLite) üzerinde. Veri tarayıcıda saklanır.
-export const STORE = 'akademi-onizleme-v1';
+export const STORE = 'akademi-onizleme-v2';
 export class DatabaseSync {
   constructor() {
     let bytes = null;

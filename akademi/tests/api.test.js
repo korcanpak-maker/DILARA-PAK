@@ -352,3 +352,21 @@ test('uygulama dosyaları sıkıştırılır, değişmeyen dosya yeniden gönder
   const page = await fetch(base + '/ogrenciler');
   assert.match(await page.text(), /<html/i, 'bilinmeyen adres uygulama sayfasını açar');
 });
+
+test('hazır kitaplar: açılışta eserleriyle eklenir, PDF açılır, silinen geri gelmez', async () => {
+  const books = (await admin('GET', '/api/books')).data;
+  const h = books.find(b => b.title.startsWith('Hanon'));
+  const { existsSync } = await import('node:fs'); const { join } = await import('node:path');
+  const pdfs = existsSync(join(import.meta.dirname, '..', 'kitaplar', '06_Czerny_Op_599.pdf')); // PDF'ler git'te yok, sunucuya kopyalanır
+  assert.equal(h.has_file, pdfs); assert.equal(h.pieces.length, 60);
+  assert.deepEqual([h.pieces[0].title, h.pieces[0].page], ['Hanon No.1', 1]);
+  const c = books.find(b => b.title.includes('Op. 599'));
+  assert.equal(c.pieces.length, 100);
+  if (pdfs) { const pdf = await admin('GET', `/api/books/${c.id}/file`); assert.equal(pdf.status, 200); assert.equal(Buffer.from(pdf.data).subarray(0, 4).toString(), '%PDF'); }
+  assert.equal((await teacher('DELETE', `/api/books/${c.id}`)).status, 403, 'hazır kitabı yalnız yönetici siler');
+  assert.equal((await admin('DELETE', `/api/books/${c.id}`)).status, 200);
+  if (pdfs) assert.ok(existsSync(join(import.meta.dirname, '..', 'kitaplar', '06_Czerny_Op_599.pdf')), 'kitap dosyası silinmez');
+  const again = createApp({ dataDir: dir }); // yeniden açılış
+  assert.ok(!again.db.prepare("select 1 from books where catalog = 'czerny-599'").get(), 'silinen kitap geri eklenmez');
+  assert.equal(again.db.prepare("select count(*) n from books where catalog = 'hanon'").get().n, 1, 'iki kez eklenmez');
+});
