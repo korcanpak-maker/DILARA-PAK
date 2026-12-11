@@ -44,6 +44,9 @@ create table if not exists activities(id integer primary key, title text not nul
 -- etkinliklerdeki resim ve sesler; student_id doluysa bir öğrencinin boyadığı resimdir ve yalnız onu görebilenlere açılır
 create table if not exists media(id integer primary key, key text not null, mime text not null, size integer not null, name text not null default '',
   by_id integer, student_id integer, created_at text not null default (datetime('now')));
+-- öğrencinin etkinlikleri kendi kendine oynaması: her etkinlikte en iyi sonucu
+create table if not exists activity_plays(student_id integer not null, activity_id integer not null, stars integer not null, score integer not null, total integer not null,
+  plays integer not null default 1, at text not null, primary key(student_id, activity_id));
 create table if not exists homework_students(hw_id integer not null, student_id integer not null, done_at text,
   file_name text, file_key text, primary key(hw_id, student_id));
 create table if not exists stars(student_id integer not null, level integer not null, stars integer not null, primary key(student_id, level));
@@ -112,6 +115,7 @@ export function openDb(dir) {
     insert into homework_new(id, teacher_id, title, type, level, deck, target, due, created_at, piece_id) select id, teacher_id, title, type, level, deck, target, due, created_at, piece_id from homework;
     drop table homework; alter table homework_new rename to homework; create index if not exists i_hw_teacher on homework(teacher_id); commit`);
   if (!cols('homework').includes('activity_id')) db.exec('alter table homework add column activity_id integer');
+  if (!cols('activities').includes('open')) db.exec('alter table activities add column open integer not null default 1');
   if (!cols('homework_students').includes('result')) db.exec('alter table homework_students add column result text');
   const ins = db.prepare('insert or ignore into settings(k, v) values (?, ?)');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) ins.run(k, v);

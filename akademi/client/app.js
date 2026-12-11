@@ -1,6 +1,6 @@
 // DİLARA PAK SANAT AKADEMİ – arayüz. Tek sayfa; rol ve sekme adres çubuğundaki #sekme ile seçilir.
 import { LEVELS, DECKS, SW, staffSvg, hear, shuffle } from './games.js';
-import { initEtk, library as etkLibrary, play as etkPlay, starsHtml } from './etkinlik.js';
+import { initEtk, library as etkLibrary, play as etkPlay, starsHtml, studentLib } from './etkinlik.js';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -148,7 +148,7 @@ function vChangePw() {
 const TABS = {
   admin: [['genel', 'Genel bakış'], ['ogrenciler', 'Öğrenciler'], ['dersler', 'Ders programı'], ['taksitler', 'Taksitler'], ['hakedis', 'Öğretmen ödemeleri'], ['odevler', 'Ödevler'], ['etkinlikler', 'Etkinlikler'], ['kitaplik', 'Kitaplık'], ['ogretmenler', 'Öğretmenler'], ['mesajlar', 'Mesajlar'], ['ayarlar', 'Ayarlar']],
   teacher: [['yoklama', 'Yoklama'], ['ogrencilerim', 'Öğrencilerim'], ['odevler', 'Ödevler'], ['etkinlikler', 'Etkinlikler'], ['kitaplik', 'Kitaplık'], ['hesap', 'Hesabım']],
-  student: [['yol', 'Seviye yolu'], ['kartlar', 'Hafıza kartları'], ['odevlerim', 'Ödevlerim'], ['pratik', 'Pratik günlüğü'], ['hesap', 'Hesabım']],
+  student: [['yol', 'Seviye yolu'], ['kartlar', 'Hafıza kartları'], ['odevlerim', 'Ödevlerim'], ['etkinliklerim', 'Etkinlikler'], ['pratik', 'Pratik günlüğü'], ['hesap', 'Hesabım']],
   parent: [['durum', 'Durum'], ['odemeler', 'Ödemeler'], ['mesajlar', 'Mesajlar'], ['hesap', 'Hesabım']],
 };
 const tab = () => { const h = location.hash.slice(1), t = TABS[ME.role]; return t.some(x => x[0] === h) ? h : t[0][0]; };
@@ -312,7 +312,7 @@ function discHtml(s) {
 }
 function hwListRO(list, sid) {
   if (!list.length) return '<p class="mut">Ödev yok.</p>';
-  return list.map(h => `<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(h.title)}${pieceLink(h.piece)} <span class="mut">· ${HW_TYPE[h.type]}${h.type === 'pratik' ? ` · ${h.minutes} / ${h.target} dk` : ''}</span>${h.result ? ' ' + starsHtml(h.result) : ''}${h.file_name && sid ? ` · <a href="/api/files/${h.id}/${sid}">${esc(h.file_name)}</a>` : ''}</span><span class="tag ${h.done ? 't-ok' : h.due < TODAY ? 't-late' : 't-wait'}">${h.done ? 'Bitti' : fd(h.due)}</span></div>`).join('');
+  return list.map(h => `<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(h.title)}${pieceLink(h.piece)} <span class="mut">· ${HW_TYPE[h.type]}${h.type === 'pratik' ? ` · ${h.minutes} / ${h.target} dk` : ''}</span>${h.result ? ' ' + starsHtml(h.result) + (h.result.pics || []).map(id => ` <a href="/api/media/${id}" target="_blank" rel="noopener"><img class="thumb" src="/api/media/${id}" alt="Boyama"></a>`).join('') : ''}${h.file_name && sid ? ` · <a href="/api/files/${h.id}/${sid}">${esc(h.file_name)}</a>` : ''}</span><span class="tag ${h.done ? 't-ok' : h.due < TODAY ? 't-late' : 't-wait'}">${h.done ? 'Bitti' : fd(h.due)}</span></div>`).join('');
 }
 const instStatus = i => i.paid_on ? ['Ödendi', 't-ok'] : i.due < TODAY ? ['Gecikti', 't-late'] : ['Bekliyor', 't-wait'];
 function instRow(i, compact) {
@@ -664,7 +664,8 @@ async function pDurum() {
   <div class="grid g2"><section class="card"><h2>Karne</h2>${s.grades.length ? s.grades.map(g => `<h3>${esc(g.teacher || '')} · <span class="mut">${esc(g.term)}</span></h3><div class="bars">${Object.entries(g.data).map(([c, v]) => `<div class="bar"><span>${esc(c)}</span><i style="width:${v / 5 * 100}%"></i><b>${v} / 5</b></div>`).join('')}</div>${g.note ? `<p style="margin-top:10px">${esc(g.note)}</p>` : ''}`).join('<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">') : '<p class="empty">Bu dönem için karne henüz yazılmadı.</p>'}</section>
   <div class="grid"><section class="card"><h2>Yoklama</h2>${s.attendance.length ? `<div class="dots">${s.attendance.slice().reverse().map(a => `<span class="dotw" title="${fd(a.date)} · ${esc(a.class)}"><span class="dot ${a.status}">${{ G: '✓', Y: 'G', M: 'M', X: '–' }[a.status]}</span>${fd(a.date).slice(0, 5)}</span>`).join('')}</div><p class="mut" style="margin:8px 0 0">Yeşil geldi, sarı geç kaldı, gri mazeretli gelmedi, kırmızı mazeretsiz gelmedi.</p>${(() => { const miss = s.attendance.filter(a => a.status === 'X' || a.status === 'M'); return miss.length ? `<p style="margin:6px 0 0"><b>Gelmediği günler:</b> ${miss.map(a => `${fd(a.date)} (${a.status === 'M' ? 'mazeretli' : 'mazeretsiz'})`).join(', ')}</p>` : ''; })()}` : '<p class="empty">Henüz yoklama yok.</p>'}</section>
   <section class="card"><h2>Ders programı</h2>${s.classes.map(c => `<div>${when(c)} · ${esc(c.name)} <span class="mut">(${esc(c.teacher || '')})</span></div>`).join('') || '<p class="mut">Ders yok.</p>'}</section>
-  <section class="card"><h2>Ödevler</h2>${hwListRO(s.homework, s.student.id)}</section></div></div>`;
+  <section class="card"><h2>Ödevler</h2>${hwListRO(s.homework, s.student.id)}</section>
+  ${(s.plays || []).length ? `<section class="card"><h2>Kendi oynadığı etkinlikler</h2>${s.plays.map(p => `<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(p.title)} <span class="mut">· Seviye ${p.level} · ${p.plays} kez</span></span><span class="nw">${starsHtml(p)}</span></div>`).join('')}</section>` : ''}</div></div>`;
 }
 async function pOdemeler() {
   await loadKids();
@@ -685,7 +686,7 @@ async function pMesajlar() {
 const VIEWS = {
   admin: { genel: aGenel, ogrenciler: aOgrenciler, dersler: aDersler, taksitler: aTaksitler, hakedis: aHakedis, odevler: tOdevler, etkinlikler: etkLibrary, kitaplik: aKitaplik, ogretmenler: aOgretmenler, mesajlar: aMesajlar, ayarlar: aAyarlar },
   teacher: { yoklama: tYoklama, ogrencilerim: tOgrencilerim, odevler: tOdevler, etkinlikler: etkLibrary, kitaplik: aKitaplik, hesap },
-  student: { yol: sYol, kartlar: sKartlar, odevlerim: sOdevlerim, pratik: sPratik, hesap },
+  student: { yol: sYol, kartlar: sKartlar, odevlerim: sOdevlerim, etkinliklerim: studentLib, pratik: sPratik, hesap },
   parent: { durum: pDurum, odemeler: pOdemeler, mesajlar: pMesajlar, hesap },
 };
 

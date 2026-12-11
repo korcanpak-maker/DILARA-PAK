@@ -429,7 +429,29 @@ test('etkinlikler: hazırlama, ödev verme, çözme, boyama resmi ve izinler', a
   const hw = await admin('POST', '/api/homework', { type: 'etkinlik', activity_id: a.data.id, due: addDays(today(), 3), student_ids: [S.student.user.id] });
   assert.equal(hw.status, 200, JSON.stringify(hw.data)); assert.equal(hw.data.title, 'Hayvanlar');
   assert.equal((await student('GET', `/api/activities/${a.data.id}`)).status, 200);
-  assert.equal((await student('GET', `/api/activities/${seed.id}`)).status, 403);
+  assert.equal((await student('GET', `/api/activities/${seed.id}`)).status, 200, 'açık etkinliği öğrenci kendi kendine oynayabilir');
+  const closed = await teacher('POST', '/api/activities', { title: 'Kapalı', level: 1, open: false, pages: [{ k: 'boya', p: 'b', art: 'nota' }] });
+  assert.equal(closed.data.open, false);
+  assert.equal((await student('GET', `/api/activities/${closed.data.id}`)).status, 403);
+  assert.ok(!(await student('GET', '/api/student/activities')).data.some(x => x.id === closed.data.id));
+  assert.equal((await student('POST', `/api/student/play/${closed.data.id}`, { score: 1, total: 1 })).status, 404);
+  const fp = await student('POST', `/api/student/play/${seed.id}`, { score: 3, total: 4 });
+  assert.equal(fp.status, 200); assert.ok(fp.data.gain > 0);
+  assert.equal((await student('POST', `/api/student/play/${seed.id}`, { score: 1, total: 4 })).data.gain, 0);
+  const sl = (await student('GET', '/api/student/activities')).data.find(x => x.id === seed.id);
+  assert.deepEqual([sl.best.score, sl.best.plays], [3, 2]);
+  assert.equal((await parent('GET', `/api/students/${S.student.user.id}`)).data.plays[0].score, 3);
+  // yeni sayfa türleri: sıralama, ritim, kulak
+  const nk = await teacher('POST', '/api/activities', { title: 'İleri', level: 6, pages: [
+    { k: 'sirala', p: 'Sırala', items: [{ t: 'Do' }, { t: 'Re' }, { t: 'Mi' }] },
+    { k: 'ritim', pat: ['q', 'ee', 'q', 'r', 'h', 'x'], bpm: 90 },
+    { k: 'kulak', mode: 'akor', pool: ['M', 'm', 'zz'], roots: [0, 7, 99] }] });
+  assert.equal(nk.status, 200, JSON.stringify(nk.data));
+  assert.deepEqual(nk.data.pages[1].pat, ['q', 'ee', 'q', 'r', 'h']);
+  assert.deepEqual([nk.data.pages[2].pool, nk.data.pages[2].roots], [['M', 'm'], [0, 7]]);
+  assert.equal((await teacher('POST', '/api/activities', { title: 'X', level: 6, pages: [{ k: 'kulak', mode: 'gam', pool: ['maj'] }] })).status, 400);
+  assert.equal((await teacher('POST', '/api/activities', { title: 'X', level: 6, pages: [{ k: 'ritim', pat: ['q'] }] })).status, 400);
+  assert.equal((await teacher('POST', '/api/activities', { title: 'X', level: 6, pages: [{ k: 'sirala', p: 's', items: [{ t: 'a' }, { t: 'b' }] }] })).status, 400);
   assert.equal((await parent('GET', `/api/activities/${a.data.id}`)).status, 200, 'veli de çocuğunun etkinliğini görebilir');
   assert.equal((await student('GET', `/api/media/${m.data.id}`)).status, 200);
   // çözer: ilk seferde XP, boyama resmi kaydedilir; tekrar oynayınca en iyi sonuç kalır

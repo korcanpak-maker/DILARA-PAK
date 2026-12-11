@@ -7,8 +7,63 @@ export const initEtk = ctx => { C = ctx; };
 const $ = s => document.querySelector(s);
 const esc = v => C.esc(v);
 
-export const KIND = { secim: 'Seçmeli', bosluk: 'Boşluk doldurma', eslestir: 'Eşleştirme', boya: 'Boyama' };
-const KIND_ICO = { secim: '☑️', bosluk: '✏️', eslestir: '🔗', boya: '🖍️' };
+export const KIND = { secim: 'Seçmeli', bosluk: 'Boşluk doldurma', eslestir: 'Eşleştirme', boya: 'Boyama', sirala: 'Sıralama', ritim: 'Ritim', kulak: 'Kulak (nota, gam, akor)' };
+const KIND_ICO = { secim: '☑️', bosluk: '✏️', eslestir: '🔗', boya: '🖍️', sirala: '🔢', ritim: '🥁', kulak: '👂' };
+// ----- kulak eğitimi: notayı, gamı, akoru ya da aralığı duyup bulma -----
+const ROOTS = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
+const NOTE_IDS = { C4: 60, 'C#4': 61, D4: 62, 'D#4': 63, E4: 64, F4: 65, 'F#4': 66, G4: 67, 'G#4': 68, A4: 69, 'A#4': 70, B4: 71, C5: 72 };
+export const EAR = {
+  nota: { name: 'Nota', q: 'Duyduğun nota hangisi?', items: Object.fromEntries(Object.entries(NOTE_IDS).map(([k, m]) => [k, m === 72 ? 'Do (ince)' : ROOTS[m - 60].replace('Mi♭', 'Re♯').replace('La♭', 'Sol♯').replace('Si♭', 'La♯')])) },
+  gam: { name: 'Gam', q: 'Duyduğun gam hangisi?', items: { maj: 'Majör', min: 'Doğal minör', hmin: 'Armonik minör', mmin: 'Melodik minör', pent: 'Pentatonik', dor: 'Dorian', mix: 'Miksolidyen' } },
+  akor: { name: 'Akor', q: 'Duyduğun akor hangisi?', items: { M: 'Majör', m: 'Minör', aug: 'Artık', dim: 'Eksik', 7: 'Dominant yedili', M7: 'Majör yedili', m7: 'Minör yedili', dim7: 'Eksik yedili', sus4: 'Asılı dörtlü (sus4)' } },
+  aralik: { name: 'Aralık', q: 'Duyduğun aralık hangisi?', items: { k2: 'Küçük ikili', b2: 'Büyük ikili', k3: 'Küçük üçlü', b3: 'Büyük üçlü', t4: 'Tam dörtlü', a4: 'Artık dörtlü (triton)', t5: 'Tam beşli', k6: 'Küçük altılı', b6: 'Büyük altılı', k7: 'Küçük yedili', b7: 'Büyük yedili', t8: 'Oktav' } },
+};
+const STEPS = { maj: [0, 2, 4, 5, 7, 9, 11, 12], min: [0, 2, 3, 5, 7, 8, 10, 12], hmin: [0, 2, 3, 5, 7, 8, 11, 12], mmin: [0, 2, 3, 5, 7, 9, 11, 12], pent: [0, 2, 4, 7, 9, 12], dor: [0, 2, 3, 5, 7, 9, 10, 12], mix: [0, 2, 4, 5, 7, 9, 10, 12],
+  M: [0, 4, 7], m: [0, 3, 7], aug: [0, 4, 8], dim: [0, 3, 6], 7: [0, 4, 7, 10], M7: [0, 4, 7, 11], m7: [0, 3, 7, 10], dim7: [0, 3, 6, 9], sus4: [0, 5, 7],
+  k2: 1, b2: 2, k3: 3, b3: 4, t4: 5, a4: 6, t5: 7, k6: 8, b6: 9, k7: 10, b7: 11, t8: 12 };
+export const PLAYS = { gam: { up: 'Çıkıcı', updown: 'Çıkıcı ve inici' }, akor: { both: 'Önce tek tek, sonra birlikte', arp: 'Tek tek', block: 'Birlikte' }, aralik: { mel: 'Ardışık', har: 'Birlikte' } };
+// bir kulak sorusu: cevap, seçenekler ve çalınacak sesler (her çalışta yeniden rastgele seçilir)
+function earQ(pg) {
+  const E = EAR[pg.mode], a = pg.pool[Math.floor(Math.random() * pg.pool.length)], root = 60 + (pg.roots?.length ? pg.roots[Math.floor(Math.random() * pg.roots.length)] : 0);
+  const opts = pg.pool.length <= 6 ? pg.pool : shuffle([a, ...shuffle(pg.pool.filter(x => x !== a)).slice(0, 5)]);
+  let seq, info;
+  if (pg.mode === 'nota') { seq = [...(pg.ref ? [[60], []] : []), [NOTE_IDS[a]]]; info = E.items[a]; }
+  else if (pg.mode === 'gam') { const up = STEPS[a].map(x => [root + x]); seq = pg.play === 'updown' ? [...up, ...up.slice(0, -1).reverse()] : up; info = `${ROOTS[root - 60]} ${E.items[a].toLocaleLowerCase('tr')}`; }
+  else if (pg.mode === 'akor') { const ch = STEPS[a].map(x => root + x), how = pg.play || 'both'; seq = how === 'block' ? [ch] : how === 'arp' ? ch.map(x => [x]) : [...ch.map(x => [x]), [], ch]; info = `${ROOTS[root - 60]} ${E.items[a].toLocaleLowerCase('tr')}`; }
+  else { const b = [root, root + STEPS[a]]; seq = pg.play === 'har' ? [b] : b.map(x => [x]); info = `${ROOTS[root - 60]} – ${ROOTS[(root - 60 + STEPS[a]) % 12]}`; }
+  return { a, opts: shuffle(opts), seq, info, label: E.items[a] };
+}
+// yumuşak piyano benzeri ses; seq: her adım birlikte çalınacak notalar (boş adım = kısa es)
+function piano(seq, step = .62) {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume();
+    let t = AC.currentTime + .05;
+    for (const notes of seq) {
+      for (const m of notes) {
+        const f = 440 * 2 ** ((m - 69) / 12), g = AC.createGain(), v = .32 / Math.max(1, notes.length * .75), dur = notes.length > 1 ? 1.8 : 1.1;
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + dur); g.connect(AC.destination);
+        for (const [type, mul, amp] of [['triangle', 1, 1], ['sine', 2, .35], ['sine', 3, .12]]) { const o = AC.createOscillator(), og = AC.createGain(); o.type = type; o.frequency.value = f * mul; og.gain.value = amp; o.connect(og).connect(g); o.start(t); o.stop(t + dur + .05); }
+      }
+      t += notes.length > 1 ? 1.3 : notes.length ? step : step * .7;
+    }
+    return (t - AC.currentTime) * 1000;
+  } catch { return 0; }
+}
+// ----- ritim: dörtlük, sekizlik, ikilik, birlik ve es -----
+export const RHY = { q: { b: 1, on: [0], g: '♩', n: 'Dörtlük' }, ee: { b: 1, on: [0, .5], g: '♫', n: 'İki sekizlik' }, h: { b: 2, on: [0], g: '𝅗𝅥', n: 'İkilik' }, w: { b: 4, on: [0], g: '𝅝', n: 'Birlik' }, r: { b: 1, on: [], g: '𝄽', n: 'Dörtlük es' } };
+const onsets = pat => { const o = []; let t = 0; for (const k of pat) { for (const x of RHY[k].on) o.push(t + x); t += RHY[k].b; } return o; };
+function click(at, hi) { const o = AC.createOscillator(), g = AC.createGain(); o.type = 'square'; o.frequency.value = hi ? 1400 : 900; g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(hi ? .22 : .12, at + .004); g.gain.exponentialRampToValueAtTime(.0001, at + .07); o.connect(g).connect(AC.destination); o.start(at); o.stop(at + .08); }
+function playRhythm(pg, onTok) {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume();
+    const beat = 60 / pg.bpm, t0 = AC.currentTime + .1;
+    for (let k = 0; k < 4; k++) click(t0 + k * beat, false);
+    const start = t0 + 4 * beat; let t = 0;
+    pg.pat.forEach((tok, j) => { for (const x of RHY[tok].on) click(start + (t + x) * beat, true); if (onTok) setTimeout(() => onTok(j), (start - AC.currentTime + t * beat) * 1000); t += RHY[tok].b; });
+    if (onTok) setTimeout(() => onTok(-1), (start - AC.currentTime + t * beat) * 1000);
+  } catch {}
+}
+const rhyHtml = pat => `<span class="rhy mus">${pat.map((k, j) => `<b data-tok="${j}">${RHY[k].g}</b>`).join('')}</span>`;
 export const ARTS = { nota: 'Nota', davul: 'Davul', gitar: 'Gitar', piyano: 'Piyano', palet: 'Palet', yildiz: 'Yıldız' };
 const EMOJI = {
   'Müzik': '🎹 🎸 🎻 🥁 🎺 🎷 🪕 🪇 🪈 🎤 🎧 🎼 🎵 🎶 🔔 📯',
@@ -78,8 +133,8 @@ const same = (a, b) => String(a).trim().toLocaleLowerCase('tr') === String(b).tr
 
 // =============== OYNATICI (çocuğun ekranı) ===============
 let P = null;
-export async function play(act, { hw = null, preview = false } = {}) {
-  P = { act, hw, preview, i: -1, firstOk: act.pages.map(() => null), pics: [], st: null };
+export async function play(act, { hw = null, preview = false, free = null } = {}) {
+  P = { act, hw, preview, free, i: -1, firstOk: act.pages.map(() => null), pics: [], st: null };
   let el = $('#etkp');
   if (!el) { el = document.createElement('div'); el.id = 'etkp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); document.body.append(el); }
   el.classList.add('on'); document.body.style.overflow = 'hidden';
@@ -90,9 +145,11 @@ function closePlay() { const el = $('#etkp'); if (el) { el.classList.remove('on'
 function bar() {
   return `<div class="ep-bar"><div class="ep-dots">${P.act.pages.map((_, k) => `<i class="${k < P.i ? (P.firstOk[k] ? 'ok' : 'no') : k === P.i ? 'cur' : ''}"></i>`).join('')}</div><button class="btn sm ghost" data-ep="close" aria-label="Kapat">✕</button></div>`;
 }
+const qText = pg => pg.p || (pg.k === 'kulak' ? EAR[pg.mode].q : pg.k === 'ritim' ? 'Ritmi dinle, sonra davula vurarak sen çal.' : '');
+const sayText = pg => pg.k === 'bosluk' ? (pg.p ? pg.p + '. ' : '') + pg.text : qText(pg);
 function head(pg) {
-  const text = pg.k === 'bosluk' ? pg.p : pg.p;
-  return `<div class="ep-q">${text ? `<p class="ep-p">${esc(text)}</p>` : ''}<div class="row" style="justify-content:center">${text || pg.k === 'bosluk' ? `<button class="btn sm ghost" data-ep="say" aria-label="Sesli oku">🔊 Oku</button>` : ''}${pg.snd ? `<button class="btn sm pulse" data-ep="snd">▶ Dinle</button>` : ''}</div>
+  const text = qText(pg), snd = pg.snd && !['kulak', 'ritim'].includes(pg.k);
+  return `<div class="ep-q">${text ? `<p class="ep-p">${esc(text)}</p>` : ''}<div class="row" style="justify-content:center">${text || pg.k === 'bosluk' ? `<button class="btn sm ghost" data-ep="say" aria-label="Sesli oku">🔊 Oku</button>` : ''}${snd ? `<button class="btn sm pulse" data-ep="snd">▶ Dinle</button>` : ''}</div>
     ${pg.img && pg.k !== 'boya' ? `<img class="eimg q" src="/api/media/${pg.img}" alt="">` : ''}${pg.e ? `<div class="emo huge">${esc(pg.e)}</div>` : ''}</div>`;
 }
 function page() {
@@ -111,6 +168,21 @@ function page() {
     P.st.right = shuffle(pg.pairs.map((_, k) => k)); P.st.sel = null; P.st.done = new Set();
     body = `<div class="ep-match"><div>${pg.pairs.map((r, k) => `<button class="ep-card" data-ep="ml" data-k="${k}">${itemHtml(r.l, true)}</button>`).join('')}</div>
       <div>${P.st.right.map(k => `<button class="ep-card" data-ep="mr" data-k="${k}">${itemHtml(pg.pairs[k].r, true)}</button>`).join('')}</div></div>`;
+  } else if (pg.k === 'sirala') {
+    const key = x => JSON.stringify(x), want = pg.items.map(key);
+    let order; do order = shuffle(pg.items.map((_, k) => k)); while (order.every((k, j) => key(pg.items[k]) === want[j]) && new Set(want).size > 1);
+    Object.assign(P.st, { want, bank: order, fill: pg.items.map(() => null) });
+    body = `<div class="ep-slots">${pg.items.map((_, j) => `<button class="ep-slot" data-ep="slot" data-j="${j}"><i>${j + 1}</i><span></span></button>`).join('')}</div><div class="ep-bank sort"></div>`;
+  } else if (pg.k === 'ritim') {
+    P.st.on = onsets(pg.pat); P.st.taps = [];
+    body = `<div class="ep-rhy">${pg.show ? rhyHtml(pg.pat) : '<p class="mut">Notaya bakmadan, kulağınla dinle.</p>'}
+      <div class="row" style="justify-content:center"><button class="btn" data-ep="rhy">▶ Dinle</button><button class="btn ghost" data-ep="rhyClr">↺ Baştan</button></div>
+      <button class="ep-drum" data-ep="tap" aria-label="Davula vur">🥁</button><div class="ep-taps" aria-live="polite">${P.st.on.map(() => '<i></i>').join('')}</div>
+      <p class="mut" style="margin:0">Önce 4 tık sayılır, sonra ritim çalar. Sen de aynı ritmi davula dokunarak çal.</p></div>`;
+  } else if (pg.k === 'kulak') {
+    P.st.q = earQ(pg);
+    body = `<div class="ep-ear"><button class="ep-listen" data-ep="ear" aria-label="Sesi dinle">🔊<span>Dinle</span></button>
+      <div class="ep-opts txt n${P.st.q.opts.length}">${P.st.q.opts.map(k => `<button class="ep-opt" data-ep="earOpt" data-k="${esc(k)}"><span class="etx">${esc(EAR[pg.mode].items[k])}</span></button>`).join('')}</div></div>`;
   } else {
     body = `<div class="ep-paint"><canvas width="560" height="560" aria-label="Boyama resmi"></canvas><div class="ep-pal">${[...Object.values(SW), '#ffffff'].map((c, k) => `<button data-ep="col" data-c="${c}" style="background:${c}" aria-label="${k === 12 ? 'Silgi (beyaz)' : 'Renk'}" aria-pressed="${k === 0}"></button>`).join('')}</div>
       <button class="btn big" data-ep="paintDone">Bitirdim</button></div>`;
@@ -118,7 +190,9 @@ function page() {
   el.innerHTML = bar() + head(pg) + body + '<div class="ep-fb" role="status"></div>';
   if (pg.k === 'bosluk') drawBank();
   if (pg.k === 'boya') startPaint(pg);
-  if (pg.say !== false) setTimeout(() => say(pg.k === 'bosluk' ? (pg.p ? pg.p + '. ' : '') + pg.text : pg.p), 250);
+  if (pg.k === 'sirala') drawSort();
+  if (pg.k === 'kulak') setTimeout(() => P?.st.q && earPlay(), 450);
+  else if (pg.say !== false) setTimeout(() => say(sayText(pg)), 250);
 }
 function next(ok) {
   if (P.firstOk[P.i] === null) P.firstOk[P.i] = ok;
@@ -133,19 +207,47 @@ function drawBank() {
   $('#etkp .ep-bank').innerHTML = P.st.bank.map(x => `<button class="ep-chip" data-ep="chip" data-k="${x.k}" ${used.has(x.k) ? 'hidden' : ''}>${esc(x.w)}</button>`).join('');
   document.querySelectorAll('#etkp .ep-blank').forEach(b => { const f = P.st.fill[+b.dataset.b]; b.textContent = f ? f.w : ''; b.classList.toggle('full', !!f); });
 }
+function drawSort() {
+  const pg = P.act.pages[P.i], used = new Set(P.st.fill.filter(x => x != null));
+  $('#etkp .ep-bank').innerHTML = P.st.bank.map(k => `<button class="ep-card" data-ep="sortItem" data-k="${k}" ${used.has(k) ? 'hidden' : ''}>${itemHtml(pg.items[k], true)}</button>`).join('');
+  document.querySelectorAll('#etkp .ep-slot').forEach(b => { const k = P.st.fill[+b.dataset.j]; b.querySelector('span').innerHTML = k != null ? itemHtml(pg.items[k], true) : ''; b.classList.toggle('full', k != null); });
+}
+function earPlay() {
+  try { speechSynthesis.cancel(); } catch {}
+  const b = $('#etkp .ep-listen'); b?.classList.add('on');
+  const ms = piano(P.st.q.seq); setTimeout(() => b?.classList.remove('on'), ms);
+}
+// davul vuruşlarını kontrol: vuruş sayısı tutmalı, aralıklar ritme uymalı (hız serbest)
+function rhyCheck() {
+  const o = P.st.on.map(x => x - P.st.on[0]), t = P.st.taps.map(x => x - P.st.taps[0]);
+  const sc = o.reduce((a, x, j) => a + x * t[j], 0) / o.reduce((a, x) => a + x * x, 0);
+  return sc > 0 && t.every((x, j) => Math.abs(x / sc - o[j]) <= .3);
+}
+function rhyTap(btn) {
+  const now = performance.now(), st = P.st, beat = 60000 / P.act.pages[P.i].bpm;
+  if (st.locked) return;
+  if (st.taps.length && now - st.taps[st.taps.length - 1] > beat * 4.5) st.taps = [];
+  st.taps.push(now); click((AC = AC || new (window.AudioContext || window.webkitAudioContext)()).currentTime, true);
+  btn.classList.remove('hit'); void btn.offsetWidth; btn.classList.add('hit');
+  document.querySelectorAll('#etkp .ep-taps i').forEach((x, j) => x.classList.toggle('on', j < st.taps.length));
+  if (st.taps.length < st.on.length) return;
+  if (rhyCheck()) { st.locked = true; good('Ritim tam oldu!'); setTimeout(() => next(st.tries === 0), 1100); }
+  else { bad(btn); st.taps = []; setTimeout(() => document.querySelectorAll('#etkp .ep-taps i').forEach(x => x.classList.remove('on')), 400); }
+}
+document.addEventListener('pointerdown', e => { const b = e.target.closest('#etkp [data-ep=tap]'); if (b && P) { e.preventDefault(); rhyTap(b); } });
 async function finish() {
   const scored = P.act.pages.map((p, k) => p.k === 'boya' ? null : P.firstOk[k]).filter(x => x !== null);
   const score = scored.filter(Boolean).length, total = scored.length;
   const stars = total ? (score / total >= .9 ? 3 : score / total >= .6 ? 2 : 1) : 3;
   const el = $('#etkp .ep-in');
   el.innerHTML = `<div class="ep-start"><div class="ep-stars">${[1, 2, 3].map(k => `<span class="${k <= stars ? 'on' : ''}">★</span>`).join('')}</div>
-    <h2>${stars === 3 ? 'Harikasın!' : stars === 2 ? 'Çok güzel!' : 'Bitirdin, aferin!'}</h2>${total ? `<p>${total} sorunun ${score} tanesini ilk denemede bildin.</p>` : '<p>Boyaman öğretmenine gitti.</p>'}
+    <h2>${stars === 3 ? 'Harikasın!' : stars === 2 ? 'Çok güzel!' : 'Bitirdin, aferin!'}</h2>${total ? `<p>${total} sorunun ${score} tanesini ilk denemede bildin.</p>` : (P.free ? '<p>Çok güzel boyadın!</p>' : '<p>Boyaman öğretmenine gitti.</p>')}
     <p class="ep-save mut">${P.preview ? 'Önizleme: sonuç kaydedilmedi.' : 'Kaydediliyor…'}</p>
     <div class="row" style="justify-content:center"><button class="btn" data-ep="again">Tekrar oyna</button><button class="btn ghost" data-ep="close">Kapat</button></div></div>`;
   tone([523.25, 659.25, 783.99, 1046.5, 1318.5], .18, 'sine', .25);
-  if (P.preview || !P.hw) return;
+  if (P.preview || !(P.hw || P.free)) return;
   try {
-    const r = await C.api('POST', `/api/student/activity/${P.hw}`, { score, total, pics: P.pics });
+    const r = P.hw ? await C.api('POST', `/api/student/activity/${P.hw}`, { score, total, pics: P.pics }) : await C.api('POST', `/api/student/play/${P.free}`, { score, total });
     const s = $('#etkp .ep-save'); if (s) s.innerHTML = r.gain ? `<b>+${r.gain} XP</b> kazandın!` : 'Kaydedildi.';
     P && (P.saved = true);
   } catch (e) { const s = $('#etkp .ep-save'); if (s) s.innerHTML = `<span class="no">${esc(e.message)}</span>`; }
@@ -195,11 +297,27 @@ document.addEventListener('click', e => {
   const a = b.dataset.ep, pg = P.act.pages[P.i];
   if (a === 'close') { if (P.i >= 0 && P.i < P.act.pages.length && !confirm('Etkinlikten çıkılsın mı? Bu sefer sonuç kaydedilmez.')) return; const saved = P.saved; closePlay(); if (saved) C.route(); return; }
   if (a === 'start') { P.i = 0; return page(); }
-  if (a === 'again') { const { act, hw, preview } = P; play(act, { hw, preview }).then(() => { P.i = 0; page(); }); return; }
-  if (a === 'say') return say(pg.k === 'bosluk' ? (pg.p ? pg.p + '. ' : '') + pg.text : pg.p);
+  if (a === 'again') { const { act, hw, preview, free } = P; play(act, { hw, preview, free }).then(() => { P.i = 0; page(); }); return; }
+  if (a === 'say') return say(sayText(pg));
   if (a === 'snd') return playSnd(pg.snd);
+  if (a === 'ear') return earPlay();
+  if (a === 'rhy') { const toks = document.querySelectorAll('#etkp .rhy b'); return playRhythm(pg, j => toks.forEach((x, k) => x.classList.toggle('on', k === j))); }
+  if (a === 'rhyClr') { P.st.taps = []; document.querySelectorAll('#etkp .ep-taps i').forEach(x => x.classList.remove('on')); return; }
+  if (a === 'tap') return;
   if (P.st.locked) return;
-  if (a === 'opt') {
+  if (a === 'earOpt') {
+    if (b.dataset.k === P.st.q.a) { b.classList.add('right'); P.st.locked = true; good(`Doğru! ${esc(P.st.q.info)}`); setTimeout(() => next(P.st.tries === 0), 1500); }
+    else { b.classList.add('wrong'); b.disabled = true; bad(b); }
+  } else if (a === 'sortItem') {
+    const slot = P.st.fill.findIndex(x => x == null); if (slot < 0) return;
+    P.st.fill[slot] = +b.dataset.k; tone([523.25 * 2 ** (slot / 12 * 2)], .1, 'sine', .15); drawSort();
+    if (P.st.fill.every(x => x != null)) {
+      const wrong = P.st.fill.map((k, j) => JSON.stringify(pg.items[k]) !== P.st.want[j]);
+      if (!wrong.some(Boolean)) { P.st.locked = true; document.querySelectorAll('#etkp .ep-slot').forEach(x => x.classList.add('right')); good(); setTimeout(() => next(P.st.tries === 0), 1100); }
+      else { const sl = document.querySelectorAll('#etkp .ep-slot'); bad(null); wrong.forEach((w, j) => { if (w) { sl[j].classList.add('shake'); P.st.fill[j] = null; } }); setTimeout(drawSort, 450); }
+    }
+  } else if (a === 'slot') { P.st.fill[+b.dataset.j] = null; drawSort(); }
+  else if (a === 'opt') {
     if (+b.dataset.k === pg.a) { b.classList.add('right'); P.st.locked = true; good(); setTimeout(() => next(P.st.tries === 0), 1000); }
     else { b.classList.add('wrong'); b.disabled = true; bad(b); }
   } else if (a === 'chip') {
@@ -230,12 +348,12 @@ export async function library() {
   const list = await C.api('GET', '/api/activities'), me = C.me();
   const can = a => me.role === 'admin' || a.author_id === me.id;
   const shown = list.filter(a => !LV || a.level === LV);
-  return `<div class="head"><div><h1>Etkinlikler</h1><p>Küçükler için resimli, sesli, seçmeli, boşluk doldurmalı, eşleştirmeli ve boyamalı etkinlikler hazırlayın; seviye seviye saklayın, öğrencilere ödev olarak verin. Çocuk etkinliği oyun gibi çözer, sonucu ve boyadığı resim size gelir.</p></div>
+  return `<div class="head"><div><h1>Etkinlikler</h1><p>Küçükler için resimli, sesli, seçmeli, boşluk doldurmalı, eşleştirmeli, sıralamalı ve boyamalı; ileri seviyeler için ritim ve kulak (nota, gam, akor, aralık) etkinlikleri hazırlayın; seviye seviye saklayın, öğrencilere ödev olarak verin. Çocuk etkinliği oyun gibi çözer, sonucu ve boyadığı resim size gelir.</p></div>
     <button class="btn" data-ee="new">+ Yeni etkinlik</button></div>
    <div class="row" style="margin-bottom:14px;flex-wrap:wrap"><button class="chip" data-ee="lv" data-l="0" aria-pressed="${!LV}">Tümü (${list.length})</button>${Array.from({ length: 10 }, (_, k) => k + 1).filter(l => list.some(a => a.level === l) || l === LV).map(l => `<button class="chip" data-ee="lv" data-l="${l}" aria-pressed="${LV === l}">Seviye ${l}</button>`).join('')}</div>
    ${shown.length ? `<div class="grid g3">${shown.map(a => `<section class="card etk"><div class="row between"><span class="tag t-lv">Seviye ${a.level}</span><span class="mut">${a.pages} sayfa</span></div>
      <h2 style="margin:8px 0 4px">${esc(a.title)}</h2><p class="mut" style="margin:0">${a.kinds.map(k => KIND_ICO[k] + ' ' + KIND[k]).join(' · ')}</p>
-     <p class="mut" style="margin:4px 0 10px">${esc(a.branch || '')}${a.author ? ' · ' + esc(a.author) : ''}${a.used ? ` · ${a.used} kez ödev verildi` : ''}</p>
+     <p class="mut" style="margin:4px 0 10px">${a.open ? '🔓 Öğrenciler kendi de oynayabilir' : '🔒 Yalnız ödev olarak'}${a.branch ? ' · ' + esc(a.branch) : ''}${a.author ? ' · ' + esc(a.author) : ''}${a.used ? ` · ${a.used} kez ödev verildi` : ''}</p>
      <div class="row" style="flex-wrap:wrap"><button class="btn sm" data-ee="play" data-id="${a.id}">▶ Önizle</button><button class="btn sm" data-ee="hw" data-id="${a.id}">Ödev ver</button>
       ${can(a) ? `<button class="btn sm ghost" data-ee="edit" data-id="${a.id}">Düzenle</button>` : ''}<button class="btn sm ghost" data-ee="copy" data-id="${a.id}">Kopyala</button>
       ${can(a) && !a.used ? `<button class="btn sm ghost" data-ee="del" data-id="${a.id}">Sil</button>` : ''}</div></section>`).join('')}</div>`
@@ -258,9 +376,12 @@ document.addEventListener('click', async e => {
 // =============== HAZIRLAMA EKRANI (editör) ===============
 let ED = null;
 const newPage = k => ({ secim: { k, p: '', say: true, opts: [{ t: '' }, { t: '' }, { t: '' }], a: 0 }, bosluk: { k, p: 'Boşlukları doldur', say: true, text: '', extra: '' },
-  eslestir: { k, p: 'Eşleştir', say: true, pairs: [{ l: { t: '' }, r: { t: '' } }, { l: { t: '' }, r: { t: '' } }, { l: { t: '' }, r: { t: '' } }] }, boya: { k, p: 'Resmi istediğin renklere boya', say: true, art: 'nota' } }[k]);
+  eslestir: { k, p: 'Eşleştir', say: true, pairs: [{ l: { t: '' }, r: { t: '' } }, { l: { t: '' }, r: { t: '' } }, { l: { t: '' }, r: { t: '' } }] }, boya: { k, p: 'Resmi istediğin renklere boya', say: true, art: 'nota' },
+  sirala: { k, p: 'Doğru sıraya diz', say: true, items: [{ t: '' }, { t: '' }, { t: '' }] }, ritim: { k, p: '', say: true, pat: ['q', 'q', 'ee', 'q'], bpm: 80, show: true },
+  kulak: { k, p: '', say: false, mode: 'nota', ...EAR_DEF.nota, roots: [0] } }[k]);
+const EAR_DEF = { nota: { pool: ['C4', 'D4', 'E4', 'F4', 'G4'], ref: true, play: null }, gam: { pool: ['maj', 'min'], play: 'up', ref: false }, akor: { pool: ['M', 'm'], play: 'both', ref: false }, aralik: { pool: ['b3', 't5', 't8'], play: 'mel', ref: false } };
 function edit(act) {
-  ED = act ? JSON.parse(JSON.stringify({ id: act.id, title: act.title, branch: act.branch, level: act.level, pages: act.pages })) : { id: null, title: '', branch: '', level: 1, pages: [] };
+  ED = act ? JSON.parse(JSON.stringify({ id: act.id, title: act.title, branch: act.branch, level: act.level, open: act.open !== false, pages: act.pages })) : { id: null, title: '', branch: '', level: 1, open: true, pages: [] };
   let el = $('#etke');
   if (!el) { el = document.createElement('div'); el.id = 'etke'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); document.body.append(el); }
   el.classList.add('on'); document.body.style.overflow = 'hidden';
@@ -290,22 +411,41 @@ function pageEd(pg, i) {
   else if (pg.k === 'eslestir') body = `<p class="mut" style="margin:6px 0">Her satır bir çift: soldaki ile sağdaki eşleşir. Çocuğa sağ taraf karışık gösterilir.</p>
     ${pg.pairs.map((r, j) => `<div class="pair-row">${itemEd(`${P_}.pairs.${j}.l`, `${j + 1}. çift sol`)}<span class="mut">↔</span>${itemEd(`${P_}.pairs.${j}.r`, `${j + 1}. çift sağ`)}${pg.pairs.length > 2 ? `<button type="button" class="btn sm ghost" data-ed="delPair" data-i="${i}" data-j="${j}" aria-label="Çifti sil">✕</button>` : ''}</div>`).join('')}
     ${pg.pairs.length < 6 ? `<button type="button" class="link" data-ed="addPair" data-i="${i}">+ Çift ekle</button>` : ''}`;
+  else if (pg.k === 'sirala') body = `<p class="mut" style="margin:6px 0">Öğeleri <b>doğru sırayla</b> yazın (ör. Do Re Mi Fa, ya da küçükten büyüğe çalgılar). Çocuğa karışık gösterilir, o da sıraya dizer.</p>
+    ${pg.items.map((o, j) => `<div class="opt-row"><b class="mut" style="min-width:22px">${j + 1}.</b>${itemEd(`${P_}.items.${j}`, `${j + 1}. öğe`)}${pg.items.length > 3 ? `<button type="button" class="btn sm ghost" data-ed="delItem" data-i="${i}" data-j="${j}" aria-label="Öğeyi sil">✕</button>` : ''}</div>`).join('')}
+    ${pg.items.length < 8 ? `<button type="button" class="link" data-ed="addItem" data-i="${i}">+ Öğe ekle</button>` : ''}`;
+  else if (pg.k === 'ritim') body = `<p class="mut" style="margin:6px 0">Ritmi aşağıdaki düğmelerle yazın. Çocuk dinler, sonra büyük davula dokunarak aynısını çalar (hızı serbest, aralıklar doğru olmalı).</p>
+    <div class="rhy-ed">${pg.pat.length ? rhyHtml(pg.pat) : '<span class="mut">boş</span>'}</div>
+    <div class="row" style="flex-wrap:wrap;gap:4px">${Object.entries(RHY).map(([k, r]) => `<button type="button" class="btn sm ghost" data-ed="tok" data-i="${i}" data-t="${k}" title="${r.n}"><span class="mus">${r.g}</span> ${r.n}</button>`).join('')}
+     <button type="button" class="btn sm ghost" data-ed="tokDel" data-i="${i}" aria-label="Sonuncuyu sil">⌫</button><button type="button" class="btn sm ghost" data-ed="tokClr" data-i="${i}">Temizle</button></div>
+    <div class="row" style="flex-wrap:wrap;gap:10px;margin-top:8px"><label class="row" style="gap:6px">Hız ${inp(`${P_}.bpm`, 'Hız', 'type="number" min="40" max="160" step="5" data-num style="width:80px"')} vuruş/dk</label>
+     <label class="radio"><input type="checkbox" data-show="${i}" ${pg.show !== false ? 'checked' : ''}> Notayı çocuğa göster</label>
+     <button type="button" class="btn sm" data-ed="rhyDemo" data-i="${i}">▶ Dinle</button></div>`;
+  else if (pg.k === 'kulak') {
+    const E = EAR[pg.mode], P2 = PLAYS[pg.mode];
+    body = `<p class="mut" style="margin:6px 0">Çocuk sesi dinler, işaretlediğiniz seçenekler arasından doğru olanı bulur. Her açılışta rastgele bir soru çalınır; birkaç soru için sayfayı “Çoğalt” ile çoğaltın.</p>
+    <div class="f2"><div><label>Ne sorulsun?</label><select data-p="${P_}.mode">${Object.entries(EAR).map(([k, x]) => `<option value="${k}" ${pg.mode === k ? 'selected' : ''}>${x.name}</option>`).join('')}</select></div>
+     ${P2 ? `<div><label>Nasıl çalınsın?</label><select data-p="${P_}.play">${Object.entries(P2).map(([k, n]) => `<option value="${k}" ${pg.play === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>` : `<div><label class="radio" style="margin-top:24px"><input type="checkbox" data-ref="${i}" ${pg.ref ? 'checked' : ''}> Önce referans için Do çalınsın</label></div>`}</div>
+    <label style="margin-top:8px">Seçenekler (en az 2)</label><div class="chk-grid">${Object.entries(E.items).map(([k, n]) => `<label class="radio"><input type="checkbox" data-pool="${i}" value="${esc(k)}" ${pg.pool.includes(k) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>
+    ${pg.mode !== 'nota' ? `<label style="margin-top:8px">Hangi sesten başlasın? (birden çok seçerseniz rastgele)</label><div class="chk-grid roots">${ROOTS.map((n, k) => `<label class="radio"><input type="checkbox" data-root="${i}" value="${k}" ${pg.roots.includes(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div>` : ''}
+    <button type="button" class="btn sm" data-ed="earDemo" data-i="${i}" style="margin-top:8px">▶ Örnek dinle</button> <span class="mut" data-demo="${i}"></span>`;
+  }
   else body = `<p class="mut" style="margin:6px 0">Hazır bir resim seçin ya da kendi boyama sayfanızı yükleyin (beyaz kâğıtta siyah çizgiler en iyi sonucu verir).</p>
     <div class="arts">${Object.entries(ARTS).map(([k, n]) => `<button type="button" class="art" data-ed="art" data-i="${i}" data-art="${k}" aria-pressed="${pg.art === k}"><img src="/boyama/${k}.svg" alt=""><span>${n}</span></button>`).join('')}
      <label class="art" aria-pressed="${pg.art === 'img'}">${pg.art === 'img' && pg.img ? `<img src="/api/media/${pg.img}" alt="">` : '<span class="emo">⬆️</span>'}<span>Kendi resmim</span><input type="file" accept="image/*" data-up="${P_}.img" data-art="${i}" hidden></label></div>`;
   return `<section class="card ped"><div class="row between"><b>${i + 1}. sayfa · ${KIND_ICO[pg.k]} ${KIND[pg.k]}</b><span class="row" style="gap:4px">
      <button type="button" class="btn sm ghost" data-ed="up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Yukarı">↑</button><button type="button" class="btn sm ghost" data-ed="down" data-i="${i}" ${i < ED.pages.length - 1 ? '' : 'disabled'} aria-label="Aşağı">↓</button>
      <button type="button" class="btn sm ghost" data-ed="dup" data-i="${i}">Çoğalt</button><button type="button" class="btn sm ghost" data-ed="delPage" data-i="${i}">Sil</button></span></div>
-    <div><label>${pg.k === 'boya' ? 'Yönerge' : pg.k === 'bosluk' ? 'Yönerge (isteğe bağlı)' : 'Soru'}</label><textarea data-p="${P_}.p" rows="2" placeholder="${pg.k === 'secim' ? 'Ör. Hangisi davul?' : ''}">${esc(pg.p)}</textarea></div>
-    <label class="radio"><input type="checkbox" data-say="${i}" ${pg.say !== false ? 'checked' : ''}> Sayfa açılınca soruyu sesli oku (okuma bilmeyenler için)</label>
-    ${pg.k !== 'boya' ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px"><span class="mut">Soruya:</span>
+    <div><label>${['boya', 'sirala'].includes(pg.k) ? 'Yönerge' : ['bosluk', 'ritim', 'kulak'].includes(pg.k) ? 'Yönerge (isteğe bağlı)' : 'Soru'}</label><textarea data-p="${P_}.p" rows="2" placeholder="${pg.k === 'secim' ? 'Ör. Hangisi davul?' : ['ritim', 'kulak'].includes(pg.k) ? esc(qText(pg)) : ''}">${esc(pg.p)}</textarea></div>
+    ${pg.k !== 'kulak' ? `<label class="radio"><input type="checkbox" data-say="${i}" ${pg.say !== false ? 'checked' : ''}> Sayfa açılınca soruyu sesli oku (okuma bilmeyenler için)</label>` : ''}
+    ${!['boya', 'kulak', 'ritim'].includes(pg.k) ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px"><span class="mut">Soruya:</span>
       <button type="button" class="btn sm ghost" data-ed="emoji" data-path="${P_}.e">${pg.e ? esc(pg.e) : '😀'} Büyük emoji</button>
       <label class="btn sm ghost">🖼️ ${pg.img ? 'Resmi değiştir' : 'Resim ekle'}<input type="file" accept="image/*" data-up="${P_}.img" hidden></label>
       ${pg.img || pg.e ? `<button type="button" class="btn sm ghost" data-ed="clrQ" data-i="${i}">Resmi/emojiyi kaldır</button>` : ''}</div>
       ${pg.img ? `<img class="eimg" src="/api/media/${pg.img}" alt="" style="max-height:90px;margin-top:6px">` : ''}` : ''}
-    <div class="snd"><span class="mut">Ses:</span> ${pg.snd ? `<button type="button" class="btn sm" data-ed="sndPlay" data-i="${i}">▶ ${pg.snd.media ? 'Kaydı dinle' : esc(pg.snd.notes)}</button><button type="button" class="btn sm ghost" data-ed="sndDel" data-i="${i}">Kaldır</button>`
+    ${['kulak', 'ritim'].includes(pg.k) ? '' : `<div class="snd"><span class="mut">Ses:</span> ${pg.snd ? `<button type="button" class="btn sm" data-ed="sndPlay" data-i="${i}">▶ ${pg.snd.media ? 'Kaydı dinle' : esc(pg.snd.notes)}</button><button type="button" class="btn sm ghost" data-ed="sndDel" data-i="${i}">Kaldır</button>`
       : `<button type="button" class="btn sm ghost" data-ed="rec" data-i="${i}">🎙️ Sesimi kaydet</button><label class="btn sm ghost">📁 Ses dosyası<input type="file" accept="audio/*" data-up="${P_}.snd" hidden></label>
-        <span class="row" style="gap:4px"><input data-notes="${i}" placeholder="Piyano: Do Mi Sol" aria-label="Piyano notaları" style="width:150px"><button type="button" class="btn sm ghost" data-ed="notes" data-i="${i}">Ekle</button></span>`}</div>
+        <span class="row" style="gap:4px"><input data-notes="${i}" placeholder="Piyano: Do Mi Sol" aria-label="Piyano notaları" style="width:150px"><button type="button" class="btn sm ghost" data-ed="notes" data-i="${i}">Ekle</button></span>`}</div>`}
     ${body}</section>`;
 }
 function drawEd() {
@@ -314,10 +454,11 @@ function drawEd() {
    <div class="ee-body"><div class="ee-in">
     <section class="card form"><div><label>Etkinliğin adı</label>${inp('title', 'Ör. Çalgıları tanıyalım', 'maxlength="120"')}</div>
      <div class="f2"><div><label>Seviye</label><select data-p="level" data-num>${Array.from({ length: 10 }, (_, k) => `<option value="${k + 1}" ${ED.level === k + 1 ? 'selected' : ''}>Seviye ${k + 1}</option>`).join('')}</select></div>
-      <div><label>Branş (isteğe bağlı)</label>${inp('branch', 'Ör. Piyano, Resim')}</div></div></section>
+      <div><label>Branş (isteğe bağlı)</label>${inp('branch', 'Ör. Piyano, Resim')}</div></div>
+     <label class="radio"><input type="checkbox" data-open ${ED.open ? 'checked' : ''}> Öğrenciler bu etkinliği kendi kendine de oynayabilsin (Etkinlikler sekmesinde görünür)</label></section>
     ${ED.pages.map(pageEd).join('')}
     <section class="card"><b>Sayfa ekle</b><div class="addk">${Object.entries(KIND).map(([k, n]) => `<button type="button" class="btn ghost" data-ed="add" data-k="${k}"><span class="emo">${KIND_ICO[k]}</span>${n}</button>`).join('')}</div>
-     <p class="mut" style="margin:8px 0 0">İpucu: “Dinle ve seç” için Seçmeli sayfa ekleyip ses kaydedin ya da piyano notaları yazın. Doğru/yanlış sorusu için iki seçenek yeterli (👍 / 👎).</p></section>
+     <p class="mut" style="margin:8px 0 0">İleri seviyeler için 👂 Kulak sayfası: nota, gam, akor ya da aralık dinletip buldurun. İpucu: “Dinle ve seç” için Seçmeli sayfa ekleyip ses kaydedin ya da piyano notaları yazın. Doğru/yanlış sorusu için iki seçenek yeterli (👍 / 👎).</p></section>
     <p class="err" id="eerr"></p></div></div>`;
   el.querySelector('.ee-body').scrollTop = y;
 }
@@ -372,7 +513,19 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target; if (!t.closest?.('#etke')) return;
-  if (t.dataset.p && t.tagName === 'SELECT') { set(t.dataset.p, t.dataset.num !== undefined ? (t.value === '' ? null : +t.value) : t.value); if (/\.nota$/.test(t.dataset.p)) drawEd(); }
+  if (t.dataset.p && t.tagName === 'SELECT') {
+    set(t.dataset.p, t.dataset.num !== undefined ? (t.value === '' ? null : +t.value) : t.value);
+    if (/\.mode$/.test(t.dataset.p)) { const pg = get(t.dataset.p.replace(/\.mode$/, '')); Object.assign(pg, JSON.parse(JSON.stringify(EAR_DEF[pg.mode]))); }
+    if (/\.(nota|mode)$/.test(t.dataset.p)) drawEd();
+  }
+  else if (t.dataset.open !== undefined) ED.open = t.checked;
+  else if (t.dataset.show) ED.pages[+t.dataset.show].show = t.checked;
+  else if (t.dataset.ref) ED.pages[+t.dataset.ref].ref = t.checked;
+  else if (t.dataset.pool || t.dataset.root) {
+    const pg = ED.pages[+(t.dataset.pool || t.dataset.root)], key = t.dataset.pool ? 'pool' : 'roots', v = t.dataset.pool ? t.value : +t.value;
+    pg[key] = t.checked ? [...new Set([...pg[key], v])] : pg[key].filter(x => x !== v);
+    if (key === 'pool' && t.checked && pg.mode === 'nota') piano([[NOTE_IDS[v]]]);
+  }
   else if (t.dataset.a) ED.pages[+t.dataset.a].a = +t.value;
   else if (t.dataset.say) ED.pages[+t.dataset.say].say = t.checked;
   else if (t.dataset.up && t.files[0]) { const f = t.files[0]; t.value = ''; upload(f, t.dataset.up, t.dataset.art != null ? +t.dataset.art : null).catch(C.fail); }
@@ -390,6 +543,13 @@ document.addEventListener('click', async e => {
   if (a === 'addPair') { pg.pairs.push({ l: { t: '' }, r: { t: '' } }); return drawEd(); }
   if (a === 'delPair') { pg.pairs.splice(j, 1); return drawEd(); }
   if (a === 'art') { pg.art = b.dataset.art; return drawEd(); }
+  if (a === 'addItem') { pg.items.push({ t: '' }); return drawEd(); }
+  if (a === 'delItem') { pg.items.splice(j, 1); return drawEd(); }
+  if (a === 'tok') { if (pg.pat.length >= 16) return C.toast('En çok 16 işaret', true); pg.pat.push(b.dataset.t); return drawEd(); }
+  if (a === 'tokDel') { pg.pat.pop(); return drawEd(); }
+  if (a === 'tokClr') { pg.pat = []; return drawEd(); }
+  if (a === 'rhyDemo') { if (!pg.pat.length) return; const toks = b.closest('.ped').querySelectorAll('.rhy-ed .rhy b'); return playRhythm({ ...pg, bpm: Math.min(160, Math.max(40, pg.bpm || 80)) }, k => toks.forEach((x, m) => x.classList.toggle('on', m === k))); }
+  if (a === 'earDemo') { if (pg.pool.length < 1) return C.toast('Önce seçenek işaretleyin', true); const q = earQ(pg); piano(q.seq); const s = $(`#etke [data-demo="${i}"]`); if (s) s.textContent = 'Çalınan: ' + q.info; return; }
   if (a === 'emoji') return emojiPick(b.dataset.path);
   if (a === 'emoClose') return b.closest('.emopick').remove();
   if (a === 'emoSet') { set(b.dataset.path, b.dataset.v); b.closest('.emopick').remove(); return drawEd(); }
@@ -403,7 +563,7 @@ document.addEventListener('click', async e => {
   if (a === 'save') {
     b.disabled = true;
     try {
-      const body = { title: ED.title, branch: ED.branch, level: ED.level, pages: ED.pages };
+      const body = { title: ED.title, branch: ED.branch, level: ED.level, open: ED.open, pages: ED.pages };
       const r = ED.id ? await C.api('PUT', `/api/activities/${ED.id}`, body) : await C.api('POST', '/api/activities', body);
       ED.id = r.id; C.toast('Etkinlik kaydedildi'); $('#eerr').textContent = '';
     } catch (err) { $('#eerr').textContent = err.message; C.toast(err.message, true); }
@@ -412,3 +572,20 @@ document.addEventListener('click', async e => {
 });
 // sonuç rozetleri (öğretmen ve öğrenci listelerinde)
 export const starsHtml = r => r ? `<span class="estars" title="${r.total ? `${r.score}/${r.total} ilk denemede doğru` : 'boyama'}">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</span>${r.total ? ` <span class="mut">${r.score}/${r.total}</span>` : ''}` : '';
+
+// =============== ÖĞRENCİ: kendi kendine çalışma ===============
+export async function studentLib() {
+  const list = await C.api('GET', '/api/student/activities');
+  const lv = [...new Set(list.map(a => a.level))];
+  const done = list.filter(a => a.best).length;
+  return `<div class="head"><div><h1>Etkinlikler</h1><p>İstediğin etkinliği seç, oyna, yıldızları topla! Her etkinliği ilk bitirişinde XP kazanırsın; tekrar oynayıp yıldızını artırabilirsin.</p></div>
+    ${list.length ? `<span class="tag t-lv">${done}/${list.length} oynandı</span>` : ''}</div>
+   ${list.length ? lv.map(l => `<h2 style="margin:18px 0 8px">Seviye ${l}</h2><div class="grid g3">${list.filter(a => a.level === l).map(a => `<section class="card etk">
+     <div class="row between"><span class="mut">${a.kinds.map(k => KIND_ICO[k]).join(' ')} · ${a.pages} sayfa</span>${a.best ? starsHtml(a.best) : '<span class="tag">Yeni</span>'}</div>
+     <h3 style="margin:8px 0 10px">${esc(a.title)}</h3><button class="btn sm" data-es="play" data-id="${a.id}">${a.best ? '↻ Tekrar oyna' : '▶ Oyna'}</button></section>`).join('')}</div>`).join('')
+    : '<div class="card"><p class="empty">Şu an açık etkinlik yok. Öğretmenin ekleyince burada görünecek.</p></div>'}`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-es]'); if (!b || !C) return;
+  try { const id = +b.dataset.id; await play(await C.api('GET', `/api/activities/${id}`), { free: id }); } catch (err) { C.fail(err); }
+});

@@ -112,6 +112,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       cards: q('select deck from cards where student_id = ?', sid).map(r => r.deck),
       practice: days, week: days.slice(-7).reduce((a, d) => a + d.minutes, 0), streak: streak(days),
       homework: homeworkOf(sid),
+      plays: q('select p.*, a.title, a.level from activity_plays p join activities a on a.id = p.activity_id where p.student_id = ? order by p.at desc limit 30', sid),
       attendance: att, attendanceRate: att.length ? Math.round(att.filter(a => a.status === 'G' || a.status === 'Y').length / att.length * 100) : null,
       grades: q(`select g.teacher_id, g.term, g.data, g.note, g.updated_at, u.name teacher from grades g left join users u on u.id = g.teacher_id where g.student_id = ? order by g.updated_at desc`, sid)
         .map(g => ({ ...g, data: JSON.parse(g.data) })),
@@ -650,7 +651,15 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
 
   // ----- etkinlikler: öğretmenin sitede hazırladığı resimli, sesli, seçmeli, boşluk doldurmalı, eşleştirmeli, boyamalı ödevler -----
   const ARTS = ['nota', 'davul', 'gitar', 'piyano', 'palet', 'yildiz'];
-  const KINDS = ['secim', 'bosluk', 'eslestir', 'boya'];
+  const KINDS = ['secim', 'bosluk', 'eslestir', 'boya', 'sirala', 'ritim', 'kulak'];
+  // kulak eğitimi: duyulan notayı, gamı, akoru ya da aralığı bulma (seçenek kimlikleri; adlar ve sesler arayüzde)
+  const EAR = {
+    nota: ['C4', 'C#4', 'D4', 'D#4', 'E4', 'F4', 'F#4', 'G4', 'G#4', 'A4', 'A#4', 'B4', 'C5'],
+    gam: ['maj', 'min', 'hmin', 'mmin', 'pent', 'dor', 'mix'],
+    akor: ['M', 'm', 'aug', 'dim', '7', 'M7', 'm7', 'dim7', 'sus4'],
+    aralik: ['k2', 'b2', 'k3', 'b3', 't4', 'a4', 't5', 'k6', 'b6', 'k7', 'b7', 't8'],
+  };
+  const RHY = ['w', 'h', 'q', 'ee', 'r'];
   const mediaId = v => { const id = int(v); return id && q1('select 1 from media where id = ? and student_id is null', id) ? id : null; };
   const item = x => {
     const o = { t: str(x?.t, 80), e: str(x?.e, 16), img: mediaId(x?.img), nota: Number.isInteger(x?.nota) && x.nota >= -2 && x.nota <= 9 ? x.nota : null };
@@ -680,39 +689,53 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
         const pairs = (Array.isArray(x.pairs) ? x.pairs : []).slice(0, 6).map(r => ({ l: item(r?.l), r: item(r?.r) }));
         if (pairs.length < 2 || pairs.some(r => !r.l || !r.r)) throw bad(`${n}. sayfa: en az 2 eşleştirme çifti yazın, iki tarafı da dolu olsun.`);
         pg.pairs = pairs;
+      } else if (k === 'sirala') {
+        const items = (Array.isArray(x.items) ? x.items : []).slice(0, 8).map(item);
+        if (items.length < 3 || items.some(o => !o)) throw bad(`${n}. sayfa: sıralanacak en az 3 öğe yazın, hepsi dolu olsun.`);
+        pg.items = items;
+      } else if (k === 'ritim') {
+        const pat = (Array.isArray(x.pat) ? x.pat : []).filter(t => RHY.includes(t)).slice(0, 16);
+        if (pat.filter(t => t !== 'r').reduce((a, t) => a + (t === 'ee' ? 2 : 1), 0) < 2) throw bad(`${n}. sayfa: ritimde en az 2 vuruş olsun.`);
+        const bpm = int(x.bpm); Object.assign(pg, { pat, bpm: bpm >= 40 && bpm <= 160 ? bpm : 80, show: x.show !== false });
+      } else if (k === 'kulak') {
+        const mode = Object.hasOwn(EAR, x.mode) ? x.mode : null; if (!mode) throw bad(`${n}. sayfa: kulak sorusunun türünü seçin.`);
+        const pool = [...new Set((Array.isArray(x.pool) ? x.pool : []).filter(v => EAR[mode].includes(v)))];
+        if (pool.length < 2) throw bad(`${n}. sayfa: en az 2 seçenek işaretleyin.`);
+        const roots = [...new Set((Array.isArray(x.roots) ? x.roots : []).map(int).filter(r => r >= 0 && r <= 11))];
+        Object.assign(pg, { mode, pool, roots: roots.length ? roots : [0], ref: !!x.ref, play: ['up', 'updown', 'block', 'arp', 'both', 'mel', 'har'].includes(x.play) ? x.play : null });
       } else {
         const art = x.art === 'img' ? (pg.img ? 'img' : null) : ARTS.includes(x.art) ? x.art : null;
         if (!art) throw bad(`${n}. sayfa: boyanacak resmi seçin ya da yükleyin.`);
         pg.art = art;
       }
-      if (!pg.p && k !== 'bosluk') throw bad(`${n}. sayfa: soruyu ya da yönergeyi yazın.`);
+      if (!pg.p && !['bosluk', 'kulak', 'ritim'].includes(k)) throw bad(`${n}. sayfa: soruyu ya da yönergeyi yazın.`);
       return pg;
     });
-    return { title, level, branch: str(body.branch, 40), data: JSON.stringify({ pages }) };
+    return { title, level, branch: str(body.branch, 40), open: body.open === false ? 0 : 1, data: JSON.stringify({ pages }) };
   }
-  const actOut = a => a && { id: a.id, title: a.title, branch: a.branch, level: a.level, author_id: a.author_id, author: a.author, updated_at: a.updated_at, ...JSON.parse(a.data) };
+  const actOut = a => a && { id: a.id, title: a.title, branch: a.branch, level: a.level, open: !!a.open, author_id: a.author_id, author: a.author, updated_at: a.updated_at, ...JSON.parse(a.data) };
   const actRow = id => q1('select a.*, u.name author from activities a left join users u on u.id = a.author_id where a.id = ?', id);
   const myAct = (user, id) => { const a = actRow(id); if (!a) throw notFound(); if (user.role !== 'admin' && a.author_id !== user.id) throw bad('Bu etkinliği yalnız hazırlayan ya da yönetici değiştirebilir. “Kopyala” ile kendi sürümünüzü yapabilirsiniz.'); return a; };
   route('GET', '/api/activities', STAFF, () => q(`select a.*, u.name author, (select count(*) from homework h where h.activity_id = a.id) used from activities a left join users u on u.id = a.author_id order by a.level, a.title`)
-    .map(a => { const d = JSON.parse(a.data); return { id: a.id, title: a.title, branch: a.branch, level: a.level, author_id: a.author_id, author: a.author, used: a.used, pages: d.pages.length, kinds: [...new Set(d.pages.map(p => p.k))] }; }));
+    .map(a => { const d = JSON.parse(a.data); return { id: a.id, title: a.title, branch: a.branch, level: a.level, open: !!a.open, author_id: a.author_id, author: a.author, used: a.used, pages: d.pages.length, kinds: [...new Set(d.pages.map(p => p.k))] }; }));
   route('GET', '/api/activities/:id', ANY, ({ user, params }) => {
     const a = actRow(int(params.id)); if (!a) throw notFound();
-    if (!STAFF.includes(user.role) && !q1(`select 1 from homework h join homework_students hs on hs.hw_id = h.id join users s on s.id = hs.student_id
+    if (!STAFF.includes(user.role) && !(a.open && ['student', 'parent'].includes(user.role)) && !q1(`select 1 from homework h join homework_students hs on hs.hw_id = h.id join users s on s.id = hs.student_id
       where h.activity_id = ? and (s.id = ? or s.parent_id = ?) limit 1`, a.id, user.id, user.id)) throw deny();
     return actOut(a);
   });
   route('POST', '/api/activities', STAFF, ({ user, body }) => {
     const c = cleanActivity(body);
-    return actOut(actRow(Number(run('insert into activities(title, branch, level, author_id, data) values (?, ?, ?, ?, ?)', c.title, c.branch, c.level, user.id, c.data).lastInsertRowid)));
+    return actOut(actRow(Number(run('insert into activities(title, branch, level, author_id, data, open) values (?, ?, ?, ?, ?, ?)', c.title, c.branch, c.level, user.id, c.data, c.open).lastInsertRowid)));
   });
   route('PUT', '/api/activities/:id', STAFF, ({ user, body, params }) => {
     const a = myAct(user, int(params.id)), c = cleanActivity(body);
-    run("update activities set title = ?, branch = ?, level = ?, data = ?, updated_at = datetime('now') where id = ?", c.title, c.branch, c.level, c.data, a.id);
+    run("update activities set title = ?, branch = ?, level = ?, data = ?, open = ?, updated_at = datetime('now') where id = ?", c.title, c.branch, c.level, c.data, c.open, a.id);
     return actOut(actRow(a.id));
   });
   route('POST', '/api/activities/:id/copy', STAFF, ({ user, params }) => {
     const a = actRow(int(params.id)); if (!a) throw notFound();
-    return actOut(actRow(Number(run('insert into activities(title, branch, level, author_id, data) values (?, ?, ?, ?, ?)', (a.title + ' (kopya)').slice(0, 120), a.branch, a.level, user.id, a.data).lastInsertRowid)));
+    return actOut(actRow(Number(run('insert into activities(title, branch, level, author_id, data, open) values (?, ?, ?, ?, ?, ?)', (a.title + ' (kopya)').slice(0, 120), a.branch, a.level, user.id, a.data, a.open).lastInsertRowid)));
   });
   route('DELETE', '/api/activities/:id', STAFF, ({ user, params }) => {
     const a = myAct(user, int(params.id));
@@ -744,6 +767,27 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const gain = old ? 0 : 10 + score * 5;
     tx(db, () => {
       run('update homework_students set result = ?, done_at = coalesce(done_at, ?) where hw_id = ? and student_id = ?', JSON.stringify(res), new Date().toISOString(), hwId, user.id);
+      if (gain) run('insert into xp(student_id, amount, reason) values (?, ?, ?)', user.id, gain, 'etkinlik');
+    });
+    return { gain, stars, best };
+  });
+  // kendi kendine çalışma: açık etkinlikler ve öğrencinin en iyi sonuçları
+  route('GET', '/api/student/activities', ['student'], ({ user }) => {
+    const best = Object.fromEntries(q('select * from activity_plays where student_id = ?', user.id).map(r => [r.activity_id, r]));
+    return q('select id, title, branch, level, data from activities where open = 1 order by level, title').map(a => {
+      const d = JSON.parse(a.data), b = best[a.id];
+      return { id: a.id, title: a.title, branch: a.branch, level: a.level, pages: d.pages.length, kinds: [...new Set(d.pages.map(p => p.k))], best: b ? { stars: b.stars, score: b.score, total: b.total, plays: b.plays } : null };
+    });
+  });
+  route('POST', '/api/student/play/:id', ['student'], ({ user, body, params }) => {
+    const a = q1('select id from activities where id = ? and open = 1', int(params.id)); if (!a) throw notFound();
+    const total = int(body.total), score = int(body.score);
+    if (!(total >= 0 && total <= 30 && score >= 0 && score <= total)) throw bad('Sonuç geçersiz.');
+    const stars = total ? (score / total >= .9 ? 3 : score / total >= .6 ? 2 : 1) : 3, old = q1('select * from activity_plays where student_id = ? and activity_id = ?', user.id, a.id);
+    const best = !old || stars > old.stars || (stars === old.stars && score > old.score), gain = old ? 0 : 5 + score * 2;
+    tx(db, () => {
+      if (!old) run('insert into activity_plays values (?, ?, ?, ?, ?, 1, ?)', user.id, a.id, stars, score, total, nowTR());
+      else run('update activity_plays set plays = plays + 1, at = ?' + (best ? ', stars = ?, score = ?, total = ?' : '') + ' where student_id = ? and activity_id = ?', ...[nowTR(), ...(best ? [stars, score, total] : []), user.id, a.id]);
       if (gain) run('insert into xp(student_id, amount, reason) values (?, ?, ?)', user.id, gain, 'etkinlik');
     });
     return { gain, stars, best };
@@ -809,6 +853,31 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     tx(db, () => {
       for (const a of samples) { const c = cleanActivity(a); run('insert into activities(title, branch, level, author_id, data) values (?, ?, ?, null, ?)', c.title, c.branch, c.level, c.data); }
       run("insert into settings(k, v) values ('etk_seed', '1')");
+    });
+  }
+  // ileri seviye örnekleri: sıralama, ritim ve kulak eğitimi
+  if (!q1("select 1 from settings where k = 'etk_seed2'")) {
+    const K = (mode, pool, x = {}) => ({ k: 'kulak', mode, pool, ...x }), R = (pat, x = {}) => ({ k: 'ritim', pat, bpm: 80, ...x });
+    const samples = [
+      { title: 'Sıraya diz, ritmi çal', level: 2, branch: 'Müzik', pages: [
+        { k: 'sirala', p: 'Notaları sırayla diz: Do Re Mi Fa', items: [{ t: 'Do' }, { t: 'Re' }, { t: 'Mi' }, { t: 'Fa' }] },
+        { k: 'sirala', p: 'Küçükten büyüğe diz', items: [{ e: '🎻', t: 'Keman' }, { e: '🎸', t: 'Gitar' }, { e: '🎹', t: 'Piyano' }] },
+        R(['q', 'q', 'q', 'q']), R(['q', 'q', 'h']), R(['ee', 'q', 'ee', 'q'])] },
+      { title: 'Kulak eğitimi: notalar', level: 4, branch: 'Solfej', pages: [
+        K('nota', ['C4', 'E4', 'G4'], { ref: true }), K('nota', ['C4', 'E4', 'G4'], { ref: true }), K('nota', ['C4', 'D4', 'E4', 'F4', 'G4'], { ref: true }),
+        K('nota', ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'], { ref: true }), K('nota', ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'], { ref: true })] },
+      { title: 'Kulak eğitimi: gam, akor, aralık', level: 6, branch: 'Solfej', pages: [
+        K('akor', ['M', 'm'], { play: 'both', roots: [0, 5, 7] }), K('akor', ['M', 'm'], { play: 'block', roots: [0, 2, 5, 7, 9] }), K('akor', ['M', 'm', 'aug', 'dim'], { play: 'both', roots: [0, 5, 7] }),
+        K('gam', ['maj', 'min'], { play: 'up', roots: [0, 7] }), K('gam', ['maj', 'min', 'hmin'], { play: 'updown', roots: [0, 2, 9] }),
+        K('aralik', ['b3', 't5', 't8'], { play: 'mel', roots: [0] }), K('aralik', ['k3', 'b3', 't4', 't5'], { play: 'mel', roots: [0, 5] }), K('aralik', ['k3', 'b3', 't5', 't8'], { play: 'har', roots: [0, 7] })] },
+      { title: 'Kulak eğitimi: yedili akorlar ve modlar', level: 9, branch: 'Solfej', pages: [
+        K('akor', ['7', 'M7', 'm7', 'dim7'], { play: 'both', roots: [0, 2, 5, 7] }), K('akor', ['7', 'M7', 'm7', 'dim7', 'sus4'], { play: 'block', roots: [0, 3, 5, 8, 10] }),
+        K('gam', ['maj', 'dor', 'mix'], { play: 'up', roots: [0, 2, 7] }), K('gam', ['min', 'hmin', 'mmin'], { play: 'up', roots: [0, 9] }),
+        K('aralik', ['k2', 'b2', 'a4', 'k6', 'b6', 'k7', 'b7'], { play: 'mel', roots: [0, 5, 7] }), K('aralik', ['k2', 'b2', 'k3', 'b3', 't4', 'a4', 't5', 'k6', 'b6', 'k7', 'b7', 't8'], { play: 'har', roots: [0, 3, 7] })] },
+    ];
+    tx(db, () => {
+      for (const a of samples) { const c = cleanActivity(a); run('insert into activities(title, branch, level, author_id, data) values (?, ?, ?, null, ?)', c.title, c.branch, c.level, c.data); }
+      run("insert into settings(k, v) values ('etk_seed2', '1')");
     });
   }
 
