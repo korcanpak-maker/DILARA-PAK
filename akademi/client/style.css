@@ -322,7 +322,7 @@ label.btn{font-size:inherit;font-weight:600;margin:0;display:inline-flex;align-i
 .art img{width:70px;height:70px;object-fit:contain}.art .emo{font-size:40px;height:70px;display:grid;place-items:center}
 .art[aria-pressed=true]{border-color:var(--blue);background:var(--lav)}
 .addk{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}
-.addk .btn{flex-direction:column;min-height:76px}.addk .emo{font-size:26px}
+.addk .btn{flex-direction:column;min-height:76px;white-space:normal;text-align:center;line-height:1.2;padding:8px}.addk .emo{font-size:26px}
 .emopick{position:fixed;inset:0;z-index:40;background:rgb(30 20 40/.45);display:grid;place-items:center;padding:12px}
 .emopick-in{background:var(--panel);border-radius:16px;padding:14px;max-width:440px;width:100%;max-height:85vh;overflow:auto}
 .emogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px}

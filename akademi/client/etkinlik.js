@@ -7,7 +7,7 @@ export const initEtk = ctx => { C = ctx; };
 const $ = s => document.querySelector(s);
 const esc = v => C.esc(v);
 
-export const KIND = { secim: 'Seçmeli', bosluk: 'Boşluk doldurma', eslestir: 'Eşleştirme', boya: 'Boyama', sirala: 'Sıralama', ritim: 'Ritim', kulak: 'Kulak (nota, gam, akor)' };
+export const KIND = { secim: 'Seçmeli', bosluk: 'Boşluk doldurma', eslestir: 'Eşleştirme', boya: 'Boyama', sirala: 'Sıralama', ritim: 'Ritim', kulak: 'Kulak eğitimi' };
 const KIND_ICO = { secim: '☑️', bosluk: '✏️', eslestir: '🔗', boya: '🖍️', sirala: '🔢', ritim: '🥁', kulak: '👂' };
 // ----- kulak eğitimi: notayı, gamı, akoru ya da aralığı duyup bulma -----
 const ROOTS = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
