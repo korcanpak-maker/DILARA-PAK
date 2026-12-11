@@ -413,11 +413,13 @@ test('etkinlikler: hazırlama, ödev verme, çözme, boyama resmi ve izinler', a
   assert.equal((await student('PUT', '/api/media', 'x', { 'content-type': 'image/png' })).status, 403);
   const a = await teacher('POST', '/api/activities', { title: 'Hayvanlar', level: 2, branch: 'Piyano', pages: [
     { k: 'secim', p: 'Hangisi kedi?', img: m.data.id, opts: [{ e: '🐱', t: 'Kedi' }, { e: '🐶' }, { nota: 2 }], a: 0, snd: { notes: 'Do Mi Sol' } },
-    { k: 'bosluk', text: 'Do Re [Mi] Fa', extra: 'Sol' },
+    { k: 'bosluk', text: 'Do Re [Mi] Fa', extra: 'Sol', voice: m.data.id },
     { k: 'eslestir', p: 'Eşleştir', pairs: [{ l: { e: '🎹' }, r: { t: 'Piyano' } }, { l: { e: '🥁' }, r: { t: 'Davul' } }] },
     { k: 'boya', p: 'Boya', art: 'gitar' }] });
   assert.equal(a.status, 200, JSON.stringify(a.data));
   assert.equal(a.data.pages[0].img, m.data.id);
+  assert.equal(a.data.pages[1].voice, m.data.id); // öğretmenin kendi sesiyle okuma kaydı
+  assert.equal(a.data.pages[0].voice, null);
   assert.deepEqual(a.data.pages[0].snd, { notes: 'Do Mi Sol' });
   // başkasının etkinliğini değiştiremez, kopyalayabilir; yönetici değiştirebilir
   const seed = list[0];
