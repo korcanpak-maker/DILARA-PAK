@@ -36,8 +36,14 @@ create table if not exists pieces(id integer primary key, book_id integer not nu
 create table if not exists installments(id integer primary key, student_id integer not null, no integer not null,
   amount integer not null, due text not null, paid_on text, method text, note text not null default '');
 create table if not exists homework(id integer primary key, teacher_id integer not null, title text not null,
-  type text not null check(type in ('oyun','pratik','dosya','kart')), level integer, deck text, target integer,
+  type text not null check(type in ('oyun','pratik','dosya','kart','etkinlik')), level integer, deck text, target integer,
   due text not null, created_at text not null);
+-- Etkinlikler: öğretmenin sitede hazırladığı resimli/sesli/boyamalı ödevler; sayfalar JSON olarak durur
+create table if not exists activities(id integer primary key, title text not null, branch text not null default '', level integer not null default 1,
+  author_id integer, data text not null, created_at text not null default (datetime('now')), updated_at text not null default (datetime('now')));
+-- etkinliklerdeki resim ve sesler; student_id doluysa bir öğrencinin boyadığı resimdir ve yalnız onu görebilenlere açılır
+create table if not exists media(id integer primary key, key text not null, mime text not null, size integer not null, name text not null default '',
+  by_id integer, student_id integer, created_at text not null default (datetime('now')));
 create table if not exists homework_students(hw_id integer not null, student_id integer not null, done_at text,
   file_name text, file_key text, primary key(hw_id, student_id));
 create table if not exists stars(student_id integer not null, level integer not null, stars integer not null, primary key(student_id, level));
@@ -98,6 +104,15 @@ export function openDb(dir) {
   // haftada birden çok gün: ek günler "gün saat" çiftleri olarak, virgülle (ör. "4 18:00,6 10:30"); ana gün/saat classes.day/time'da
   if (!cols('classes').includes('slots')) db.exec("alter table classes add column slots text not null default ''");
   if (!cols('class_students').includes('inst_from')) db.exec('alter table class_students add column inst_from integer not null default 0');
+  // ödev türlerine "etkinlik" eklendi: tablo kısıtı yenilenir, eski ödevler aynen taşınır
+  if (!/etkinlik/.test(db.prepare("select sql from sqlite_master where name = 'homework'").get().sql)) db.exec(`begin;
+    create table homework_new(id integer primary key, teacher_id integer not null, title text not null,
+      type text not null check(type in ('oyun','pratik','dosya','kart','etkinlik')), level integer, deck text, target integer,
+      due text not null, created_at text not null, piece_id integer);
+    insert into homework_new(id, teacher_id, title, type, level, deck, target, due, created_at, piece_id) select id, teacher_id, title, type, level, deck, target, due, created_at, piece_id from homework;
+    drop table homework; alter table homework_new rename to homework; create index if not exists i_hw_teacher on homework(teacher_id); commit`);
+  if (!cols('homework').includes('activity_id')) db.exec('alter table homework add column activity_id integer');
+  if (!cols('homework_students').includes('result')) db.exec('alter table homework_students add column result text');
   const ins = db.prepare('insert or ignore into settings(k, v) values (?, ?)');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) ins.run(k, v);
   return db;

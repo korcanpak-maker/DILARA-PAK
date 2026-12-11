@@ -393,3 +393,63 @@ test('haftada birden çok gün: ders her gününde kendi saatiyle görünür, yo
   assert.ok(!(await teacher('GET', '/api/lessons')).data.lessons.some(l => l.id === r.data.id));
   await admin('DELETE', `/api/classes/${r.data.id}`);
 });
+
+test('etkinlikler: hazırlama, ödev verme, çözme, boyama resmi ve izinler', async () => {
+  const list = (await teacher('GET', '/api/activities')).data;
+  assert.ok(list.length >= 4, 'örnek etkinlikler hazır gelir');
+  assert.equal((await student('GET', '/api/activities')).status, 403);
+  // geçersiz sayfalar anlaşılır hata verir
+  const bad = await teacher('POST', '/api/activities', { title: 'X', level: 1, pages: [{ k: 'secim', p: 'Soru', opts: [{ t: 'a' }, {}], a: 0 }] });
+  assert.equal(bad.status, 400); assert.match(bad.data.error, /1\. sayfa/);
+  assert.equal((await teacher('POST', '/api/activities', { title: 'X', level: 1, pages: [{ k: 'bosluk', text: 'boşluk yok' }] })).status, 400);
+  assert.equal((await teacher('POST', '/api/activities', { title: 'X', level: 11, pages: [{ k: 'boya', p: 'b', art: 'nota' }] })).status, 400);
+  // resim yükleme: yalnız öğretmen/yönetici, yalnız izinli türler
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const up = await fetch(base + '/api/media', { method: 'PUT', headers: { 'x-akademi': '1', 'content-type': 'image/png', cookie: (await teacher('GET', '/api/me'), '') }, body: png });
+  assert.equal(up.status, 403, 'oturumsuz yükleme reddedilir');
+  const m = await teacher('PUT', '/api/media', png.toString('latin1'), { 'content-type': 'image/png' });
+  assert.equal(m.status, 200, JSON.stringify(m.data));
+  assert.equal((await teacher('PUT', '/api/media', '<html>', { 'content-type': 'text/html' })).status, 400);
+  assert.equal((await student('PUT', '/api/media', 'x', { 'content-type': 'image/png' })).status, 403);
+  const a = await teacher('POST', '/api/activities', { title: 'Hayvanlar', level: 2, branch: 'Piyano', pages: [
+    { k: 'secim', p: 'Hangisi kedi?', img: m.data.id, opts: [{ e: '🐱', t: 'Kedi' }, { e: '🐶' }, { nota: 2 }], a: 0, snd: { notes: 'Do Mi Sol' } },
+    { k: 'bosluk', text: 'Do Re [Mi] Fa', extra: 'Sol' },
+    { k: 'eslestir', p: 'Eşleştir', pairs: [{ l: { e: '🎹' }, r: { t: 'Piyano' } }, { l: { e: '🥁' }, r: { t: 'Davul' } }] },
+    { k: 'boya', p: 'Boya', art: 'gitar' }] });
+  assert.equal(a.status, 200, JSON.stringify(a.data));
+  assert.equal(a.data.pages[0].img, m.data.id);
+  assert.deepEqual(a.data.pages[0].snd, { notes: 'Do Mi Sol' });
+  // başkasının etkinliğini değiştiremez, kopyalayabilir; yönetici değiştirebilir
+  const seed = list[0];
+  assert.equal((await teacher('PUT', `/api/activities/${seed.id}`, { title: 'Y', level: 1, pages: [{ k: 'boya', p: 'b', art: 'nota' }] })).status, 400);
+  const cp = await teacher('POST', `/api/activities/${seed.id}/copy`);
+  assert.equal(cp.status, 200); assert.equal(cp.data.author_id, S.teacher.user.id);
+  assert.equal((await teacher('DELETE', `/api/activities/${cp.data.id}`)).status, 200);
+  // ödev olarak verilir; öğrenci yalnız kendisine verilen etkinliği açar
+  const hw = await admin('POST', '/api/homework', { type: 'etkinlik', activity_id: a.data.id, due: addDays(today(), 3), student_ids: [S.student.user.id] });
+  assert.equal(hw.status, 200, JSON.stringify(hw.data)); assert.equal(hw.data.title, 'Hayvanlar');
+  assert.equal((await student('GET', `/api/activities/${a.data.id}`)).status, 200);
+  assert.equal((await student('GET', `/api/activities/${seed.id}`)).status, 403);
+  assert.equal((await parent('GET', `/api/activities/${a.data.id}`)).status, 200, 'veli de çocuğunun etkinliğini görebilir');
+  assert.equal((await student('GET', `/api/media/${m.data.id}`)).status, 200);
+  // çözer: ilk seferde XP, boyama resmi kaydedilir; tekrar oynayınca en iyi sonuç kalır
+  const jpg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]).toString('base64');
+  const r1 = await student('POST', `/api/student/activity/${hw.data.id}`, { score: 2, total: 3, pics: [jpg] });
+  assert.equal(r1.status, 200, JSON.stringify(r1.data)); assert.equal(r1.data.stars, 2); assert.ok(r1.data.gain > 0);
+  assert.equal((await student('POST', `/api/student/activity/${hw.data.id}`, { score: 4, total: 3 })).status, 400);
+  const r2 = await student('POST', `/api/student/activity/${hw.data.id}`, { score: 1, total: 3 });
+  assert.equal(r2.data.gain, 0); assert.equal(r2.data.best, false);
+  const mine = (await student('GET', '/api/student')).data.homework.find(h => h.id === hw.data.id);
+  assert.equal(mine.done, true); assert.equal(mine.result.score, 2); assert.equal(mine.result.plays, 2); assert.equal(mine.result.pics.length, 1);
+  // öğretmen sonucu ve boyamayı görür; başka öğrenci boyamayı göremez
+  const th = (await teacher('GET', '/api/homework')).data.find(h => h.id === hw.data.id);
+  assert.equal(th.students[0].result.stars, 2);
+  const pic = mine.result.pics[0];
+  assert.equal((await teacher('GET', `/api/media/${pic}`)).status, 200);
+  assert.equal((await other('GET', `/api/media/${pic}`)).status, 401);
+  // ödev olarak verilmiş etkinlik silinemez; ödev silinince boyama dosyası da gider
+  assert.equal((await teacher('DELETE', `/api/activities/${a.data.id}`)).status, 400);
+  assert.equal((await admin('DELETE', `/api/homework/${hw.data.id}`)).status, 200);
+  assert.equal((await admin('GET', `/api/media/${pic}`)).status, 404);
+  assert.equal((await teacher('DELETE', `/api/activities/${a.data.id}`)).status, 200);
+});
