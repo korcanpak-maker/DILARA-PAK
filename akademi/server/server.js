@@ -675,7 +675,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       const n = i + 1, k = x?.k;
       if (!KINDS.includes(k)) throw bad(`${n}. sayfanın türü geçersiz.`);
       const snd = x.snd && typeof x.snd === 'object' ? (mediaId(x.snd.media) ? { media: mediaId(x.snd.media) } : str(x.snd.notes, 80) ? { notes: str(x.snd.notes, 80) } : null) : null;
-      const pg = { k, p: str(x.p, 300), say: x.say !== false, e: str(x.e, 16), img: mediaId(x.img), snd };
+      const pg = { k, p: str(x.p, 300), say: x.say !== false, e: str(x.e, 16), img: mediaId(x.img), snd, voice: mediaId(x.voice) };
       if (k === 'secim') {
         const opts = (Array.isArray(x.opts) ? x.opts : []).slice(0, 6).map(item);
         if (opts.length < 2 || opts.some(o => !o)) throw bad(`${n}. sayfa: her seçeneğe bir yazı, emoji, resim ya da nota koyun (en az 2 seçenek).`);

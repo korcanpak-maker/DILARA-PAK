@@ -7,7 +7,7 @@ export const initEtk = ctx => { C = ctx; };
 const $ = s => document.querySelector(s);
 const esc = v => C.esc(v);
 
-export const KIND = { secim: 'Seçmeli', bosluk: 'Boşluk doldurma', eslestir: 'Eşleştirme', boya: 'Boyama', sirala: 'Sıralama', ritim: 'Ritim', kulak: 'Kulak (nota, gam, akor)' };
+export const KIND = { secim: 'Seçmeli', bosluk: 'Boşluk doldurma', eslestir: 'Eşleştirme', boya: 'Boyama', sirala: 'Sıralama', ritim: 'Ritim', kulak: 'Kulak eğitimi' };
 const KIND_ICO = { secim: '☑️', bosluk: '✏️', eslestir: '🔗', boya: '🖍️', sirala: '🔢', ritim: '🥁', kulak: '👂' };
 // ----- kulak eğitimi: notayı, gamı, akoru ya da aralığı duyup bulma -----
 const ROOTS = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
@@ -112,15 +112,32 @@ function playSnd(snd) {
   if (snd.media) { AUD = new Audio('/api/media/' + snd.media); AUD.play().catch(() => C.toast('Ses çalınamadı; telefonun sesini açın', true)); }
   else { const f = parseNotes(snd.notes); if (f) tone(f, .7); }
 }
-// Türkçe sesli okuma (okumayı bilmeyen küçükler için); cihazda Türkçe ses yoksa sessiz kalır
+// Türkçe sesli okuma (okumayı bilmeyen küçükler için): cihazdaki en doğal Türkçe ses, yavaş ve sakin.
+// Öğretmen soruyu kendi sesiyle kaydettiyse o çalınır (en doğalı). Cihazda Türkçe ses yoksa sessiz kalır.
+let VOICE;
+function trVoice() {
+  if (VOICE !== undefined) return VOICE;
+  const vs = (window.speechSynthesis?.getVoices() || []).filter(x => /^tr/i.test(x.lang));
+  if (!vs.length) return null; // sesler henüz yüklenmedi; sonra tekrar bakılır
+  const score = x => (/natural|neural|online|premium|enhanced|geliştirilmiş/i.test(x.name) ? 4 : 0) + (/google/i.test(x.name) ? 2 : 0) + (/compact|espeak/i.test(x.name) ? -3 : 0) + (x.localService ? 0 : 1);
+  return (VOICE = vs.sort((a, b) => score(b) - score(a))[0]);
+}
+try { speechSynthesis.addEventListener('voiceschanged', () => { VOICE = undefined; }); } catch {}
 function say(text) {
   try {
-    const t = String(text || '').replace(/\[([^\]]+)\]/g, ' boşluk ').trim(); if (!t || !window.speechSynthesis) return;
+    const t = String(text || '').replace(/\[([^\]]+)\]/g, ' ... ').replace(/\s+/g, ' ').trim(); if (!t || !window.speechSynthesis) return;
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(t); u.lang = 'tr-TR'; u.rate = .9;
-    const v = speechSynthesis.getVoices().find(x => /^tr/i.test(x.lang)); if (v) u.voice = v;
-    speechSynthesis.speak(u);
+    // cümle cümle, aralarda kısa durakla: daha sakin duyulur
+    for (const part of t.split(/(?<=[.!?…])\s+/)) {
+      const u = new SpeechSynthesisUtterance(part); u.lang = 'tr-TR'; u.rate = .78; u.pitch = 1.05;
+      const v = trVoice(); if (v) u.voice = v;
+      speechSynthesis.speak(u);
+    }
   } catch {}
+}
+function sayPage(pg) {
+  if (pg.voice) { try { speechSynthesis.cancel(); } catch {} AUD?.pause(); AUD = new Audio('/api/media/' + pg.voice); AUD.play().catch(() => {}); return; }
+  say(sayText(pg));
 }
 
 // bir seçenek/kart: emoji, resim, porte üzerinde nota ve yazı birlikte olabilir
@@ -149,7 +166,7 @@ const qText = pg => pg.p || (pg.k === 'kulak' ? EAR[pg.mode].q : pg.k === 'ritim
 const sayText = pg => pg.k === 'bosluk' ? (pg.p ? pg.p + '. ' : '') + pg.text : qText(pg);
 function head(pg) {
   const text = qText(pg), snd = pg.snd && !['kulak', 'ritim'].includes(pg.k);
-  return `<div class="ep-q">${text ? `<p class="ep-p">${esc(text)}</p>` : ''}<div class="row" style="justify-content:center">${text || pg.k === 'bosluk' ? `<button class="btn sm ghost" data-ep="say" aria-label="Sesli oku">🔊 Oku</button>` : ''}${snd ? `<button class="btn sm pulse" data-ep="snd">▶ Dinle</button>` : ''}</div>
+  return `<div class="ep-q">${text ? `<p class="ep-p">${esc(text)}</p>` : ''}<div class="row" style="justify-content:center">${text || pg.k === 'bosluk' || pg.voice ? `<button class="btn sm ghost" data-ep="say" aria-label="Sesli oku">🔊 Oku</button>` : ''}${snd ? `<button class="btn sm pulse" data-ep="snd">▶ Dinle</button>` : ''}</div>
     ${pg.img && pg.k !== 'boya' ? `<img class="eimg q" src="/api/media/${pg.img}" alt="">` : ''}${pg.e ? `<div class="emo huge">${esc(pg.e)}</div>` : ''}</div>`;
 }
 function page() {
@@ -192,7 +209,7 @@ function page() {
   if (pg.k === 'boya') startPaint(pg);
   if (pg.k === 'sirala') drawSort();
   if (pg.k === 'kulak') setTimeout(() => P?.st.q && earPlay(), 450);
-  else if (pg.say !== false) setTimeout(() => say(sayText(pg)), 250);
+  else if (pg.say !== false) setTimeout(() => P && sayPage(pg), 250);
 }
 function next(ok) {
   if (P.firstOk[P.i] === null) P.firstOk[P.i] = ok;
@@ -298,7 +315,7 @@ document.addEventListener('click', e => {
   if (a === 'close') { if (P.i >= 0 && P.i < P.act.pages.length && !confirm('Etkinlikten çıkılsın mı? Bu sefer sonuç kaydedilmez.')) return; const saved = P.saved; closePlay(); if (saved) C.route(); return; }
   if (a === 'start') { P.i = 0; return page(); }
   if (a === 'again') { const { act, hw, preview, free } = P; play(act, { hw, preview, free }).then(() => { P.i = 0; page(); }); return; }
-  if (a === 'say') return say(sayText(pg));
+  if (a === 'say') return sayPage(pg);
   if (a === 'snd') return playSnd(pg.snd);
   if (a === 'ear') return earPlay();
   if (a === 'rhy') { const toks = document.querySelectorAll('#etkp .rhy b'); return playRhythm(pg, j => toks.forEach((x, k) => x.classList.toggle('on', k === j))); }
@@ -437,7 +454,10 @@ function pageEd(pg, i) {
      <button type="button" class="btn sm ghost" data-ed="up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Yukarı">↑</button><button type="button" class="btn sm ghost" data-ed="down" data-i="${i}" ${i < ED.pages.length - 1 ? '' : 'disabled'} aria-label="Aşağı">↓</button>
      <button type="button" class="btn sm ghost" data-ed="dup" data-i="${i}">Çoğalt</button><button type="button" class="btn sm ghost" data-ed="delPage" data-i="${i}">Sil</button></span></div>
     <div><label>${['boya', 'sirala'].includes(pg.k) ? 'Yönerge' : ['bosluk', 'ritim', 'kulak'].includes(pg.k) ? 'Yönerge (isteğe bağlı)' : 'Soru'}</label><textarea data-p="${P_}.p" rows="2" placeholder="${pg.k === 'secim' ? 'Ör. Hangisi davul?' : ['ritim', 'kulak'].includes(pg.k) ? esc(qText(pg)) : ''}">${esc(pg.p)}</textarea></div>
-    ${pg.k !== 'kulak' ? `<label class="radio"><input type="checkbox" data-say="${i}" ${pg.say !== false ? 'checked' : ''}> Sayfa açılınca soruyu sesli oku (okuma bilmeyenler için)</label>` : ''}
+    ${pg.k !== 'kulak' ? `<label class="radio"><input type="checkbox" data-say="${i}" ${pg.say !== false ? 'checked' : ''}> Sayfa açılınca soruyu sesli oku (okuma bilmeyenler için)</label>
+     <div class="snd"><span class="mut">Okuyan ses:</span> ${pg.voice ? `<button type="button" class="btn sm" data-ed="voicePlay" data-i="${i}">▶ Sizin sesiniz</button><button type="button" class="btn sm ghost" data-ed="voiceDel" data-i="${i}">Kaldır</button>`
+       : `<button type="button" class="btn sm ghost" data-ed="recV" data-i="${i}">🎙️ Soruyu kendi sesimle oku</button><label class="btn sm ghost">📁 Dosya<input type="file" accept="audio/*" data-up="${P_}.voice" hidden></label><button type="button" class="btn sm ghost" data-ed="ttsTry" data-i="${i}">🔊 Cihaz sesini dinle</button>`}</div>
+     ${pg.voice ? '' : '<p class="mut" style="margin:0;font-size:13px">Kayıt yoksa cihazın yapay sesi okur. En doğalı soruyu kendi sesinizle kaydetmek.</p>'}` : ''}
     ${!['boya', 'kulak', 'ritim'].includes(pg.k) ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px"><span class="mut">Soruya:</span>
       <button type="button" class="btn sm ghost" data-ed="emoji" data-path="${P_}.e">${pg.e ? esc(pg.e) : '😀'} Büyük emoji</button>
       <label class="btn sm ghost">🖼️ ${pg.img ? 'Resmi değiştir' : 'Resim ekle'}<input type="file" accept="image/*" data-up="${P_}.img" hidden></label>
@@ -484,7 +504,7 @@ function shrink(file) {
   });
 }
 let REC = null;
-async function record(i, btn) {
+async function record(i, btn, field = 'snd') {
   if (REC) { REC.stop(); return; }
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return C.toast('Bu tarayıcı ses kaydını desteklemiyor; ses dosyası yükleyin.', true);
   let stream;
@@ -497,7 +517,7 @@ async function record(i, btn) {
   rec.onstop = async () => {
     clearInterval(tick); stream.getTracks().forEach(t => t.stop()); REC = null;
     const type = (rec.mimeType || mime || 'audio/webm').split(';')[0], blob = new Blob(chunks, { type });
-    try { await upload(new File([blob], 'kayit.' + (type.includes('mp4') ? 'm4a' : type.split('/')[1]), { type }), `pages.${i}.snd`); } catch (e) { C.fail(e); drawEd(); }
+    try { await upload(new File([blob], 'kayit.' + (type.includes('mp4') ? 'm4a' : type.split('/')[1]), { type }), `pages.${i}.${field}`); } catch (e) { C.fail(e); drawEd(); }
   };
   rec.start(); btn.classList.add('red');
 }
@@ -559,6 +579,10 @@ document.addEventListener('click', async e => {
   if (a === 'sndDel') { pg.snd = null; return drawEd(); }
   if (a === 'notes') { const v = $(`#etke [data-notes="${i}"]`).value; if (!parseNotes(v)) return C.toast('Notaları boşlukla yazın: Do Re Mi Fa Sol La Si (ince Do için Do\')', true); pg.snd = { notes: v.trim() }; tone(parseNotes(v), .7); return drawEd(); }
   if (a === 'rec') return record(i, b);
+  if (a === 'recV') return record(i, b, 'voice');
+  if (a === 'voicePlay') { AUD?.pause(); AUD = new Audio('/api/media/' + pg.voice); return AUD.play().catch(() => {}); }
+  if (a === 'voiceDel') { pg.voice = null; return drawEd(); }
+  if (a === 'ttsTry') return say(sayText(pg));
   if (a === 'preview') { if (!ED.pages.length) return C.toast('Önce bir sayfa ekleyin', true); return play({ title: ED.title || 'Önizleme', pages: JSON.parse(JSON.stringify(ED.pages)) }, { preview: true }); }
   if (a === 'save') {
     b.disabled = true;
