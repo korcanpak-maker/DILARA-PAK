@@ -2,7 +2,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+const scryptAsync = promisify(scrypt);
 
 export const TZ = process.env.SCHOOL_TZ || 'Europe/Istanbul';
 
@@ -34,8 +36,17 @@ create table if not exists pieces(id integer primary key, book_id integer not nu
 create table if not exists installments(id integer primary key, student_id integer not null, no integer not null,
   amount integer not null, due text not null, paid_on text, method text, note text not null default '');
 create table if not exists homework(id integer primary key, teacher_id integer not null, title text not null,
-  type text not null check(type in ('oyun','pratik','dosya','kart')), level integer, deck text, target integer,
+  type text not null check(type in ('oyun','pratik','dosya','kart','etkinlik')), level integer, deck text, target integer,
   due text not null, created_at text not null);
+-- Etkinlikler: öğretmenin sitede hazırladığı resimli/sesli/boyamalı ödevler; sayfalar JSON olarak durur
+create table if not exists activities(id integer primary key, title text not null, branch text not null default '', level integer not null default 1,
+  author_id integer, data text not null, created_at text not null default (datetime('now')), updated_at text not null default (datetime('now')));
+-- etkinliklerdeki resim ve sesler; student_id doluysa bir öğrencinin boyadığı resimdir ve yalnız onu görebilenlere açılır
+create table if not exists media(id integer primary key, key text not null, mime text not null, size integer not null, name text not null default '',
+  by_id integer, student_id integer, created_at text not null default (datetime('now')));
+-- öğrencinin etkinlikleri kendi kendine oynaması: her etkinlikte en iyi sonucu
+create table if not exists activity_plays(student_id integer not null, activity_id integer not null, stars integer not null, score integer not null, total integer not null,
+  plays integer not null default 1, at text not null, primary key(student_id, activity_id));
 create table if not exists homework_students(hw_id integer not null, student_id integer not null, done_at text,
   file_name text, file_key text, primary key(hw_id, student_id));
 create table if not exists stars(student_id integer not null, level integer not null, stars integer not null, primary key(student_id, level));
@@ -96,6 +107,16 @@ export function openDb(dir) {
   // haftada birden çok gün: ek günler "gün saat" çiftleri olarak, virgülle (ör. "4 18:00,6 10:30"); ana gün/saat classes.day/time'da
   if (!cols('classes').includes('slots')) db.exec("alter table classes add column slots text not null default ''");
   if (!cols('class_students').includes('inst_from')) db.exec('alter table class_students add column inst_from integer not null default 0');
+  // ödev türlerine "etkinlik" eklendi: tablo kısıtı yenilenir, eski ödevler aynen taşınır
+  if (!/etkinlik/.test(db.prepare("select sql from sqlite_master where name = 'homework'").get().sql)) db.exec(`begin;
+    create table homework_new(id integer primary key, teacher_id integer not null, title text not null,
+      type text not null check(type in ('oyun','pratik','dosya','kart','etkinlik')), level integer, deck text, target integer,
+      due text not null, created_at text not null, piece_id integer);
+    insert into homework_new(id, teacher_id, title, type, level, deck, target, due, created_at, piece_id) select id, teacher_id, title, type, level, deck, target, due, created_at, piece_id from homework;
+    drop table homework; alter table homework_new rename to homework; create index if not exists i_hw_teacher on homework(teacher_id); commit`);
+  if (!cols('homework').includes('activity_id')) db.exec('alter table homework add column activity_id integer');
+  if (!cols('activities').includes('open')) db.exec('alter table activities add column open integer not null default 1');
+  if (!cols('homework_students').includes('result')) db.exec('alter table homework_students add column result text');
   const ins = db.prepare('insert or ignore into settings(k, v) values (?, ?)');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) ins.run(k, v);
   return db;
@@ -111,17 +132,21 @@ export function hashPass(p) {
   const salt = randomBytes(16);
   return 's1$' + salt.toString('hex') + '$' + scryptSync(String(p), salt, 32).toString('hex');
 }
-export function checkPass(p, stored) {
-  const [v, s, h] = String(stored).split('$');
+// şifre kontrolü sunucuyu kilitlemesin diye arka planda yapılır; kullanıcı yoksa da aynı süre harcanır
+const DUMMY = hashPass(randomBytes(8).toString('hex'));
+export async function checkPass(p, stored) {
+  const [v, s, h] = String(stored || DUMMY).split('$');
   if (v !== 's1' || !s || !h) return false;
-  const a = scryptSync(String(p), Buffer.from(s, 'hex'), 32), b = Buffer.from(h, 'hex');
-  return a.length === b.length && timingSafeEqual(a, b);
+  const a = await scryptAsync(String(p ?? ''), Buffer.from(s, 'hex'), 32), b = Buffer.from(h, 'hex');
+  return !!stored && a.length === b.length && timingSafeEqual(a, b);
 }
-export const tempPass = () => String(100000 + (randomBytes(4).readUInt32BE() % 900000));
+export const tempPass = () => String(10000000 + (randomBytes(4).readUInt32BE() % 90000000));
 
 // ---- tarih ----
 const dfmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 export const today = (d = new Date()) => dfmt.format(d);
+// Türkiye saatiyle 'YYYY-MM-DD HH:MM:SS' (mesaj kaydı için; sqlite datetime('now') UTC verir)
+export const nowTR = (d = new Date()) => d.toLocaleString('sv-SE', { timeZone: 'Europe/Istanbul' });
 export const addDays = (k, n) => { const d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const addMonths = (k, n) => {
   const [y, m, d] = k.split('-').map(Number);
@@ -131,7 +156,8 @@ export const addMonths = (k, n) => {
   return t.toISOString().slice(0, 10);
 };
 export const weekday = k => { const w = new Date(k + 'T12:00:00Z').getUTCDay(); return w === 0 ? 7 : w; }; // 1 = Pazartesi
-export const isDate = k => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && !isNaN(new Date(k + 'T12:00:00Z'));
+// 2026-02-31 gibi olmayan günler reddedilir
+export const isDate = k => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && new Date(k + 'T12:00:00Z').toISOString().slice(0, 10) === k;
 
 // ---- telefon ----
 export function normPhone(p) {

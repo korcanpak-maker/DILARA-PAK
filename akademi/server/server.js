@@ -1,18 +1,19 @@
 // DİLARA PAK SANAT AKADEMİ – okul yönetim sunucusu. Dış paket yok: node:http + node:sqlite.
 import http from 'node:http';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync, unlinkSync, readFileSync } from 'node:fs';
-import { join, extname, dirname, resolve } from 'node:path';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync, unlinkSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, extname, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { gzipSync } from 'node:zlib';
 import KATALOG from '../kitaplar/katalog.js';
-import { openDb, tx, hashPass, checkPass, tempPass, today, addDays, addMonths, weekday, isDate, normPhone, backup, applyDiscounts } from './db.js';
+import { openDb, tx, nowTR, hashPass, checkPass, tempPass, today, addDays, addMonths, weekday, isDate, normPhone, backup, applyDiscounts } from './db.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const LEVELS = 5, DECKS = ['tempo', 'nuans', 'calgi', 'resim', 'aralik'];
 const UPLOAD_MAX = 25 * 1024 * 1024;
 const BOOK_MAX = 150 * 1024 * 1024;
+const MEDIA = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', aac: 'audio/aac', webm: 'video/webm', mp4: 'video/mp4', mov: 'video/quicktime', '3gp': 'video/3gpp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', pdf: 'application/pdf' };
 const UPLOAD_EXT = new Set(['mp3', 'm4a', 'wav', 'ogg', 'aac', 'webm', 'mp4', 'mov', '3gp', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'pdf']);
 const SESSION_DAYS = 30;
 
@@ -22,17 +23,29 @@ const deny = () => new HttpError(403, 'Bu işlem için yetkiniz yok.');
 const notFound = () => new HttpError(404, 'Kayıt bulunamadı.');
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 const int = v => (Number.isInteger(+v) ? +v : NaN);
-const kurus = tl => { const n = Math.round(Number(String(tl).replace(',', '.')) * 100); if (!(n > 0)) throw bad('Tutar geçersiz.'); return n; };
+// Türkçe yazılan tutarlar: "1.250", "1.250,50", "1250,5", "2 750 TL" → sayı. Belirsiz yazım reddedilir.
+const num = v => {
+  let s = String(v ?? '').replace(/\s|₺|tl/gi, '');
+  if (s.includes(',')) s = s.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  return /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
+};
+const kurus = tl => { const n = Math.round(num(tl) * 100); if (!(n > 0)) throw bad('Tutar geçersiz. Örnek: 1.250 ya da 1250,50'); return n; };
 const wa = (phone, text) => phone ? `https://wa.me/90${phone}?text=${encodeURIComponent(text)}` : null;
 const tl = k => (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL';
 const trDate = k => k ? k.split('-').reverse().join('.') : '';
 const first = n => String(n).split(' ')[0];
+// Türkçe ek: Ayşe’ye / Can’a, Defne’nin / Can’ın
+const ek = (n, kind) => { const w = String(n).toLocaleLowerCase('tr'), v = (w.match(/[aeıioöuü]/g) || ['e']).pop(), end = /[aeıioöuü]$/.test(w);
+  if (kind === 'e') return (end ? 'y' : '') + ('aıou'.includes(v) ? 'a' : 'e');
+  return (end ? 'n' : '') + ({ a: 'ı', ı: 'ı', e: 'i', i: 'i', o: 'u', u: 'u', ö: 'ü', ü: 'ü' })[v] + 'n'; };
 
 // kitapDir: okulun hazır kitaplarının PDF'leri; katalogFiles 'assume' ise dosya varlığı denetlenmez (tarayıcı önizlemesi)
 export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', 'data'), clientDir = join(HERE, '..', 'client'), kitapDir = process.env.KITAP_DIR || join(HERE, '..', 'kitaplar'), katalogFiles = 'check' } = {}) {
   const db = openDb(dataDir);
   const uploads = dataDir === ':memory:' ? join(HERE, '..', 'data', 'test-uploads') : join(dataDir, 'uploads');
-  mkdirSync(uploads, { recursive: true });
+  const media = join(uploads, 'media');
+  mkdirSync(uploads, { recursive: true }); mkdirSync(media, { recursive: true });
   const q = (sql, ...a) => db.prepare(sql).all(...a);
   const q1 = (sql, ...a) => db.prepare(sql).get(...a);
   const run = (sql, ...a) => db.prepare(sql).run(...a);
@@ -81,10 +94,10 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   const hwMinutes = (hw, sid) => q1('select coalesce(sum(minutes), 0) m from practice where student_id = ? and date between ? and ?', sid, hw.created_at.slice(0, 10), hw.due).m;
   const pieceOf = id => id ? q1(`select p.id, p.title, p.page, p.end_page, b.id book_id, b.title book, b.file_key is not null has_file from pieces p join books b on b.id = p.book_id where p.id = ?`, id) || null : null;
   function homeworkOf(sid) {
-    return q(`select h.*, hs.done_at, hs.file_name, u.name teacher from homework h join homework_students hs on hs.hw_id = h.id
+    return q(`select h.*, hs.done_at, hs.file_name, hs.result, u.name teacher from homework h join homework_students hs on hs.hw_id = h.id
       left join users u on u.id = h.teacher_id where hs.student_id = ? order by (hs.done_at is not null), h.due desc limit 60`, sid)
       .map(h => ({ id: h.id, title: h.title, type: h.type, level: h.level, deck: h.deck, target: h.target, due: h.due, teacher: h.teacher,
-        done: !!h.done_at, done_at: h.done_at, file_name: h.file_name, minutes: h.type === 'pratik' ? hwMinutes(h, sid) : undefined, piece: pieceOf(h.piece_id) }));
+        done: !!h.done_at, done_at: h.done_at, file_name: h.file_name, activity_id: h.activity_id, result: h.result ? JSON.parse(h.result) : null, minutes: h.type === 'pratik' ? hwMinutes(h, sid) : undefined, piece: pieceOf(h.piece_id) }));
   }
   function summary(sid, { money = false } = {}) {
     const s = getUser(sid), p = s.parent_id ? getUser(s.parent_id) : null;
@@ -99,6 +112,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       cards: q('select deck from cards where student_id = ?', sid).map(r => r.deck),
       practice: days, week: days.slice(-7).reduce((a, d) => a + d.minutes, 0), streak: streak(days),
       homework: homeworkOf(sid),
+      plays: q('select p.*, a.title, a.level from activity_plays p join activities a on a.id = p.activity_id where p.student_id = ? order by p.at desc limit 30', sid),
       attendance: att, attendanceRate: att.length ? Math.round(att.filter(a => a.status === 'G' || a.status === 'Y').length / att.length * 100) : null,
       grades: q(`select g.teacher_id, g.term, g.data, g.note, g.updated_at, u.name teacher from grades g left join users u on u.id = g.teacher_id where g.student_id = ? order by g.updated_at desc`, sid)
         .map(g => ({ ...g, data: JSON.parse(g.data) })),
@@ -137,6 +151,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
 
   // ---------- rotalar ----------
   const R = [];
+  const dec = (v, d) => { try { return decodeURIComponent(v || d); } catch { return d; } };
   const route = (method, path, roles, fn) => R.push({ method, re: new RegExp('^' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), roles, fn });
   const ANY = ['admin', 'teacher', 'student', 'parent'], STAFF = ['admin', 'teacher'];
 
@@ -153,18 +168,26 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     startSession(req, res, getUser(id));
     return { ok: true };
   });
-  route('POST', '/api/login', null, ({ body, req, res }) => {
-    const login = str(body.login, 40), key = (req.socket.remoteAddress || '') + '|' + login.toLowerCase();
-    const f = fails.get(key);
-    if (f && f.n >= 8 && Date.now() - f.t < 15 * 60e3) throw new HttpError(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
-    const phone = normPhone(login);
+  // deneme sınırı: hem bu bağlantı+hesap, hem de hesabın kendisi için (farklı yazımlar aynı hesaba sayılır)
+  const LOCK = 15 * 60e3;
+  const clientIp = req => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
+  const tooMany = (k, max) => { const f = fails.get(k); return f && f.n >= max && Date.now() - f.t < LOCK; };
+  const addFail = k => {
+    const f = fails.get(k);
+    fails.set(k, { n: (f && Date.now() - f.t < LOCK ? f.n : 0) + 1, t: Date.now() });
+    if (fails.size > 5000) for (const [kk, v] of fails) if (Date.now() - v.t > LOCK) fails.delete(kk);
+    if (fails.size > 20000) fails.clear();
+  };
+  route('POST', '/api/login', null, async ({ body, req, res }) => {
+    const login = str(body.login, 40), phone = normPhone(login), acct = 'a|' + (phone || login.toUpperCase()), key = clientIp(req) + '|' + acct;
+    if (tooMany(key, 8) || tooMany(acct, 30)) throw new HttpError(429, 'Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.');
     const u = phone ? q1('select * from users where phone = ?', phone) : q1('select * from users where upper(code) = upper(?)', login);
-    if (!u || !u.active || !checkPass(body.password, u.pass)) {
-      fails.set(key, { n: (f && Date.now() - f.t < 15 * 60e3 ? f.n : 0) + 1, t: Date.now() });
-      if (fails.size > 2000) for (const [k, v] of fails) if (Date.now() - v.t > 15 * 60e3) fails.delete(k);
+    const ok = await checkPass(body.password, u?.pass);
+    if (!u || !u.active || !ok) {
+      addFail(key); addFail(acct);
       throw new HttpError(401, 'Telefon/öğrenci kodu ya da şifre hatalı.');
     }
-    fails.delete(key);
+    fails.delete(key); fails.delete(acct);
     startSession(req, res, u);
     return { user: pub(u) };
   });
@@ -178,12 +201,15 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const s = settings();
     return { user: pub(user), settings: { school: s.school, branches: s.branches, criteria: s.criteria, term: s.term, payment_info: s.payment_info, discount_types: s.discount_types, logo_v: s.logo_v }, today: today() };
   });
-  route('POST', '/api/me/password', ANY, ({ user, body }) => {
-    if (!checkPass(body.old, user.pass)) throw bad('Mevcut şifre hatalı.');
+  route('POST', '/api/me/password', ANY, async ({ user, body, req }) => {
+    if (!(await checkPass(body.old, user.pass))) throw bad('Mevcut şifre hatalı.');
     const pw = String(body.new || '');
     if (pw.length < 6) throw bad('Yeni şifre en az 6 karakter olmalı.');
     if (pw === String(body.old)) throw bad('Yeni şifre eskisiyle aynı olamaz.');
     run('update users set pass = ?, must_change = 0 where id = ?', hashPass(pw), user.id);
+    // şifre değişince diğer cihazlardaki oturumlar kapanır, bu cihaz açık kalır
+    const m = /(?:^|;\s*)sid=([a-f0-9]{64})/.exec(req.headers.cookie || '');
+    run('delete from sessions where user_id = ? and token <> ?', user.id, m ? tokHash(m[1]) : '');
     return { ok: true };
   });
 
@@ -300,7 +326,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     for (const x of Array.isArray(body.extra) ? body.extra.slice(0, 6) : []) {
       const d = int(x?.day), t = str(x?.time, 5);
       if (!(d >= 1 && d <= 7)) continue;
-      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw bad('Ek günün saati SS:DD biçiminde olmalı.');
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw bad(`${['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'][d - 1]} günü için saat yazın (ör. 17:30).`);
       if (d === day || extra.some(e => e.startsWith(d + ' '))) throw bad('Aynı gün iki kez seçilmiş; her gün bir kez seçilebilir.');
       extra.push(d + ' ' + t);
     }
@@ -337,13 +363,20 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (type !== 'aylik' && !fee) throw bad('Peşin ödenen toplam tutarı yazın.');
     const start = isDate(body.start) ? body.start : today();
     const parts = type === 'aylik' ? 0 : Math.max(0, Math.min(24, int(body.installments) || 0));
+    const old = q1('select * from class_students where class_id = ? and student_id = ?', cid, sid);
+    // yeni dönem (yenileme ya da peşin türe geçiş): eski dönemin ödemeleri bu döneme sayılmaz. Yenilemesiz düzenlemede
+    // dönemin taksitleri varken yeniden taksit açılmaz (eski başlangıçla geçmiş vadeli, mükerrer taksit oluşmasın)
+    const renew = type !== 'aylik' && (body.renew === true || old.fee_type !== type);
+    if (parts && type !== 'aylik' && !renew && q1('select 1 from installments where class_id = ? and student_id = ? and id >= ?', cid, sid, old.inst_from || 0))
+      throw bad('Bu dönemin taksitleri zaten var. Paket ya da peşin dönem yenileniyorsa “Yeni dönem başlat” kutusunu işaretleyin.');
     tx(db, () => {
       run('update class_students set fee_type = ?, fee = ?, lessons = ?, months = ?, start = ? where class_id = ? and student_id = ?', type, fee, lessons, months, start, cid, sid);
+      if (renew && !parts) run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
       if (parts) {
         run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
         // indirim peşin toplamdan bir kez düşülür, sonra taksitlere bölünür (sabit TL indirim her parçada tekrarlanmaz)
-        const no0 = q1('select coalesce(max(no), 0) m from installments where student_id = ?', sid).m, each = Math.round(fee / parts);
-        const tot = applyDiscounts(fee, discountsOf(sid)), eachD = Math.round(tot.discount / parts);
+        const no0 = q1('select coalesce(max(no), 0) m from installments where student_id = ?', sid).m, each = Math.floor(fee / parts);
+        const tot = applyDiscounts(fee, discountsOf(sid)), eachD = Math.floor(tot.discount / parts);
         for (let k = 0; k < parts; k++) {
           const last = k === parts - 1, g = last ? fee - each * (parts - 1) : each, discount = last ? tot.discount - eachD * (parts - 1) : eachD, amount = g - discount;
           run('insert into installments(student_id, no, amount, gross, discount, due, class_id) values (?, ?, ?, ?, ?, ?, ?)', sid, no0 + k + 1, amount, g, discount, addMonths(start, k), cid);
@@ -381,7 +414,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
         run('insert into attendance values (?, ?, ?, ?) on conflict(class_id, student_id, date) do update set status = excluded.status', c.id, +sid, date, st);
         if (st === 'X') {
           const s = getUser(+sid), p = s.parent_id ? getUser(s.parent_id) : null;
-          const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)} ${trDate(date)} tarihindeki ${c.time} ${c.name} dersine katılmadı. Bilginize. ${settings().school}`;
+          const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)} ${trDate(date)} tarihindeki ${slotsOf(c).find(x => x.day === weekday(date))?.time ?? c.time} ${c.name} dersine katılmadı. Bilginize. ${settings().school}`;
           absent.push({ student: s.name, parent: p?.name, parent_id: p?.id, phone: p?.phone, text, wa: wa(p?.phone, text) });
         }
       }
@@ -430,19 +463,35 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     return q1('select * from installments where id = ?', i.id);
   });
   route('DELETE', '/api/installments/:id', ['admin'], ({ params }) => { run('delete from installments where id = ? and paid_on is null', int(params.id)); return { ok: true }; });
+  const payInfo = set => { const t = String(set.payment_info || '').trim(); return t ? ' ' + t + (/[.!?]$/.test(t) ? '' : '.') : ''; };
   route('GET', '/api/reminder/:id', ['admin'], ({ params }) => {
     const i = q1('select * from installments where id = ?', int(params.id)); if (!i) throw notFound();
     const s = getUser(i.student_id), p = s.parent_id ? getUser(s.parent_id) : null, set = settings();
     const late = i.due < today();
-    const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)} için ${i.no}. taksit (${tl(i.amount)}) ${late ? `${trDate(i.due)} tarihinde ödenmesi gerekiyordu.` : `${trDate(i.due)} tarihinde ödenecek.`}${set.payment_info ? ' ' + set.payment_info : ''} Teşekkür ederiz. ${set.school}`;
+    const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)} için ${i.no}. taksit (${tl(i.amount)}) ${late ? `${trDate(i.due)} tarihinde ödenmesi gerekiyordu.` : `${trDate(i.due)} tarihinde ödenecek.`}${payInfo(set)} Teşekkür ederiz. ${set.school}`;
     return { text, phone: p?.phone, parent_id: p?.id, wa: wa(p?.phone, text) };
+  });
+  // gecikenlere toplu hatırlatma: her veliye (velisi yoksa öğrenciye) tek mesaj, kardeşler birlikte
+  route('GET', '/api/reminders/late', ['admin'], () => {
+    const set = settings(), groups = new Map();
+    for (const i of q(`select i.* from installments i join users s on s.id = i.student_id where i.paid_on is null and i.due < ? and s.active = 1 order by i.due`, today())) {
+      const s = getUser(i.student_id), p = s.parent_id ? getUser(s.parent_id) : null, k = p ? 'p' + p.id : 's' + s.id;
+      if (!groups.has(k)) groups.set(k, { p, s, items: [] });
+      groups.get(k).items.push({ ...i, student: first(s.name) });
+    }
+    return [...groups.values()].map(({ p, s, items }) => {
+      const total = items.reduce((a, i) => a + i.amount, 0), kids = [...new Set(items.map(i => i.student))];
+      const lines = items.map(i => `${kids.length > 1 ? i.student + ' · ' : ''}${i.no}. taksit ${tl(i.amount)} (vade ${trDate(i.due)})`).join(', ');
+      const text = `Sayın ${p?.name || s.name}, ${kids.join(' ve ')} için ödenmesi geciken ${items.length > 1 ? items.length + ' taksit' : 'taksit'}: ${lines}.${items.length > 1 ? ` Toplam ${tl(total)}.` : ''}${payInfo(set)} Teşekkür ederiz. ${set.school}`;
+      return { name: `${p?.name || 'Veli yok'} · ${kids.join(', ')}`, phone: p?.phone || s.phone, user_id: p?.id ?? s.id, text };
+    });
   });
 
   // ----- öğrenci indirimleri -----
   const discountsOf = sid => q('select * from student_discounts where student_id = ? order by id', sid);
   route('POST', '/api/students/:id/discounts', ['admin'], ({ params, body }) => {
     const s = getUser(int(params.id)); if (s?.role !== 'student') throw notFound();
-    const name = str(body.name, 60), kind = body.kind, value = Number(String(body.value).replace(',', '.'));
+    const name = str(body.name, 60), kind = body.kind, value = num(body.value);
     if (!name) throw bad('İndirim adı gerekli.');
     if (!['percent', 'amount'].includes(kind)) throw bad('İndirim türü yüzde ya da tutar olmalı.');
     if (!(value > 0) || (kind === 'percent' && value > 100)) throw bad(kind === 'percent' ? 'Yüzde 0 ile 100 arasında olmalı.' : 'Tutar sıfırdan büyük olmalı.');
@@ -452,7 +501,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   route('DELETE', '/api/discounts/:id', ['admin'], ({ params }) => { run('delete from student_discounts where id = ?', int(params.id)); return { ok: true }; });
   route('POST', '/api/students/:id/discounts/apply', ['admin'], ({ params }) => {
     const sid = int(params.id), d = discountsOf(sid);
-    const rows = q('select * from installments where student_id = ? and paid_on is null', sid);
+    // peşin paket/yıllık taksitlerinde indirim ücret girilirken toplamdan bir kez düşüldü; burada yalnız genel taksitlere uygulanır
+    const rows = q('select * from installments where student_id = ? and paid_on is null and class_id is null', sid);
     tx(db, () => { for (const i of rows) { const g = i.gross ?? i.amount, r = applyDiscounts(g, d); run('update installments set gross = ?, amount = ?, discount = ? where id = ?', g, r.amount, r.discount, i.id); } });
     return { updated: rows.length };
   });
@@ -469,19 +519,25 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       const tot = all.reduce((a, x) => a + x.fee, 0);
       return { collected: Math.round(tot ? got * e.fee / tot : got / (all.length || 1)), detail: got ? (all.length > 1 ? `tahsilat ${all.length} derse bölündü` : 'bu ay tahsil edilen') : 'bu ay tahsilat yok' };
     }
-    // paket/yıllık yenilenince eski dönemin ödemeleri sayılmaz (inst_from: yeni dönemin ilk taksiti)
-    const paid = q1('select coalesce(sum(amount), 0) s from installments where class_id = ? and student_id = ? and paid_on is not null and id >= ?', e.class_id, e.student_id, e.inst_from || 0).s;
-    if (!paid) return { collected: 0, detail: 'peşin ödeme henüz alınmadı' };
+    // paket/yıllık: öğretmenin hakkı birikimli hesaplanır. Ay sonuna kadar ödenen tutar × o ana kadar tamamlanan oran (ders ya da ay);
+    // bu ayın payı = ay sonundaki birikim − ay başındaki birikim. Böylece taksitle ödenen peşin ücretin tamamı zamanla hakedişe girer,
+    // ödenmiş aylar değişmez. Yenilenince eski dönemin ödemeleri sayılmaz (inst_from: yeni dönemin ilk taksiti).
+    const ms = month + '-01', me = addMonths(ms, 1);
+    const paidBy = d => q1('select coalesce(sum(amount), 0) s from installments where class_id = ? and student_id = ? and paid_on is not null and paid_on < ? and id >= ?', e.class_id, e.student_id, d, e.inst_from || 0).s;
+    const pEnd = paidBy(me);
+    if (!pEnd) return { collected: 0, detail: 'peşin ödeme henüz alınmadı' };
     const from = e.start || '';
     if (e.fee_type === 'paket') {
-      const n = Math.max(1, e.lessons || 1), cnt = d => q1(`select count(*) c from attendance where class_id = ? and student_id = ? and status in ('G', 'Y', 'X') and date >= ? and date < ?`, e.class_id, e.student_id, from, d).c;
-      const before = Math.min(n, cnt(month + '-01')), upto = Math.min(n, cnt(addMonths(month + '-01', 1))), k = upto - before;
-      return { collected: Math.round(paid * k / n), detail: `${k} ders · toplam ${upto}/${n}` };
+      const n = Math.max(1, e.lessons || 1), cnt = d => Math.min(n, q1(`select count(*) c from attendance where class_id = ? and student_id = ? and status in ('G', 'Y', 'X') and date >= ? and date < ?`, e.class_id, e.student_id, from, d).c);
+      const before = cnt(ms), upto = cnt(me);
+      return { collected: Math.round(pEnd * upto / n) - Math.round(paidBy(ms) * before / n), detail: `${upto - before} ders · toplam ${upto}/${n}` };
     }
     const m = Math.max(1, e.months || 12), s0 = (e.start || today()).slice(0, 7);
     const idx = (+month.slice(0, 4) - +s0.slice(0, 4)) * 12 + (+month.slice(5, 7) - +s0.slice(5, 7));
-    if (idx < 0 || idx >= m) return { collected: 0, detail: idx < 0 ? 'dönem başlamadı' : 'dönem bitti' };
-    return { collected: Math.round(paid / m), detail: `${idx + 1}. ay / ${m}` };
+    if (idx < 0) return { collected: 0, detail: 'dönem başlamadı' };
+    const fr = i => Math.min(m, Math.max(0, i)) / m;
+    const collected = Math.round(pEnd * fr(idx + 1)) - Math.round(paidBy(ms) * fr(idx));
+    return { collected, detail: idx < m ? `${idx + 1}. ay / ${m}` : 'dönem bitti · sonradan gelen ödeme' };
   }
   function payroll(month) {
     return q(`select * from users where role = 'teacher' order by name`).map(t => {
@@ -500,7 +556,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   route('GET', '/api/payroll', ['admin'], ({ query }) => { const m = isMonth(query.month) ? query.month : today().slice(0, 7); return { month: m, teachers: payroll(m) }; });
   route('PUT', '/api/teachers/:id/rates', ['admin'], ({ params, body }) => {
     const t = getUser(int(params.id)); if (t?.role !== 'teacher') throw notFound();
-    const pct = v => { const n = Number(String(v).replace(',', '.')); if (!(n >= 0 && n <= 100)) throw bad('Yüzde 0 ile 100 arasında olmalı.'); return n; };
+    const pct = v => { const n = num(v); if (!(n >= 0 && n <= 100)) throw bad('Yüzde 0 ile 100 arasında olmalı.'); return n; };
     if (body.default_rate !== undefined) run('update users set default_rate = ? where id = ?', pct(body.default_rate), t.id);
     if (body.student_id !== undefined) {
       const sid = int(body.student_id);
@@ -526,6 +582,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (!isMonth(body.month)) throw bad('Ay geçersiz.');
     const p = payroll(body.month).find(t => t.teacher_id === int(body.teacher_id)); if (!p) throw notFound();
     paidMonth(p.teacher_id, body.month);
+    if (p.net < 0) throw bad('Kesintiler hakedişten fazla; net tutar eksi olamaz.');
     const on = isDate(body.paid_on) ? body.paid_on : today();
     run('insert into payouts values (?, ?, ?, ?, ?, ?)', p.teacher_id, body.month, p.gross, p.deduction_total, p.net, on);
     return { ok: true };
@@ -539,33 +596,41 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const to = int(body.user_id) ? getUser(int(body.user_id)) : null;
     const phone = to?.phone || normPhone(body.phone);
     if (user.role === 'teacher' && to && !(to.role === 'parent' && teacherStudents(user.id).some(sid => getUser(sid).parent_id === to.id))) throw deny();
-    run('insert into messages(user_id, phone, text, kind, by_id) values (?, ?, ?, ?, ?)', to?.id ?? null, phone, text, str(body.kind, 20) || 'genel', user.id);
+    run('insert into messages(user_id, phone, text, kind, by_id, at) values (?, ?, ?, ?, ?, ?)', to?.id ?? null, phone, text, str(body.kind, 20) || 'genel', user.id, nowTR());
     return { ok: true, wa: wa(phone, text) };
   });
 
   // ----- ödevler -----
   function hwOut(h) {
-    return { ...h, piece: pieceOf(h.piece_id), students: q(`select u.id, u.name, hs.done_at, hs.file_name from homework_students hs join users u on u.id = hs.student_id where hs.hw_id = ? order by u.name`, h.id)
-      .map(s => ({ ...s, done: !!s.done_at, minutes: h.type === 'pratik' ? hwMinutes(h, s.id) : undefined })) };
+    return { ...h, piece: pieceOf(h.piece_id), students: q(`select u.id, u.name, hs.done_at, hs.file_name, hs.result from homework_students hs join users u on u.id = hs.student_id where hs.hw_id = ? order by u.name`, h.id)
+      .map(s => ({ ...s, done: !!s.done_at, result: s.result ? JSON.parse(s.result) : null, minutes: h.type === 'pratik' ? hwMinutes(h, s.id) : undefined })) };
   }
-  route('GET', '/api/homework', STAFF, ({ user }) => q(`select h.*, u.name teacher from homework h left join users u on u.id = h.teacher_id
-    ${user.role === 'teacher' ? 'where h.teacher_id = ' + user.id : ''} order by h.id desc limit 100`).map(hwOut));
+  // öğretmen kendi verdiği ödevleri ve yöneticinin kendi öğrencilerine verdiklerini görür (yalnız kendi öğrencileriyle)
+  route('GET', '/api/homework', STAFF, ({ user }) => {
+    if (user.role === 'admin') return q(`select h.*, u.name teacher from homework h left join users u on u.id = h.teacher_id order by h.id desc limit 100`).map(h => ({ ...hwOut(h), mine: true }));
+    const my = new Set(teacherStudents(user.id)), ids = [...my].join(',') || '0';
+    return q(`select h.*, u.name teacher from homework h left join users u on u.id = h.teacher_id
+      where h.teacher_id = ? or exists (select 1 from homework_students hs where hs.hw_id = h.id and hs.student_id in (${ids})) order by h.id desc limit 100`, user.id)
+      .map(h => { const o = hwOut(h), mine = h.teacher_id === user.id; return { ...o, mine, students: mine ? o.students : o.students.filter(x => my.has(x.id)) }; });
+  });
   route('POST', '/api/homework', STAFF, ({ user, body }) => {
     const piece = body.piece_id ? pieceOf(int(body.piece_id)) : null;
     if (body.piece_id && !piece) throw bad('Seçilen eser bulunamadı.');
-    const title = str(body.title, 160) || (piece ? `${piece.book} · ${piece.title}` : ''), type = body.type;
+    const type = body.type, title = str(body.title, 160) || (type === 'etkinlik' ? actRow(int(body.activity_id))?.title || '' : '') || (piece ? `${piece.book} · ${piece.title}` : '');
     if (!title) throw bad('Ödev başlığı gerekli.');
-    if (!['oyun', 'pratik', 'dosya', 'kart'].includes(type)) throw bad('Ödev türü geçersiz.');
+    if (!['oyun', 'pratik', 'dosya', 'kart', 'etkinlik'].includes(type)) throw bad('Ödev türü geçersiz.');
+    const act = type === 'etkinlik' ? actRow(int(body.activity_id)) : null;
+    if (type === 'etkinlik' && !act) throw bad('Bir etkinlik seçin.');
     const lvl = type === 'oyun' ? int(body.level) : null, deck = type === 'kart' ? str(body.deck, 20) : null, target = type === 'pratik' ? int(body.target) : null;
     if (type === 'oyun' && !(lvl >= 1 && lvl <= LEVELS)) throw bad('Seviye geçersiz.');
     if (type === 'kart' && !DECKS.includes(deck)) throw bad('Deste geçersiz.');
     if (type === 'pratik' && !(target >= 5 && target <= 2000)) throw bad('Pratik hedefi 5–2000 dakika olmalı.');
     if (!isDate(body.due) || body.due < today()) throw bad('Son gün bugün ya da sonrası olmalı.');
     const allowed = user.role === 'admin' ? null : new Set(teacherStudents(user.id));
-    const ids = [...new Set((body.student_ids || []).map(int))].filter(id => getUser(id)?.role === 'student' && (!allowed || allowed.has(id)));
+    const ids = [...new Set((Array.isArray(body.student_ids) ? body.student_ids : []).map(int))].filter(id => getUser(id)?.role === 'student' && (!allowed || allowed.has(id)));
     if (!ids.length) throw bad('En az bir öğrenci seçin.');
     const out = tx(db, () => {
-      const id = Number(run('insert into homework(teacher_id, title, type, level, deck, target, due, created_at, piece_id) values (?,?,?,?,?,?,?,?,?)', user.id, title, type, lvl, deck, target, body.due, today() + 'T' + new Date().toISOString().slice(11), piece?.id ?? null).lastInsertRowid);
+      const id = Number(run('insert into homework(teacher_id, title, type, level, deck, target, due, created_at, piece_id, activity_id) values (?,?,?,?,?,?,?,?,?,?)', user.id, title, type, lvl, deck, target, body.due, today() + 'T' + new Date().toISOString().slice(11), piece?.id ?? null, act?.id ?? null).lastInsertRowid);
       for (const sid of ids) run('insert into homework_students(hw_id, student_id) values (?, ?)', id, sid);
       return hwOut(q1('select * from homework where id = ?', id));
     });
@@ -579,9 +644,242 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const h = q1('select * from homework where id = ?', int(params.id)); if (!h) throw notFound();
     if (user.role === 'teacher' && h.teacher_id !== user.id) throw deny();
     for (const f of q('select file_key from homework_students where hw_id = ? and file_key is not null', h.id)) try { unlinkSync(join(uploads, f.file_key)); } catch {}
+    for (const r of q('select result from homework_students where hw_id = ? and result is not null', h.id)) for (const id of JSON.parse(r.result).pics || []) dropMedia(id);
     tx(db, () => { run('delete from homework_students where hw_id = ?', h.id); run('delete from homework where id = ?', h.id); });
     return { ok: true };
   });
+
+  // ----- etkinlikler: öğretmenin sitede hazırladığı resimli, sesli, seçmeli, boşluk doldurmalı, eşleştirmeli, boyamalı ödevler -----
+  const ARTS = ['nota', 'davul', 'gitar', 'piyano', 'palet', 'yildiz'];
+  const KINDS = ['secim', 'bosluk', 'eslestir', 'boya', 'sirala', 'ritim', 'kulak'];
+  // kulak eğitimi: duyulan notayı, gamı, akoru ya da aralığı bulma (seçenek kimlikleri; adlar ve sesler arayüzde)
+  const EAR = {
+    nota: ['C4', 'C#4', 'D4', 'D#4', 'E4', 'F4', 'F#4', 'G4', 'G#4', 'A4', 'A#4', 'B4', 'C5'],
+    gam: ['maj', 'min', 'hmin', 'mmin', 'pent', 'dor', 'mix'],
+    akor: ['M', 'm', 'aug', 'dim', '7', 'M7', 'm7', 'dim7', 'sus4'],
+    aralik: ['k2', 'b2', 'k3', 'b3', 't4', 'a4', 't5', 'k6', 'b6', 'k7', 'b7', 't8'],
+  };
+  const RHY = ['w', 'h', 'q', 'ee', 'r'];
+  const mediaId = v => { const id = int(v); return id && q1('select 1 from media where id = ? and student_id is null', id) ? id : null; };
+  const item = x => {
+    const o = { t: str(x?.t, 80), e: str(x?.e, 16), img: mediaId(x?.img), nota: Number.isInteger(x?.nota) && x.nota >= -2 && x.nota <= 9 ? x.nota : null };
+    return o.t || o.e || o.img || o.nota !== null ? o : null;
+  };
+  function cleanActivity(body) {
+    const title = str(body.title, 120); if (!title) throw bad('Etkinliğin adını yazın.');
+    const level = int(body.level); if (!(level >= 1 && level <= 10)) throw bad('Seviye 1 ile 10 arasında olmalı.');
+    const raw = Array.isArray(body.pages) ? body.pages : [];
+    if (!raw.length) throw bad('En az bir sayfa ekleyin.');
+    if (raw.length > 30) throw bad('Bir etkinlikte en çok 30 sayfa olabilir.');
+    const pages = raw.map((x, i) => {
+      const n = i + 1, k = x?.k;
+      if (!KINDS.includes(k)) throw bad(`${n}. sayfanın türü geçersiz.`);
+      const snd = x.snd && typeof x.snd === 'object' ? (mediaId(x.snd.media) ? { media: mediaId(x.snd.media) } : str(x.snd.notes, 80) ? { notes: str(x.snd.notes, 80) } : null) : null;
+      const pg = { k, p: str(x.p, 300), say: x.say !== false, e: str(x.e, 16), img: mediaId(x.img), snd };
+      if (k === 'secim') {
+        const opts = (Array.isArray(x.opts) ? x.opts : []).slice(0, 6).map(item);
+        if (opts.length < 2 || opts.some(o => !o)) throw bad(`${n}. sayfa: her seçeneğe bir yazı, emoji, resim ya da nota koyun (en az 2 seçenek).`);
+        const a = int(x.a); if (!(a >= 0 && a < opts.length)) throw bad(`${n}. sayfa: doğru seçeneği işaretleyin.`);
+        Object.assign(pg, { opts, a });
+      } else if (k === 'bosluk') {
+        const text = str(x.text, 400);
+        if (!/\[[^\]]+\]/.test(text)) throw bad(`${n}. sayfa: boşluk olacak kelimeyi köşeli parantez içine yazın, ör. Do Re [Mi] Fa`);
+        Object.assign(pg, { text, extra: str(x.extra, 160) });
+      } else if (k === 'eslestir') {
+        const pairs = (Array.isArray(x.pairs) ? x.pairs : []).slice(0, 6).map(r => ({ l: item(r?.l), r: item(r?.r) }));
+        if (pairs.length < 2 || pairs.some(r => !r.l || !r.r)) throw bad(`${n}. sayfa: en az 2 eşleştirme çifti yazın, iki tarafı da dolu olsun.`);
+        pg.pairs = pairs;
+      } else if (k === 'sirala') {
+        const items = (Array.isArray(x.items) ? x.items : []).slice(0, 8).map(item);
+        if (items.length < 3 || items.some(o => !o)) throw bad(`${n}. sayfa: sıralanacak en az 3 öğe yazın, hepsi dolu olsun.`);
+        pg.items = items;
+      } else if (k === 'ritim') {
+        const pat = (Array.isArray(x.pat) ? x.pat : []).filter(t => RHY.includes(t)).slice(0, 16);
+        if (pat.filter(t => t !== 'r').reduce((a, t) => a + (t === 'ee' ? 2 : 1), 0) < 2) throw bad(`${n}. sayfa: ritimde en az 2 vuruş olsun.`);
+        const bpm = int(x.bpm); Object.assign(pg, { pat, bpm: bpm >= 40 && bpm <= 160 ? bpm : 80, show: x.show !== false });
+      } else if (k === 'kulak') {
+        const mode = Object.hasOwn(EAR, x.mode) ? x.mode : null; if (!mode) throw bad(`${n}. sayfa: kulak sorusunun türünü seçin.`);
+        const pool = [...new Set((Array.isArray(x.pool) ? x.pool : []).filter(v => EAR[mode].includes(v)))];
+        if (pool.length < 2) throw bad(`${n}. sayfa: en az 2 seçenek işaretleyin.`);
+        const roots = [...new Set((Array.isArray(x.roots) ? x.roots : []).map(int).filter(r => r >= 0 && r <= 11))];
+        Object.assign(pg, { mode, pool, roots: roots.length ? roots : [0], ref: !!x.ref, play: ['up', 'updown', 'block', 'arp', 'both', 'mel', 'har'].includes(x.play) ? x.play : null });
+      } else {
+        const art = x.art === 'img' ? (pg.img ? 'img' : null) : ARTS.includes(x.art) ? x.art : null;
+        if (!art) throw bad(`${n}. sayfa: boyanacak resmi seçin ya da yükleyin.`);
+        pg.art = art;
+      }
+      if (!pg.p && !['bosluk', 'kulak', 'ritim'].includes(k)) throw bad(`${n}. sayfa: soruyu ya da yönergeyi yazın.`);
+      return pg;
+    });
+    return { title, level, branch: str(body.branch, 40), open: body.open === false ? 0 : 1, data: JSON.stringify({ pages }) };
+  }
+  const actOut = a => a && { id: a.id, title: a.title, branch: a.branch, level: a.level, open: !!a.open, author_id: a.author_id, author: a.author, updated_at: a.updated_at, ...JSON.parse(a.data) };
+  const actRow = id => q1('select a.*, u.name author from activities a left join users u on u.id = a.author_id where a.id = ?', id);
+  const myAct = (user, id) => { const a = actRow(id); if (!a) throw notFound(); if (user.role !== 'admin' && a.author_id !== user.id) throw bad('Bu etkinliği yalnız hazırlayan ya da yönetici değiştirebilir. “Kopyala” ile kendi sürümünüzü yapabilirsiniz.'); return a; };
+  route('GET', '/api/activities', STAFF, () => q(`select a.*, u.name author, (select count(*) from homework h where h.activity_id = a.id) used from activities a left join users u on u.id = a.author_id order by a.level, a.title`)
+    .map(a => { const d = JSON.parse(a.data); return { id: a.id, title: a.title, branch: a.branch, level: a.level, open: !!a.open, author_id: a.author_id, author: a.author, used: a.used, pages: d.pages.length, kinds: [...new Set(d.pages.map(p => p.k))] }; }));
+  route('GET', '/api/activities/:id', ANY, ({ user, params }) => {
+    const a = actRow(int(params.id)); if (!a) throw notFound();
+    if (!STAFF.includes(user.role) && !(a.open && ['student', 'parent'].includes(user.role)) && !q1(`select 1 from homework h join homework_students hs on hs.hw_id = h.id join users s on s.id = hs.student_id
+      where h.activity_id = ? and (s.id = ? or s.parent_id = ?) limit 1`, a.id, user.id, user.id)) throw deny();
+    return actOut(a);
+  });
+  route('POST', '/api/activities', STAFF, ({ user, body }) => {
+    const c = cleanActivity(body);
+    return actOut(actRow(Number(run('insert into activities(title, branch, level, author_id, data, open) values (?, ?, ?, ?, ?, ?)', c.title, c.branch, c.level, user.id, c.data, c.open).lastInsertRowid)));
+  });
+  route('PUT', '/api/activities/:id', STAFF, ({ user, body, params }) => {
+    const a = myAct(user, int(params.id)), c = cleanActivity(body);
+    run("update activities set title = ?, branch = ?, level = ?, data = ?, open = ?, updated_at = datetime('now') where id = ?", c.title, c.branch, c.level, c.data, c.open, a.id);
+    return actOut(actRow(a.id));
+  });
+  route('POST', '/api/activities/:id/copy', STAFF, ({ user, params }) => {
+    const a = actRow(int(params.id)); if (!a) throw notFound();
+    return actOut(actRow(Number(run('insert into activities(title, branch, level, author_id, data, open) values (?, ?, ?, ?, ?, ?)', (a.title + ' (kopya)').slice(0, 120), a.branch, a.level, user.id, a.data, a.open).lastInsertRowid)));
+  });
+  route('DELETE', '/api/activities/:id', STAFF, ({ user, params }) => {
+    const a = myAct(user, int(params.id));
+    if (q1('select 1 from homework where activity_id = ?', a.id)) throw bad('Bu etkinlik ödev olarak verilmiş; önce o ödevleri silin.');
+    run('delete from activities where id = ?', a.id);
+    return { ok: true };
+  });
+  // öğrenci etkinliği bitirince: ilk denemede doğru sayısı, yıldız ve (boyamada) boyadığı resim
+  route('POST', '/api/student/activity/:hw', ['student'], ({ user, body, params }) => {
+    const hwId = int(params.hw), hs = q1('select * from homework_students where hw_id = ? and student_id = ?', hwId, user.id), h = q1('select * from homework where id = ?', hwId);
+    if (!hs || h?.type !== 'etkinlik') throw notFound();
+    const total = int(body.total), score = int(body.score);
+    if (!(total >= 0 && total <= 30 && score >= 0 && score <= total)) throw bad('Sonuç geçersiz.');
+    const old = hs.result ? JSON.parse(hs.result) : null;
+    let pics = old?.pics || [];
+    if (Array.isArray(body.pics) && body.pics.length) {
+      const fresh = body.pics.slice(0, 5).map(d => {
+        const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+=*)$/.exec(String(d || '')); if (!m) return null;
+        const buf = Buffer.from(m[1], 'base64'); if (buf.length > 1.5e6 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+        const key = `boya-${hwId}-${user.id}-${randomBytes(6).toString('hex')}.jpg`;
+        writeFileSync(join(media, key), buf);
+        return Number(run('insert into media(key, mime, size, name, by_id, student_id) values (?, ?, ?, ?, ?, ?)', key, 'image/jpeg', buf.length, 'boyama.jpg', user.id, user.id).lastInsertRowid);
+      }).filter(Boolean);
+      if (fresh.length) { for (const id of pics) dropMedia(id); pics = fresh; }
+    }
+    const stars = total ? (score / total >= .9 ? 3 : score / total >= .6 ? 2 : 1) : 3;
+    const best = !old || stars > old.stars || (stars === old.stars && score > old.score);
+    const res = { score: best ? score : old.score, total: best ? total : old.total, stars: best ? stars : old.stars, last: { score, total, at: nowTR() }, pics, plays: (old?.plays || 0) + 1 };
+    const gain = old ? 0 : 10 + score * 5;
+    tx(db, () => {
+      run('update homework_students set result = ?, done_at = coalesce(done_at, ?) where hw_id = ? and student_id = ?', JSON.stringify(res), new Date().toISOString(), hwId, user.id);
+      if (gain) run('insert into xp(student_id, amount, reason) values (?, ?, ?)', user.id, gain, 'etkinlik');
+    });
+    return { gain, stars, best };
+  });
+  // kendi kendine çalışma: açık etkinlikler ve öğrencinin en iyi sonuçları
+  route('GET', '/api/student/activities', ['student'], ({ user }) => {
+    const best = Object.fromEntries(q('select * from activity_plays where student_id = ?', user.id).map(r => [r.activity_id, r]));
+    return q('select id, title, branch, level, data from activities where open = 1 order by level, title').map(a => {
+      const d = JSON.parse(a.data), b = best[a.id];
+      return { id: a.id, title: a.title, branch: a.branch, level: a.level, pages: d.pages.length, kinds: [...new Set(d.pages.map(p => p.k))], best: b ? { stars: b.stars, score: b.score, total: b.total, plays: b.plays } : null };
+    });
+  });
+  route('POST', '/api/student/play/:id', ['student'], ({ user, body, params }) => {
+    const a = q1('select id from activities where id = ? and open = 1', int(params.id)); if (!a) throw notFound();
+    const total = int(body.total), score = int(body.score);
+    if (!(total >= 0 && total <= 30 && score >= 0 && score <= total)) throw bad('Sonuç geçersiz.');
+    const stars = total ? (score / total >= .9 ? 3 : score / total >= .6 ? 2 : 1) : 3, old = q1('select * from activity_plays where student_id = ? and activity_id = ?', user.id, a.id);
+    const best = !old || stars > old.stars || (stars === old.stars && score > old.score), gain = old ? 0 : 5 + score * 2;
+    tx(db, () => {
+      if (!old) run('insert into activity_plays values (?, ?, ?, ?, ?, 1, ?)', user.id, a.id, stars, score, total, nowTR());
+      else run('update activity_plays set plays = plays + 1, at = ?' + (best ? ', stars = ?, score = ?, total = ?' : '') + ' where student_id = ? and activity_id = ?', ...[nowTR(), ...(best ? [stars, score, total] : []), user.id, a.id]);
+      if (gain) run('insert into xp(student_id, amount, reason) values (?, ?, ?)', user.id, gain, 'etkinlik');
+    });
+    return { gain, stars, best };
+  });
+  // resim ve ses dosyaları: öğretmen yükler, etkinlik sayfalarında kullanılır
+  const MEDIA_IN = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/aac': 'aac', 'video/webm': 'webm', 'audio/x-m4a': 'm4a' };
+  const MEDIA_MAX = { image: 3 * 1024 * 1024, audio: 8 * 1024 * 1024 };
+  const dropMedia = id => { const m = q1('select * from media where id = ?', id); if (!m) return; try { unlinkSync(join(media, m.key)); } catch {} run('delete from media where id = ?', id); };
+  async function mediaUpload(req, user) {
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase(), ext = MEDIA_IN[ct];
+    if (!ext) throw bad('Bu dosya türü kabul edilmiyor. Resim (PNG, JPG, WEBP) ya da ses (MP3, M4A, WAV, OGG, WEBM) yükleyin.');
+    const kind = ct.startsWith('image/') ? 'image' : 'audio', max = MEDIA_MAX[kind], tooBig = () => new HttpError(413, kind === 'image' ? 'Resim 3 MB’den büyük olamaz.' : 'Ses dosyası 8 MB’den büyük olamaz.');
+    if (+req.headers['content-length'] > max) throw tooBig();
+    const name = str(dec(req.headers['x-file-name'], kind === 'image' ? 'resim' : 'ses'), 120).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+    const key = `${kind}-${randomBytes(9).toString('hex')}.${ext}`, path = join(media, key);
+    let size = 0;
+    req.on('data', c => { size += c.length; if (size > max) req.destroy(tooBig()); });
+    try { await pipeline(req, createWriteStream(path)); } catch (e) { try { unlinkSync(path); } catch {} throw e instanceof HttpError ? e : bad('Yükleme yarıda kesildi.'); }
+    if (!size) { try { unlinkSync(path); } catch {} throw bad('Dosya boş.'); }
+    return { id: Number(run('insert into media(key, mime, size, name, by_id) values (?, ?, ?, ?, ?)', key, ct === 'video/webm' ? 'audio/webm' : ct, size, name, user.id).lastInsertRowid), kind };
+  }
+  function mediaFile(req, res, user, id) {
+    const m = q1('select * from media where id = ?', id); if (!m) throw notFound();
+    if (m.student_id && !(STAFF.includes(user.role) || canSee(user, m.student_id))) throw deny();
+    const path = join(media, m.key); if (!existsSync(path)) throw notFound();
+    const size = statSync(path).size, hd = { 'Content-Type': m.mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox' };
+    const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (r && (r[1] || r[2])) {
+      const a = r[1] ? +r[1] : Math.max(0, size - +r[2]), b = r[1] && r[2] ? Math.min(+r[2], size - 1) : size - 1;
+      if (a > b || a >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+      res.writeHead(206, { ...hd, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1 });
+      return createReadStream(path, { start: a, end: b }).on('error', () => res.destroy()).pipe(res);
+    }
+    res.writeHead(200, { ...hd, 'Content-Length': size });
+    stream(path, res);
+  }
+
+  // ilk açılışta örnek etkinlikler (bir kez; silinirse geri gelmez)
+  if (!q1("select 1 from settings where k = 'etk_seed'")) {
+    const E = (e, t) => ({ e, t }), S = (p, opts, a, x = {}) => ({ k: 'secim', p, opts, a, ...x });
+    const samples = [
+      { title: 'Çalgıları tanıyalım', level: 1, branch: 'Müzik', pages: [
+        S('Hangisi davul?', [E('🎹', 'Piyano'), E('🥁', 'Davul'), E('🎸', 'Gitar'), E('🎻', 'Keman')], 1),
+        S('Hangisi keman?', [E('🎺', 'Trompet'), E('🎻', 'Keman'), E('🎹', 'Piyano')], 1),
+        { k: 'eslestir', p: 'Çalgıyı adıyla eşleştir', pairs: [{ l: E('🎹'), r: E('', 'Piyano') }, { l: E('🎺'), r: E('', 'Trompet') }, { l: E('🥁'), r: E('', 'Davul') }] },
+        { k: 'boya', p: 'Davulu istediğin renklere boya', art: 'davul' }] },
+      { title: 'Notaları sıralayalım', level: 1, branch: 'Müzik', pages: [
+        { k: 'bosluk', p: 'Boşlukları doldur', text: 'Do Re [Mi] Fa [Sol] La [Si]', extra: 'Do' },
+        { k: 'bosluk', p: 'Şimdi geriye doğru', text: 'Si La [Sol] Fa [Mi] Re [Do]', extra: 'La' },
+        S('Do’dan sonra hangi nota gelir?', [E('', 'Re'), E('', 'Mi'), E('', 'Fa')], 0),
+        { k: 'boya', p: 'Notayı boya', art: 'nota' }] },
+      { title: 'Dinle ve bul', level: 2, branch: 'Müzik', pages: [
+        S('Dinle: kaç nota çaldı?', [E('2️⃣'), E('3️⃣'), E('4️⃣')], 1, { snd: { notes: 'Do Mi Sol' } }),
+        S('İkinci ses daha ince mi, daha kalın mı?', [E('⬆️', 'İnce'), E('⬇️', 'Kalın')], 0, { snd: { notes: "Do Do'" } }),
+        S('Sol notası hangisi?', [{ nota: 2 }, { nota: 0 }, { nota: 4 }], 0),
+        S('Mi notası hangisi?', [{ nota: 3 }, { nota: 0 }, { nota: -2 }], 1)] },
+      { title: 'Renkleri öğrenelim', level: 1, branch: 'Resim', pages: [
+        S('Sarı ile mavi karışınca hangi renk olur?', [E('🟢', 'Yeşil'), E('🟣', 'Mor'), E('🟠', 'Turuncu')], 0),
+        S('Kırmızı ile sarı karışınca hangi renk olur?', [E('🟤', 'Kahverengi'), E('🟠', 'Turuncu'), E('🟢', 'Yeşil')], 1),
+        { k: 'eslestir', p: 'Meyveyi rengiyle eşleştir', pairs: [{ l: E('🍎'), r: E('🔴', 'Kırmızı') }, { l: E('🍌'), r: E('🟡', 'Sarı') }, { l: E('🍇'), r: E('🟣', 'Mor') }] },
+        { k: 'boya', p: 'Paleti boya', art: 'palet' }] },
+    ];
+    tx(db, () => {
+      for (const a of samples) { const c = cleanActivity(a); run('insert into activities(title, branch, level, author_id, data) values (?, ?, ?, null, ?)', c.title, c.branch, c.level, c.data); }
+      run("insert into settings(k, v) values ('etk_seed', '1')");
+    });
+  }
+  // ileri seviye örnekleri: sıralama, ritim ve kulak eğitimi
+  if (!q1("select 1 from settings where k = 'etk_seed2'")) {
+    const K = (mode, pool, x = {}) => ({ k: 'kulak', mode, pool, ...x }), R = (pat, x = {}) => ({ k: 'ritim', pat, bpm: 80, ...x });
+    const samples = [
+      { title: 'Sıraya diz, ritmi çal', level: 2, branch: 'Müzik', pages: [
+        { k: 'sirala', p: 'Notaları sırayla diz: Do Re Mi Fa', items: [{ t: 'Do' }, { t: 'Re' }, { t: 'Mi' }, { t: 'Fa' }] },
+        { k: 'sirala', p: 'Küçükten büyüğe diz', items: [{ e: '🎻', t: 'Keman' }, { e: '🎸', t: 'Gitar' }, { e: '🎹', t: 'Piyano' }] },
+        R(['q', 'q', 'q', 'q']), R(['q', 'q', 'h']), R(['ee', 'q', 'ee', 'q'])] },
+      { title: 'Kulak eğitimi: notalar', level: 4, branch: 'Solfej', pages: [
+        K('nota', ['C4', 'E4', 'G4'], { ref: true }), K('nota', ['C4', 'E4', 'G4'], { ref: true }), K('nota', ['C4', 'D4', 'E4', 'F4', 'G4'], { ref: true }),
+        K('nota', ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'], { ref: true }), K('nota', ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'], { ref: true })] },
+      { title: 'Kulak eğitimi: gam, akor, aralık', level: 6, branch: 'Solfej', pages: [
+        K('akor', ['M', 'm'], { play: 'both', roots: [0, 5, 7] }), K('akor', ['M', 'm'], { play: 'block', roots: [0, 2, 5, 7, 9] }), K('akor', ['M', 'm', 'aug', 'dim'], { play: 'both', roots: [0, 5, 7] }),
+        K('gam', ['maj', 'min'], { play: 'up', roots: [0, 7] }), K('gam', ['maj', 'min', 'hmin'], { play: 'updown', roots: [0, 2, 9] }),
+        K('aralik', ['b3', 't5', 't8'], { play: 'mel', roots: [0] }), K('aralik', ['k3', 'b3', 't4', 't5'], { play: 'mel', roots: [0, 5] }), K('aralik', ['k3', 'b3', 't5', 't8'], { play: 'har', roots: [0, 7] })] },
+      { title: 'Kulak eğitimi: yedili akorlar ve modlar', level: 9, branch: 'Solfej', pages: [
+        K('akor', ['7', 'M7', 'm7', 'dim7'], { play: 'both', roots: [0, 2, 5, 7] }), K('akor', ['7', 'M7', 'm7', 'dim7', 'sus4'], { play: 'block', roots: [0, 3, 5, 8, 10] }),
+        K('gam', ['maj', 'dor', 'mix'], { play: 'up', roots: [0, 2, 7] }), K('gam', ['min', 'hmin', 'mmin'], { play: 'up', roots: [0, 9] }),
+        K('aralik', ['k2', 'b2', 'a4', 'k6', 'b6', 'k7', 'b7'], { play: 'mel', roots: [0, 5, 7] }), K('aralik', ['k2', 'b2', 'k3', 'b3', 't4', 'a4', 't5', 'k6', 'b6', 'k7', 'b7', 't8'], { play: 'har', roots: [0, 3, 7] })] },
+    ];
+    tx(db, () => {
+      for (const a of samples) { const c = cleanActivity(a); run('insert into activities(title, branch, level, author_id, data) values (?, ?, ?, null, ?)', c.title, c.branch, c.level, c.data); }
+      run("insert into settings(k, v) values ('etk_seed2', '1')");
+    });
+  }
 
   // ----- kitaplık: PDF kitaplar ve içindeki eserler -----
   const KFILE = Object.fromEntries(KATALOG.map(k => [k.key, k.file]));
@@ -656,7 +954,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   async function bookUpload(req, user, id) {
     const b = myBook(user, id);
     if (+req.headers['content-length'] > BOOK_MAX) throw new HttpError(413, 'PDF 150 MB’den büyük olamaz.');
-    const name = str(decodeURIComponent(req.headers['x-file-name'] || 'kitap.pdf'), 120).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+    const name = str(dec(req.headers['x-file-name'], 'kitap.pdf'), 120).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
     if (extname(name).toLowerCase() !== '.pdf') throw bad('Yalnız PDF dosyası yüklenebilir.');
     const key = `kitap-${b.id}-${randomBytes(6).toString('hex')}.pdf`, path = join(uploads, key);
     let size = 0, first = true, notPdf = false;
@@ -681,7 +979,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const path = bookPath(b.file_key); if (!existsSync(path)) throw notFound();
     res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': statSync(path).size, 'Cache-Control': 'private, max-age=3600',
       'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(b.file_name || 'kitap.pdf')}`, 'X-Content-Type-Options': 'nosniff' });
-    createReadStream(path).pipe(res);
+    stream(path, res);
   }
 
   // ----- karne -----
@@ -694,7 +992,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     run(`insert into grades values (?, ?, ?, ?, ?, ?) on conflict(student_id, teacher_id, term) do update set data = excluded.data, note = excluded.note, updated_at = excluded.updated_at`,
       sid, user.id, term, JSON.stringify(data), str(body.note, 1500), new Date().toISOString());
     const p = s.parent_id ? getUser(s.parent_id) : null;
-    const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)}'in ${term} değerlendirmesi veli panelinde. ${settings().school}`;
+    const text = `Sayın ${p?.name || 'velimiz'}, ${first(s.name)}'${ek(first(s.name))} ${term} değerlendirmesi veli panelinde. ${settings().school}`;
     return { ok: true, notify: { parent: p?.name, parent_id: p?.id, text, wa: wa(p?.phone, text) } };
   });
 
@@ -743,7 +1041,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const hs = q1('select * from homework_students where hw_id = ? and student_id = ?', hwId, user.id);
     const h = q1('select * from homework where id = ?', hwId);
     if (!hs || h?.type !== 'dosya') throw notFound();
-    const name = str(decodeURIComponent(req.headers['x-file-name'] || 'dosya'), 120).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+    const name = str(dec(req.headers['x-file-name'], 'dosya'), 120).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
     const ext = extname(name).slice(1).toLowerCase();
     if (!UPLOAD_EXT.has(ext)) throw bad('Bu dosya türü kabul edilmiyor. Ses, video, fotoğraf ya da PDF yükleyin.');
     if (+req.headers['content-length'] > UPLOAD_MAX) throw new HttpError(413, 'Dosya 25 MB’den büyük olamaz.');
@@ -755,15 +1053,25 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     run('update homework_students set file_name = ?, file_key = ?, done_at = coalesce(done_at, ?) where hw_id = ? and student_id = ?', name, key, new Date().toISOString(), hwId, user.id);
     return { ok: true, file_name: name };
   }
-  function download(res, user, hwId, sid) {
+  function download(req, res, user, hwId, sid) {
     const h = q1('select * from homework where id = ?', hwId), hs = q1('select * from homework_students where hw_id = ? and student_id = ?', hwId, sid);
     if (!h || !hs?.file_key) throw notFound();
     if (!(user.role === 'admin' || (user.role === 'teacher' && h.teacher_id === user.id) || canSee(user, sid))) throw deny();
     const path = join(uploads, hs.file_key);
     if (!existsSync(path)) throw notFound();
-    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': statSync(path).size,
-      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(hs.file_name)}`, 'X-Content-Type-Options': 'nosniff' });
-    createReadStream(path).pipe(res);
+    // ses, video, fotoğraf ve PDF tarayıcıda açılır (öğretmen kaydı dinler); telefonda ileri sarma için parça parça gönderilebilir
+    const type = MEDIA[extname(hs.file_key).slice(1).toLowerCase()], size = statSync(path).size;
+    const hd = { 'Content-Type': type || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox',
+      'Content-Disposition': `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(hs.file_name)}` };
+    const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (r && (r[1] || r[2])) {
+      let a = r[1] ? +r[1] : Math.max(0, size - +r[2]), b = r[1] && r[2] ? Math.min(+r[2], size - 1) : size - 1;
+      if (a > b || a >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+      res.writeHead(206, { ...hd, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1 });
+      return createReadStream(path, { start: a, end: b }).on('error', () => res.destroy()).pipe(res);
+    }
+    res.writeHead(200, { ...hd, 'Content-Length': size });
+    stream(path, res);
   }
 
   // ----- veli -----
@@ -784,7 +1092,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (body.term !== undefined) set('term', str(body.term, 60) || '1. dönem');
     if (body.payment_info !== undefined) set('payment_info', str(body.payment_info, 300));
     if (Array.isArray(body.branches)) set('branches', JSON.stringify(body.branches.map(b => str(b, 40)).filter(Boolean).slice(0, 40)));
-    if (Array.isArray(body.discount_types)) set('discount_types', JSON.stringify(body.discount_types.slice(0, 20).map(d => ({ name: str(d.name, 60), kind: d.kind === 'amount' ? 'amount' : 'percent', value: Number(d.value) }))
+    if (Array.isArray(body.discount_types)) set('discount_types', JSON.stringify(body.discount_types.slice(0, 20).filter(d => d && typeof d === 'object').map(d => ({ name: str(d.name, 60), kind: d.kind === 'amount' ? 'amount' : 'percent', value: num(d.value) }))
       .filter(d => d.name && d.value > 0 && (d.kind === 'amount' || d.value <= 100))));
     if (body.criteria && typeof body.criteria === 'object') {
       const c = {};
@@ -796,12 +1104,12 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   });
 
   // ---------- HTTP ----------
-  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
-  const CSP = "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+  const CSP = "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
   const clientRoot = resolve(clientDir), staticCache = new Map();
   function serveStatic(req, res, path) {
-    let file = resolve(clientRoot, '.' + decodeURIComponent(path));
-    if (!file.startsWith(clientRoot) || !existsSync(file) || statSync(file).isDirectory()) file = join(clientRoot, 'index.html');
+    let file = resolve(clientRoot, '.' + dec(path, '/'));
+    if (!file.startsWith(clientRoot + sep) || !existsSync(file) || statSync(file).isDirectory()) file = join(clientRoot, 'index.html');
     // dosyalar bellekte sıkıştırılmış tutulur; tarayıcı elindeki sürümü sorar, değişmediyse yeniden indirmez (304)
     const ext = extname(file), mt = statSync(file).mtimeMs;
     let c = staticCache.get(file);
@@ -810,19 +1118,22 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       c = { mt, buf, gz: gz && gz.length < buf.length ? gz : null, etag: '"' + createHash('sha1').update(buf).digest('hex').slice(0, 20) + '"' };
       staticCache.set(file, c);
     }
-    const h = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: c.etag, Vary: 'Accept-Encoding', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
+    const h = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: c.etag, Vary: 'Accept-Encoding', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', ...(req.headers['x-forwarded-proto'] === 'https' ? { 'Strict-Transport-Security': 'max-age=15552000' } : {}) };
     if (req.headers['if-none-match'] === c.etag) { res.writeHead(304, h); return res.end(); }
     const gz = c.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
     if (gz) h['Content-Encoding'] = 'gzip';
     res.writeHead(200, { ...h, 'Content-Length': gz ? c.gz.length : c.buf.length });
     res.end(gz ? c.gz : c.buf);
   }
+  const stream = (path, res) => createReadStream(path).on('error', () => res.destroy()).pipe(res);
   const send = (res, status, obj) => { const b = JSON.stringify(obj); res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(b); };
   async function readJson(req) {
     let size = 0; const chunks = [];
     for await (const c of req) { size += c.length; if (size > 1e6) throw new HttpError(413, 'İstek çok büyük.'); chunks.push(c); }
     if (!size) return {};
-    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw bad('Geçersiz JSON.'); }
+    let v; try { v = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw bad('Geçersiz JSON.'); }
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad('Geçersiz istek.');
+    return v;
   }
 
   async function handler(req, res) {
@@ -832,17 +1143,20 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       if (req.method !== 'GET' && req.headers['x-akademi'] !== '1') throw deny();
       const user = sessionUser(req);
       let m = /^\/api\/files\/(\d+)\/(\d+)$/.exec(path);
-      if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); if (user.must_change) throw deny(); return download(res, user, +m[1], +m[2]); }
+      if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); if (user.must_change) throw deny(); return download(req, res, user, +m[1], +m[2]); }
       m = /^\/api\/books\/(\d+)\/file$/.exec(path);
       if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); if (user.must_change) throw deny(); return bookFile(res, user, +m[1]); }
       if (m && req.method === 'PUT') { if (!STAFF.includes(user?.role) || user.must_change) throw deny(); return send(res, 200, await bookUpload(req, user, +m[1])); }
+      m = /^\/api\/media\/(\d+)$/.exec(path);
+      if (m && req.method === 'GET') { if (!user) throw new HttpError(401, 'Oturum açın.'); if (user.must_change) throw deny(); return mediaFile(req, res, user, +m[1]); }
+      if (path === '/api/media' && req.method === 'PUT') { if (!STAFF.includes(user?.role) || user.must_change) throw deny(); return send(res, 200, await mediaUpload(req, user)); }
       m = /^\/api\/student\/upload\/(\d+)$/.exec(path);
       if (m && req.method === 'PUT') { if (user?.role !== 'student' || user.must_change) throw deny(); return send(res, 200, await upload(req, user, +m[1])); }
       if (path === '/api/backup' && req.method === 'GET') {
-        if (user?.role !== 'admin') throw deny();
+        if (user?.role !== 'admin' || user.must_change) throw deny();
         const f = backup(db, dataDir); if (!f) throw bad('Bellek içi veritabanı yedeklenemez.');
-        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="akademi-${today()}.db"` });
-        return createReadStream(f).pipe(res);
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="akademi-${today()}.db"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return stream(f, res);
       }
       for (const r of R) {
         if (r.method !== req.method) continue;

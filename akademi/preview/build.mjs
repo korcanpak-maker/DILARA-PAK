@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = process.argv[2];
 if (!out) { console.error('Kullanım: node preview/build.mjs <çıktı-klasörü>'); process.exit(1); }
 rmSync(out, { recursive: true, force: true }); mkdirSync(join(out, 'server'), { recursive: true });
-for (const f of ['app.js', 'games.js', 'style.css', 'bg.svg']) cpSync(join(root, 'client', f), join(out, f));
+for (const f of ['app.js', 'games.js', 'etkinlik.js', 'style.css', 'bg.svg', 'boyama', 'fonts', 'vendor']) cpSync(join(root, 'client', f), join(out, f), { recursive: true });
 for (const f of ['server.js', 'db.js']) cpSync(join(root, 'server', f), join(out, 'server', f));
 cpSync(join(root, 'preview', 'index.html'), join(out, 'index.html'));
 cpSync(join(root, 'preview', 'boot.js'), join(out, 'boot.js'));
