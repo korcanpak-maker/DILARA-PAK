@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yaren müzik sayfası</title>
+<meta name="claude:search" content="Yaren adlı kurgusal bir şarkıcı karakter için tek sayfalık müzik sitesi. Nar kırmızısı ve kilim desenli afiş havasında; dönen bir plak, şarkı listesi, tıklanınca açılan nakaratlar, karakterin hikâyesi ve dinleme bağlantıları var. Sanatçı tanıtım sayfası, YouTube kanal sitesi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: bir halk şarkıcısının konser afişi; sert, sıcak, kendinden emin
+   IDEA Anadolu kilimi ve 45'lik plak: türküden gelen, bugün bağırılan şarkılar
+   PICTURE nar etiketli büyük bir plak, kilim çerçevesi içinde yavaşça döner
+   COLOUR nar kırmızısı zemin, çivit mavisi destek, safran sarısı vurgu; beyaz ve koyu mürdüm
+   TYPE Archivo Black başlık + Archivo metin
+   LAYOUT laptopta ad ve tanıtım solda, plak sağda tam yükseklikte; telefonda ad, plak, düğmeler alt alta */
+:root{color-scheme:light dark;--bg:light-dark(#fff8f3,#140d10);--ink:light-dark(#22141a,#f6ece8);--soft:light-dark(#6b5158,#c9b4b9);--nar:#a3192f;--narD:#7a1022;--cv:#27336a;--sf:#f2b230;--card:light-dark(#ffffff,#1e1418);--line:light-dark(#ecd9d4,#3a272d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+img,svg{max-width:100%}
+h1,h2,h3{font-family:"Archivo Black",Archivo,Impact,sans-serif;font-weight:400;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(32px,5vw,48px)}
+.band{padding-block:clamp(36px,5vw,72px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+nav{position:sticky;top:0;z-index:5;background:var(--narD);color:#fff}
+nav .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;padding:12px max(5vw,16px)}
+nav .logo{font-family:"Archivo Black",sans-serif;font-size:22px;text-decoration:none;margin-right:auto}
+nav a.l{text-decoration:none;font-weight:600;padding:8px 0}
+nav a.l:hover{color:var(--sf)}
+.hero{background:var(--nar);color:#fff;position:relative}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero h1{font-size:clamp(84px,15vw,190px);line-height:.88}
+.hero .who{font-size:clamp(20px,2.4vw,26px);font-weight:700;margin:22px 0 10px;max-width:22em}
+.hero p.lead{font-size:17px;max-width:34em;margin:0 0 26px;color:#ffe6e2}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 22px;font-weight:700;text-decoration:none;border-radius:999px;border:2px solid #fff;cursor:pointer;font-size:16px;font-family:inherit}
+.btn.p{background:var(--sf);border-color:var(--sf);color:#22141a}
+.btn.g{background:transparent;color:#fff}
+.btn:hover{transform:translateY(-1px)}
+.btn:focus-visible,.song:focus-visible,nav a:focus-visible{outline:3px solid var(--sf);outline-offset:3px}
+.next{margin-top:28px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:15px;color:#ffe6e2}
+.next b{color:#fff;font-size:17px}
+.tag{background:var(--cv);color:#fff;font-weight:700;font-size:13px;padding:4px 10px;border-radius:4px}
+.disc{aspect-ratio:1;width:100%;max-width:560px;justify-self:center}
+.disc .spin{transform-origin:300px 300px;animation:spin 14s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.disc .spin{animation:none}html{scroll-behavior:auto}}
+.kilim{height:34px;background:var(--cv)}
+.kilim svg{display:block;width:100%;height:34px}
+.songs .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.songs .intro{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px}
+.songs .intro p{margin:0;color:var(--soft);max-width:36em}
+ol.list{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+.song{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-height:58px;padding:10px 6px;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.song .n{font-family:"Archivo Black",sans-serif;color:var(--nar);font-size:18px}
+.song .t{font-weight:700;font-size:19px}
+.song .s{font-size:13px;font-weight:600;color:var(--soft);white-space:nowrap}
+.song:hover{background:color-mix(in srgb,var(--nar) 7%,transparent)}
+.song[aria-pressed=true]{background:var(--nar);color:#fff}
+.song[aria-pressed=true] .n,.song[aria-pressed=true] .s{color:#fff}
+.lyric{position:sticky;top:84px;background:var(--cv);color:#fff;border-radius:6px;padding:clamp(22px,3vw,36px);overflow:hidden}
+.lyric .k{font-size:14px;color:#c9d0f0;margin:0 0 6px;font-weight:600}
+.lyric h3{font-size:clamp(30px,3.6vw,42px);color:var(--sf);margin-bottom:18px}
+.lyric pre{font:600 clamp(17px,1.8vw,20px)/1.6 Archivo,sans-serif;white-space:pre-wrap;margin:0}
+.lyric .mood{margin:20px 0 0;font-size:15px;color:#dfe3f7;border-top:1px solid #ffffff33;padding-top:14px}
+.story{background:var(--card)}
+.story .wrap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(24px,4vw,64px)}
+.story .quote{font-family:"Archivo Black",sans-serif;font-size:clamp(28px,3.4vw,40px);line-height:1.1;color:var(--nar);margin:22px 0 0}
+.story .txt p{margin:0 0 16px;max-width:62ch;font-size:17px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:22px}
+.fact{border:1px solid var(--line);border-radius:6px;padding:14px 16px;background:var(--bg)}
+.fact b{display:block;font-size:13px;color:var(--soft);font-weight:600}
+.fact span{font-weight:700}
+.note{font-size:14px;color:var(--soft);margin-top:18px}
+.listen{background:var(--sf);color:#22141a}
+.listen .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center}
+.listen p{margin:12px 0 0;font-size:17px;max-width:32em}
+.plats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.plat{display:flex;justify-content:space-between;align-items:center;min-height:64px;padding:0 20px;background:#22141a;color:#fff;border-radius:6px;font-weight:700;font-size:18px;text-decoration:none}
+.plat small{font-weight:600;font-size:13px;color:var(--sf)}
+.plat:hover{background:var(--nar)}
+footer{background:#22141a;color:#f6ece8}
+footer .wrap{display:flex;flex-wrap:wrap;gap:18px 40px;justify-content:space-between;align-items:end}
+footer h2{color:#fff}
+footer p{margin:8px 0 0;color:#c9b4b9}
+footer .mail{font-weight:700;color:var(--sf);font-size:18px}
+@media(max-width:860px){.hero .wrap,.songs .wrap,.story .wrap,.listen .wrap{grid-template-columns:minmax(0,1fr)}.disc{max-width:420px}.lyric{position:static}}
+@media(max-width:600px){nav a.l{font-size:15px}.plats{grid-template-columns:minmax(0,1fr)}.song .s{display:none}.song{grid-template-columns:2.6em minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<nav><div class="wrap"><a class="logo" href="#top">Yaren</a><a class="l" href="#sarkilar">Şarkılar</a><a class="l" href="#hikaye">Hikâyem</a><a class="l" href="#dinle">Dinle</a><a class="l" href="#iletisim">İletişim</a></div></nav>
+
+<header class="hero band" id="top"><div class="wrap">
+  <div>
+    <h1>Yaren</h1>
+    <p class="who">Babaannemin türkülerini aldım, üstüne kendi sözümü söyledim.</p>
+    <p class="lead">Eski ezgiler, bugünün ritmi ve susmayan bir kadın sesi. Her şarkı kısa, her nakarat bağırmak için.</p>
+    <div class="btns">
+      <a class="btn p" href="#sarkilar">▶ Şarkıları dinle</a>
+      <a class="btn g" href="#hikaye">Yaren kim?</a>
+    </div>
+    <div class="next"><span class="tag">İlk şarkı</span><b>Eğilmem</b><span>Yakında YouTube'da</span></div>
+  </div>
+  <svg class="disc" viewBox="0 0 600 600" role="img" aria-label="Nar etiketli dönen plak">
+    <defs>
+      <radialGradient id="vg" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#3a2a30"/><stop offset="1" stop-color="#120a0d"/></radialGradient>
+      <radialGradient id="ng" cx="38%" cy="35%" r="70%"><stop offset="0" stop-color="#e2384f"/><stop offset="1" stop-color="#8a1124"/></radialGradient>
+    </defs>
+    <circle cx="300" cy="300" r="290" fill="#f2b230"/>
+    <g id="ring"></g>
+    <ellipse cx="310" cy="578" rx="190" ry="14" fill="#00000033"/>
+    <g class="spin">
+      <circle cx="300" cy="300" r="250" fill="url(#vg)"/>
+      <g id="grooves" fill="none" stroke="#ffffff14"></g>
+      <path d="M120 170 A220 220 0 0 1 300 80" stroke="#ffffff30" stroke-width="10" fill="none" stroke-linecap="round"/>
+      <circle cx="300" cy="300" r="96" fill="#27336a"/>
+      <circle cx="300" cy="312" r="50" fill="url(#ng)"/>
+      <path d="M284 264 l8 10 8-14 8 14 8-10 -4 16 h-24z" fill="#8a1124"/>
+      <circle cx="285" cy="298" r="9" fill="#ffffff40"/>
+      <text x="300" y="232" text-anchor="middle" fill="#f2b230" font-family="Archivo Black,sans-serif" font-size="22">YAREN</text>
+      <text x="300" y="386" text-anchor="middle" fill="#fff" font-family="Archivo,sans-serif" font-weight="700" font-size="13">EĞİLMEM · 45 DEVİR</text>
+      <circle cx="300" cy="300" r="6" fill="#120a0d"/>
+    </g>
+  </svg>
+</div></header>
+
+<div class="kilim" aria-hidden="true"><svg preserveAspectRatio="none"><defs><pattern id="kp" width="48" height="34" patternUnits="userSpaceOnUse"><rect width="48" height="34" fill="#27336a"/><path d="M24 3 L40 17 L24 31 L8 17Z" fill="#f2b230"/><path d="M24 10 L32 17 L24 24 L16 17Z" fill="#a3192f"/><path d="M0 3 L8 10 L0 17Z M48 17 L40 24 L48 31Z" fill="#fff"/></pattern></defs><rect width="100%" height="34" fill="url(#kp)"/></svg></div>
+
+<section class="songs band" id="sarkilar"><div class="wrap">
+  <div class="intro"><h2>Şarkılar</h2><p>Bir şarkıya dokun, nakaratı yanda açılsın. Hepsi hazırlık aşamasında; çıkan şarkının yanına bağlantısı eklenecek.</p></div>
+  <ol class="list" id="list"></ol>
+  <aside class="lyric" aria-live="polite">
+    <p class="k" id="lk"></p>
+    <h3 id="lt"></h3>
+    <pre id="lc"></pre>
+    <p class="mood" id="lm"></p>
+  </aside>
+</div></section>
+
+<section class="story band" id="hikaye"><div class="wrap">
+  <div>
+    <h2>Yaren kim?</h2>
+    <p class="quote">“Sustum diye sandın ki her şeye boyun eğerim.”</p>
+  </div>
+  <div class="txt">
+    <p>Yaren, bir Anadolu kasabasında babaannesinin tezgâh başında söylediği türkülerle büyüdü. Kilim dokunurken söylenen o ezgiler, onun ilk müzik okulu oldu.</p>
+    <p>Yıllarca başkalarının “biraz sus” dediği bir kızdı. Bir gün susmamaya karar verdi. Eski melodileri aldı, üstüne bugünün kadınlarının cümlelerini yazdı: kısa, net, bağırarak söylenecek cümleler.</p>
+    <p>Şarkılarında aşk acısı var ama ağlamak yok. Gidiş var ama geri dönüş yok. En çok da kendine dönen bir kadın var.</p>
+    <div class="facts">
+      <div class="fact"><b>Tarz</b><span>Türkü-pop, Anadolu rock</span></div>
+      <div class="fact"><b>Ezgiler</b><span>Anonim türkülerden yeni düzenlemeler</span></div>
+      <div class="fact"><b>Simge</b><span>Nar: içinde yüz tane, dışında tek renk</span></div>
+      <div class="fact"><b>Sahne hâli</b><span>Kına turuncusu, çivit mavisi, gümüş halka küpe</span></div>
+    </div>
+    <p class="note">Yaren dijital bir karakterdir; görseli tasarımdır. Sözler, besteler ve ses ekibimize aittir.</p>
+  </div>
+</div></section>
+
+<section class="listen band" id="dinle"><div class="wrap">
+  <div><h2>Nerede dinlenir?</h2><p>Kanal açıldığında bağlantılar burada olacak. Abone olun, ilk nakaratı birlikte bağıralım.</p></div>
+  <div class="plats">
+    <a class="plat" href="https://www.youtube.com/">YouTube <small>Yakında</small></a>
+    <a class="plat" href="https://music.youtube.com/">YouTube Music <small>Yakında</small></a>
+    <a class="plat" href="https://open.spotify.com/">Spotify <small>Yakında</small></a>
+    <a class="plat" href="https://www.instagram.com/">Instagram <small>Yakında</small></a>
+  </div>
+</div></section>
+
+<footer class="band" id="iletisim"><div class="wrap">
+  <div><h2>Sesini duyan buraya yazsın.</h2><p>İş birliği ve basın için e-posta:</p><p class="mail">iletisim@yarenmuzik.com</p><p>Örnek adres; kendi adresinizle değiştirin.</p></div>
+  <p>© 2026 Yaren · Tüm sözler ve düzenlemeler korunmaktadır.</p>
+</div></footer>
+
+<script>
+{
+const songs=[
+{t:"Eğilmem",m:"Hızlı · türkü-rock",d:"İlk şarkı. Kimsenin rüzgârında eğilmeyen bir kadın.",c:"Eğilmem, eğilmem!\nRüzgâr nereden eserse essin\nEğilmem, eğilmem!\nKim ne derse desin!\nDüştüm, kalktım, yine geldim\nBak gözüme, ben buyum\nEğilmem, eğilmem!\nKendi yolumda yürürüm!"},
+{t:"Sesimi Duy",m:"Hızlı · marş havası",d:"Yıllarca fısıldayan birinin ilk kez bağırışı.",c:"Sesimi duy! Sesimi duy!\nBağırıyorum işte, duy!\nKalbim burada, atıyor\nSesimi duy! Sesimi duy!\nSusturamazsın artık\nBu ses benim, bu ses benim!"},
+{t:"Geri Dönmem",m:"Orta tempo · duygusal giriş",d:"Valiz kapıda, anahtar masada.",c:"Geri dönmem, geri dönmem!\nNe yalvar ne de ağla\nGeri dönmem, geri dönmem!\nBen gittim, sen orada kal\nKapıyı kapat arkamdan\nHiç açılmasın bir daha\nGeri dönmem, geri dönmem!\nHoşça kal, hoşça kal!"},
+{t:"Adımı Unutma",m:"Orta-hızlı · pop",d:"Küçümseyenlere zamanla gelen cevap.",c:"Adımı unutma!\nBir gün çok duyacaksın\nAdımı unutma!\nHer yerde anacaksın\nSen beni hafife aldın\nBen bunu güce çevirdim\nAdımı unutma, unutma!\nBen geldim, ben geldim!"},
+{t:"Yanmam Artık",m:"Orta tempo · ağır giriş",d:"Sönen bir ateşin son dumanı.",c:"Yanmam artık, yanmam!\nO ateş söndü içimde\nYanmam artık, yanmam!\nGözyaşım kurudu yüzümde\nİstersen gel, yalvar\nİstersen git uzaklara\nYanmam artık, yanmam!\nBitti işte, bu kadar!"},
+{t:"Kimseye Benzemem",m:"Hızlı · dans",d:"Kalıplara sığmayanların şarkısı.",c:"Kimseye benzemem ben!\nKalıbınıza sığmam ben!\nGülerim yüksek sesle\nAğlarım saklanmadan\nKimseye benzemem ben!\nKopya değilim, aslıyım\nBeğen ya da beğenme\nBen hep böyle kalacağım!"},
+{t:"Dur Deme",m:"Hızlı · koşu temposu",d:"Yokuş dik, yol taşlı, durmak yok.",c:"Dur deme bana, dur deme!\nBu yol benim yolum\nDur deme bana, dur deme!\nBu son değil, ben buyum\nKoşarım, düşerim, kalkarım\nYine koşarım yine\nDur deme bana, dur deme!\nDur deme, dur deme!"},
+{t:"Kırılmadım",m:"Orta tempo · güçlenen final",d:"Çatlaklardan ışık sızar.",c:"Kırılmadım, kırılmadım!\nÇatladım belki, o kadar\nKırılmadım, kırılmadım!\nÇatlaklardan ışık sızar\nSen beni yıkacaktın ya\nBen yeniden yapıldım\nKırılmadım, kırılmadım!\nDaha da sağlam kaldım!"},
+{t:"Söz Benim",m:"Hızlı · sahne kapanışı",d:"Mikrofon bu gece onun elinde.",c:"Söz benim, söz benim!\nBu gece herkes dinlesin\nSöz benim, söz benim!\nDuyan duymayana desin\nYıllarca sustuğum ne varsa\nŞimdi şarkı olsun\nSöz benim, söz benim!\nHadi hep birlikte, bir daha!"},
+{t:"Bugün Benim Günüm",m:"Hızlı · neşeli",d:"Dün bitti, güneş yeniden doğdu.",c:"Bugün benim günüm!\nHiç kimse bozamaz\nBugün benim günüm!\nBulut dağılır, yağmur yağmaz\nKaldır ellerini havaya\nBağır benimle bir kez\nBugün benim günüm!\nBugün bizim günümüz, hey!"}
+];
+const list=document.getElementById('list');
+list.innerHTML=songs.map((s,i)=>`<li><button class="song" id="song-${i}" aria-pressed="false" data-i="${i}"><span class="n">${String(i+1).padStart(2,'0')}</span><span class="t">${s.t}</span><span class="s">Yakında</span></button></li>`).join('');
+const show=i=>{
+  const s=songs[i];
+  document.getElementById('lk').textContent=`Nakarat · ${s.m}`;
+  document.getElementById('lt').textContent=s.t;
+  document.getElementById('lc').textContent=s.c;
+  document.getElementById('lm').textContent=s.d;
+  list.querySelectorAll('.song').forEach(b=>b.setAttribute('aria-pressed',b.dataset.i==i?'true':'false'));
+};
+list.addEventListener('click',e=>{const b=e.target.closest('.song');if(b)show(+b.dataset.i)});
+show(0);
+const g=document.getElementById('grooves');
+let h='';for(let r=110;r<246;r+=7)h+=`<circle cx="300" cy="300" r="${r}" stroke-width="${r%3?1:2}"/>`;g.innerHTML=h;
+const ring=document.getElementById('ring');
+let k='';for(let a=0;a<36;a++){const t=a*Math.PI/18,x=300+272*Math.cos(t),y=300+272*Math.sin(t);k+=`<rect x="${x-7}" y="${y-7}" width="14" height="14" fill="${a%2?'#a3192f':'#27336a'}" transform="rotate(${a*10+45} ${x} ${y})"/>`}ring.innerHTML=k;
+}
+</script>
+</body>
+</html>
