@@ -123,12 +123,21 @@ function trVoice() {
   return (VOICE = vs.sort((a, b) => score(b) - score(a))[0]);
 }
 try { speechSynthesis.addEventListener('voiceschanged', () => { VOICE = undefined; }); } catch {}
+// "Do Re [Mi] Fa" → "Do, Re, boşluk, Fa": art arda nota adları ve boşluklar ayrı ayrı okunsun
+const NOTE_W = "(?:do|re|mi|fa|sol|la|si|boşluk)'?";
+function speakable(text) {
+  let t = String(text || '').replace(/\[([^\]]+)\]/g, ' boşluk ').replace(/\s+/g, ' ').trim();
+  const re = new RegExp(`(^|[\\s,:;(])(${NOTE_W})(?=\\s+${NOTE_W}(?![\\p{L}]))`, 'giu');
+  for (let k = 0; k < 3; k++) t = t.replace(re, '$1$2,');
+  return t.replace(/(\p{L})'(?!\p{L})/gu, '$1');
+}
+export { speakable };
 function say(text) {
   try {
-    const t = String(text || '').replace(/\[([^\]]+)\]/g, ' ... ').replace(/\s+/g, ' ').trim(); if (!t || !window.speechSynthesis) return;
+    const t = speakable(text); if (!t || !window.speechSynthesis) return;
     speechSynthesis.cancel();
-    // cümle cümle, aralarda kısa durakla: daha sakin duyulur
-    for (const part of t.split(/(?<=[.!?…])\s+/)) {
+    // cümle cümle ve virgülde ayrı okunur, aralarda kısa durak olur: daha sakin duyulur, nota adları birbirine yapışmaz
+    for (const part of t.split(/(?<=[.!?…,])\s+/).filter(x => /[\p{L}\p{N}]/u.test(x))) {
       const u = new SpeechSynthesisUtterance(part); u.lang = 'tr-TR'; u.rate = .78; u.pitch = 1.05;
       const v = trVoice(); if (v) u.voice = v;
       speechSynthesis.speak(u);
