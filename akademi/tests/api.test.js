@@ -652,3 +652,27 @@ test('eski kayıt: paket önceden yapılan dersle girilir, geçmiş taksitler ö
   const plan = await admin('POST', '/api/installments/plan', { student_id: sid, count: 3, amount: '2000', first_due: '2026-09-01', paid_count: 2 });
   assert.deepEqual(plan.data.filter(i => !i.class_id).map(i => !!i.paid_on), [true, true, false]);
 });
+
+test('hesap dönemi 16’sından 15’ine: dersler ve ödemeler döneme göre sayılır', async () => {
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Dönem Hoca', phone: '5330000801', branch: 'Piyano' })).data.user.id;
+  const s = (await admin('POST', '/api/users', { role: 'student', name: 'Dönem Öğrenci', parent_phone: '5330000802' })).data.user.id;
+  const c = (await admin('POST', '/api/classes', { name: 'Piyano · Dönem', branch: 'Piyano', teacher_id: t, day: 1, time: '10:00', student_ids: [s] })).data.id;
+  await admin('PUT', `/api/teachers/${t}/rates`, { pay_type: 'saatlik', hourly: '600' });
+  for (const d of ['2026-10-14', '2026-10-16', '2026-11-10', '2026-11-16']) await admin('POST', '/api/attendance', { class_id: c, date: d, marks: { [s]: 'G' } });
+  const lessons = async m => (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(x => x.teacher_id === t).rows[0].lessons;
+  assert.equal(await lessons('2026-10'), 2, 'takvim ayı: 14 ve 16 Ekim');
+  assert.equal((await admin('PUT', '/api/settings', { pay_day: 40 })).status, 400);
+  assert.equal((await admin('PUT', '/api/settings', { pay_day: 16 })).status, 200);
+  const p = (await admin('GET', '/api/payroll?month=2026-11')).data;
+  assert.deepEqual([p.from, p.to, p.pay_day], ['2026-10-16', '2026-11-15', 16]);
+  assert.equal(await lessons('2026-11'), 2, '16 Ekim ve 10 Kasım');
+  assert.equal(await lessons('2026-10'), 1, '14 Ekim');
+  // aylık ödeme de döneme göre: 20 Ekim’de alınan ödeme Kasım dönemine girer
+  await admin('PUT', `/api/teachers/${t}/rates`, { pay_type: 'yuzde', default_rate: 50 });
+  await admin('PUT', `/api/classes/${c}/students/${s}`, { fee_type: 'aylik', fee: '1000' });
+  const plan = (await admin('POST', '/api/installments/plan', { student_id: s, count: 1, amount: '1000', first_due: '2026-10-20' })).data;
+  await admin('PUT', `/api/installments/${plan[0].id}`, { paid_on: '2026-10-20', method: 'Nakit' });
+  const row = async m => (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(x => x.teacher_id === t).rows[0].collected;
+  assert.equal(await row('2026-11'), 100000); assert.equal(await row('2026-10'), 0);
+  await admin('PUT', '/api/settings', { pay_day: 1 });
+});

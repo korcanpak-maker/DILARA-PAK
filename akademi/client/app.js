@@ -437,12 +437,12 @@ async function userDialog(role, id) {
 
 let PM = '';
 async function aHakedis() {
-  PM = PM || TODAY.slice(0, 7);
-  const { month, teachers, kdv_rate } = await api('GET', `/api/payroll?month=${PM}`);
+  const { month, teachers, kdv_rate, pay_day, from, to } = await api('GET', `/api/payroll${PM ? `?month=${PM}` : ''}`);
+  PM = month;
   const tot = k => teachers.reduce((a, t) => a + t[k], 0);
   const mName = new Date(month + '-15T12:00').toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
-  return `<div class="head"><div><h1>Öğretmen ödemeleri · ${mName}</h1><p>Her öğretmen için ödeme şeklini seçin. <b>Yüzdeli</b>: öğrenciden alınan tutardan önce fatura (KDV) gideri düşülür, kalanın yüzdesi öğretmene ödenir. Aylık ödeyende o ay tahsil edilen, paket alanda ödenen tutarın o ay yapılan derslere düşen kısmı, yıllık peşinde aylık payı esas alınır. <b>Saatlik</b>: yapılan ders saati × saat ücreti. Ders sayısı yoklamadan gelir ya da elle girilir. Kesintileri TL olarak yazın.</p></div>
-   <div class="row" style="gap:10px;align-items:end"><div style="width:150px"><label for="kdv">Fatura (KDV) %</label><input id="kdv" type="number" min="0" max="50" step="1" value="${kdv_rate}"></div><div style="width:min(200px,100%)"><label for="pmon">Ay</label><input id="pmon" type="month" value="${month}"></div></div></div>
+  return `<div class="head"><div><h1>Öğretmen ödemeleri · ${mName}</h1><p><b>Hesap dönemi: ${fd(from)} – ${fd(to)}</b> (bu tarihler arasındaki dersler ve ödemeler sayılır). Her öğretmen için ödeme şeklini seçin. <b>Yüzdeli</b>: öğrenciden alınan tutardan önce fatura (KDV) gideri düşülür, kalanın yüzdesi öğretmene ödenir. Aylık ödeyende o ay tahsil edilen, paket alanda ödenen tutarın o ay yapılan derslere düşen kısmı, yıllık peşinde aylık payı esas alınır. <b>Saatlik</b>: yapılan ders saati × saat ücreti. Ders sayısı yoklamadan gelir ya da elle girilir. Kesintileri TL olarak yazın.</p></div>
+   <div class="row" style="gap:10px;align-items:end"><div style="width:150px"><label for="pday">Dönem başlangıç günü</label><input id="pday" type="number" min="1" max="28" step="1" value="${pay_day}" title="1: takvim ayı. 16: ayın 16'sından ertesi ayın 15'ine kadar"></div><div style="width:150px"><label for="kdv">Fatura (KDV) %</label><input id="kdv" type="number" min="0" max="50" step="1" value="${kdv_rate}"></div><div style="width:min(200px,100%)"><label for="pmon">Dönem (bittiği ay)</label><input id="pmon" type="month" value="${month}"></div></div></div>
    ${!kdv_rate && teachers.some(t => t.pay_type === 'yuzde' && t.rows.length) ? '<p class="err" style="margin:0 0 12px">Fatura (KDV) oranı girilmemiş; yüzdeli hesapta KDV düşülmüyor. Sağ üstteki kutuya muhasebecinizin söylediği oranı (ör. 10) yazın; fatura kesmiyorsanız 0 bırakın.</p>' : ''}
    <div class="kpis"><div class="kpi"><span>Öğretmen payları</span><b>${tl(tot('gross'))}</b></div><div class="kpi"><span>Kesintiler</span><b>${tl(tot('deduction_total'))}</b></div><div class="kpi"><span>Ödenecek net</span><b>${tl(tot('net'))}</b><em>${teachers.filter(t => t.payout).length} / ${teachers.length} öğretmen ödendi</em></div></div>
    <datalist id="dedTypes"><option value="SGK primi"></option><option value="Gelir vergisi"></option><option value="Damga vergisi"></option><option value="Avans"></option></datalist>
@@ -920,6 +920,7 @@ document.addEventListener('change', async e => {
   }
   if (t.dataset.bookfile && t.files[0]) { toast('Yükleniyor…'); try { await uploadPdf(t.dataset.bookfile, t.files[0]); toast('PDF yüklendi'); route(); } catch (err) { fail(err); } }
   if (t.id === 'pmon' && t.value) { PM = t.value; route(); }
+  if (t.id === 'pday') { try { await api('PUT', '/api/settings', { pay_day: +t.value || 1 }); PM = ''; toast(+t.value > 1 ? `Hesap dönemi: ayın ${+t.value}. gününden ertesi ayın ${+t.value - 1}. gününe kadar` : 'Hesap dönemi: takvim ayı'); route(); } catch (err) { fail(err); } }
   if (t.id === 'kdv') { try { await api('PUT', '/api/settings', { kdv_rate: t.value || 0 }); toast('Fatura (KDV) oranı kaydedildi'); route(); } catch (err) { fail(err); } }
   if (t.dataset.pay) { try { await api('PUT', `/api/teachers/${t.dataset.pay}/rates`, { [t.dataset.k]: t.value }); toast('Kaydedildi'); route(); } catch (err) { fail(err); } }
   if (t.dataset.lc) { try { await api('PUT', '/api/lesson-counts', { month: PM, class_id: +t.dataset.lc, student_id: +t.dataset.lcs, n: t.value }); toast('Ders sayısı kaydedildi'); route(); } catch (err) { fail(err); } }
