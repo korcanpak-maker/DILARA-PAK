@@ -435,6 +435,28 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (!active) run('delete from sessions where user_id = ?', u.id);
     return pub(getUser(u.id));
   });
+  // öğrenci silme: tüm kayıtları (yoklama, taksit, ödev, puan…) kalıcı olarak silinir. dry=1 yalnız neyin silineceğini sayar.
+  // tek öğrencisi o olan dersler kapanır; başka çocuğu olmayan veli hesabı da silinir. Kaydedilmiş öğretmen ödemeleri değişmez.
+  route('DELETE', '/api/users/:id', ['admin'], ({ params, query }) => {
+    const u = getUser(int(params.id)); if (!u) throw notFound();
+    if (u.role !== 'student') throw bad('Yalnız öğrenci silinebilir. Öğretmen ya da yöneticiyi pasif yapın.');
+    const sid = u.id, n = sql => q1(sql, sid).n;
+    const solo = q('select c.id from classes c join class_students cs on cs.class_id = c.id where cs.student_id = ? and c.active = 1 and (select count(*) from class_students where class_id = c.id) = 1', sid).map(r => r.id);
+    const parent = u.parent_id && !q1('select 1 from users where parent_id = ? and id <> ?', u.parent_id, sid) ? getUser(u.parent_id) : null;
+    const counts = {
+      classes: n('select count(*) n from class_students where student_id = ?'), closed: solo.length,
+      attendance: n('select count(*) n from attendance where student_id = ?'),
+      installments: n('select count(*) n from installments where student_id = ?'), paid: n('select count(*) n from installments where student_id = ? and paid_on is not null'),
+      homework: n('select count(*) n from homework_students where student_id = ?'), parent: parent ? parent.name : null,
+    };
+    if (query.dry === '1') return counts;
+    tx(db, () => {
+      for (const t of ['class_students', 'attendance', 'installments', 'homework_students', 'activity_plays', 'stars', 'xp', 'cards', 'practice', 'grades', 'teacher_rates', 'lesson_counts', 'student_discounts', 'student_info']) run(`delete from ${t} where student_id = ?`, sid);
+      for (const cid of solo) run('update classes set active = 0 where id = ?', cid);
+      for (const id of [sid, ...(parent ? [parent.id] : [])]) { run('delete from messages where user_id = ?', id); run('delete from sessions where user_id = ?', id); run('delete from users where id = ?', id); }
+    });
+    return { ok: true, ...counts };
+  });
   route('POST', '/api/users/:id/reset', ['admin'], ({ params }) => {
     const u = getUser(int(params.id)); if (!u) throw notFound();
     const pw = tempPass();

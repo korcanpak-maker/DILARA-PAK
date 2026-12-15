@@ -611,3 +611,28 @@ test('kayıt formu bilgileri: "Alan: değer" blokları, T.C. doğrulama, öğret
   const put = await admin('PUT', `/api/students/${sid.id}/info`, { school: 'Elle', tc: '' });
   assert.equal(put.data.info.school, 'Elle'); assert.equal(put.data.info.birth, undefined);
 });
+
+test('öğrenci silme: önce sayılır, sonra kayıtlarıyla silinir; tek çocuklu veli de gider, kardeşli veli kalır', async () => {
+  const t = await admin('POST', '/api/users', { role: 'teacher', name: 'Sil Hoca', phone: '5330000601', branch: 'Piyano' });
+  const a = await admin('POST', '/api/users', { role: 'student', name: 'Sil Bir', parent_phone: '5330000602', parent_name: 'Sil Veli' });
+  const b = await admin('POST', '/api/users', { role: 'student', name: 'Sil İki', parent_id: a.data.parent.user.id });
+  const c = await admin('POST', '/api/users', { role: 'student', name: 'Sil Üç', parent_phone: '5330000603', parent_name: 'Tek Veli' });
+  const cls = await admin('POST', '/api/classes', { name: 'Piyano · Sil Bir', branch: 'Piyano', teacher_id: t.data.user.id, day: 2, time: '15:00', student_ids: [a.data.user.id] });
+  assert.equal((await admin('POST', '/api/installments/plan', { student_id: a.data.user.id, count: 2, amount: '1000', first_due: '2026-01-10' })).status, 200);
+  const dry = await admin('DELETE', `/api/users/${a.data.user.id}?dry=1`);
+  assert.equal(dry.status, 200);
+  assert.equal(dry.data.closed, 1); assert.equal(dry.data.parent, null); assert.equal(dry.data.installments, 2);
+  assert.ok((await admin('GET', '/api/users?role=student')).data.some(s => s.id === a.data.user.id), 'sayım silmez');
+  assert.equal((await admin('DELETE', `/api/users/${a.data.user.id}`)).status, 200);
+  const stu = (await admin('GET', '/api/users?role=student')).data;
+  assert.ok(!stu.some(s => s.id === a.data.user.id) && stu.some(s => s.id === b.data.user.id));
+  assert.ok((await admin('GET', '/api/users?role=parent')).data.some(p => p.phone === '5330000602'), 'kardeşi olan veli kalır');
+  assert.ok(!(await admin('GET', '/api/classes')).data.some(x => x.id === cls.data.id), 'tek kişilik ders kapanır');
+  assert.notEqual((await admin('GET', `/api/students/${a.data.user.id}`)).status, 200);
+  const d3 = await admin('DELETE', `/api/users/${c.data.user.id}?dry=1`);
+  assert.equal(d3.data.parent, 'Tek Veli');
+  await admin('DELETE', `/api/users/${c.data.user.id}`);
+  assert.ok(!(await admin('GET', '/api/users?role=parent')).data.some(p => p.phone === '5330000603'));
+  assert.equal((await admin('DELETE', `/api/users/${t.data.user.id}`)).status, 400);
+  assert.equal((await teacher('DELETE', `/api/users/${b.data.user.id}`)).status, 403);
+});
