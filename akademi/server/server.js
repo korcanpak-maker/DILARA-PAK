@@ -107,7 +107,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const set = settings();
     const out = {
       student: pub(s), parent: p ? { id: p.id, name: p.name, phone: p.phone } : null,
-      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.slots, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n, cs.fee_type, cs.fee, cs.lessons, cs.months, cs.start, cs.done_before, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and paid_on is not null and id >= cs.inst_from) prepaid_paid, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and id >= cs.inst_from) prepaid_due, (select count(*) from attendance a where a.class_id = c.id and a.student_id = cs.student_id and a.status in ('G', 'Y', 'X') and a.date >= coalesce(cs.start, '')) + cs.done_before used from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid).map(c => ({ ...c, times: slotsOf(c) })),
+      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.slots, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n, cs.fee_type, cs.fee, cs.lessons, cs.months, cs.start, cs.done_before, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and paid_on is not null and id >= cs.inst_from) prepaid_paid, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and id >= cs.inst_from) prepaid_due, (select count(*) from attendance a where a.class_id = c.id and a.student_id = cs.student_id and a.status in ('G', 'Y', 'X') and a.date >= coalesce(cs.start, '')) + cs.done_before used from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid).map(c => ({ ...c, times: slotsOf(c), cycle: c.fee_type === 'dongu' ? cycleInfo(c, sid) : undefined })),
       xp, ...level(xp),
       stars: Object.fromEntries(q('select level, stars from stars where student_id = ?', sid).map(r => [r.level, r.stars])),
       cards: q('select deck from cards where student_id = ?', sid).map(r => r.deck),
@@ -509,9 +509,52 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     run('insert or ignore into class_students(class_id, student_id) values (?, ?)', id, sid);
     return { ok: true };
   });
+  // tekrarlı paket kaydı: N ders = ücret. Eski ödemeler (her biri bir paket) ve bunlardan kalan ders girilir;
+  // yapılmış dersler her paketin ödeme tarihinden itibaren ders günlerine “geldi” olarak işlenir (hocaya o dönemde ödenir)
+  function setCycle(cid, sid, body) {
+    const n = int(body.lessons), fee = kurus(body.fee);
+    if (!(n >= 1 && n <= 100)) throw bad('Kaç derste bir ödeme alındığını yazın.');
+    if (!fee) throw bad('Paket ücretini yazın.');
+    const pays = (Array.isArray(body.payments) ? body.payments : []).slice(0, 60).map(p => ({ date: p?.date, amount: p?.amount === '' || p?.amount == null ? fee : kurus(p.amount), method: str(p?.method, 30) || 'Nakit' }));
+    for (const p of pays) { if (!isDate(p.date) || p.date > today()) throw bad('Ödeme tarihi geçersiz ya da ileri bir tarih.'); if (!(p.amount > 0)) throw bad('Ödeme tutarı geçersiz.'); }
+    pays.sort((a, b) => a.date < b.date ? -1 : 1);
+    const remaining = body.remaining === '' || body.remaining == null ? null : int(body.remaining);
+    if (remaining !== null && !(remaining >= 0)) throw bad('Kalan ders sayısı geçersiz.');
+    const old = q1('select * from class_students where class_id = ? and student_id = ?', cid, sid), conv = old.fee_type !== 'dongu';
+    let start = isDate(body.start) ? body.start : conv ? today() : old.start || today();
+    if (pays.length && pays[0].date < start) start = pays[0].date;
+    tx(db, () => {
+      // başka türden geçerken eski ödemeler yeniden girildiyse önceki dönemin taksitleri sayılmaz; girilmediyse onlar devam eder
+      if (conv && pays.length) run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
+      run(`update class_students set fee_type = 'dongu', fee = ?, lessons = ?, months = null, start = ?, done_before = 0 where class_id = ? and student_id = ?`, fee, n, start, cid, sid);
+      // ücret ya da ders sayısı değiştiyse henüz ödenmemiş planlı ödemeler yeni fiyattan yeniden oluşur
+      run('delete from installments where class_id = ? and student_id = ? and paid_on is null and lessons is not null', cid, sid);
+      let no = q1('select coalesce(max(no), 0) m from installments where student_id = ?', sid).m;
+      for (const p of pays) run('insert into installments(student_id, no, amount, gross, discount, due, class_id, paid_on, method, lessons) values (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)', sid, ++no, p.amount, p.amount, p.date, cid, p.date, p.method, n);
+      if (remaining !== null) {
+        const cs = q1('select * from class_students where class_id = ? and student_id = ?', cid, sid), cy = cycleOf(cs);
+        let need = Math.max(0, cy.covered - remaining) - cy.used;
+        const cls = q1('select * from classes where id = ?', cid), days = new Set(slotsOf(cls).map(x => x.day)), taken = new Set(cy.dates);
+        const put = d => { run("insert or ignore into attendance(class_id, student_id, date, status) values (?, ?, ?, 'G')", cid, sid, d); taken.add(d); need--; };
+        for (const r of cy.ranges) {
+          if (need <= 0) break;
+          const from = r.paid_on || r.due, next = cy.ranges.find(x => x.s > r.s), until = next ? (next.paid_on || next.due) : null;
+          let k = cy.dates.filter(d => d >= from && (!until || d < until)).length;
+          for (let d = from; d <= today() && k < r.c && need > 0; d = addDays(d, 1)) if ((!until || d < until) && days.has(weekday(d)) && !taken.has(d)) { put(d); k++; }
+          // ders günü ödeme tarihine uymuyorsa eksikler ödeme tarihinden haftalık sayılır
+          for (let d = from; d <= today() && k < r.c && need > 0; d = addDays(d, 7)) if (!taken.has(d)) { put(d); k++; }
+        }
+        // tarihe yerleşemeyen dersler (ör. ileri tarih) tarihsiz yapılmış sayılır; hocaya ödenmez
+        if (need > 0) run('update class_students set done_before = ? where class_id = ? and student_id = ?', need, cid, sid);
+      }
+    });
+    topUp(cid, sid);
+    return { ok: true };
+  }
   route('PUT', '/api/classes/:id/students/:sid', ['admin'], ({ params, body }) => {
     const cid = int(params.id), sid = int(params.sid);
     if (!q1('select 1 from class_students where class_id = ? and student_id = ?', cid, sid)) throw notFound();
+    if (body.fee_type === 'dongu') return setCycle(cid, sid, body);
     const type = ['aylik', 'paket', 'yillik'].includes(body.fee_type) ? body.fee_type : 'aylik';
     const fee = body.fee === '' || body.fee == null ? 0 : kurus(body.fee);
     const lessons = type === 'paket' ? int(body.lessons) : null, months = type === 'yillik' ? int(body.months) : null;
@@ -563,6 +606,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   });
   route('DELETE', '/api/classes/:id/students/:sid', ['admin'], ({ params }) => {
     const id = int(params.id), sid = int(params.sid);
+    // tekrarlı pakette planlanmış (ödenmemiş) ödemeler dersten çıkınca silinir
+    run(`delete from installments where class_id = ? and student_id = ? and paid_on is null and lessons is not null`, id, sid);
     run('delete from class_students where class_id = ? and student_id = ?', id, sid);
     return { ok: true };
   });
@@ -595,6 +640,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
         }
       }
     });
+    for (const sid of ids) topUp(c.id, sid);
     return { ok: true, absent };
   });
 
@@ -693,6 +739,55 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   // hesap dönemi: ayarlardaki başlangıç günü 1 ise takvim ayı; ör. 16 ise “Kasım” = 16 Ekim – 15 Kasım (16 Ekim dahil, 16 Kasım hariç)
   const payDay = () => Math.min(28, Math.max(1, int(settings().pay_day) || 1));
   const span = month => { const d = payDay(), m0 = month + '-01'; if (d === 1) return [m0, addMonths(m0, 1)]; const pd = String(d).padStart(2, '0'); return [addMonths(m0, -1).slice(0, 8) + pd, month + '-' + pd]; };
+  // ----- tekrarlı paket (dongu): her `lessons` derste bir `fee` ödenir -----
+  // Taksitler sırayla dersleri kapsar (ilk taksit 1–4. dersler, ikincisi 5–8 ...). Ödenen dersler bitince sıradaki ödeme,
+  // yeni paketin ilk dersinin tarihine kendiliğinden yazılır; ders iptal olursa ödenmemiş vadeler de kayar.
+  const doneDates = (cid, sid, from) => q(`select date from attendance where class_id = ? and student_id = ? and status in ('G', 'Y', 'X') and date >= ? order by date`, cid, sid, from || '').map(r => r.date);
+  function nextLessons(cid, sid, count) {
+    const cls = q1('select * from classes where id = ?', cid), days = new Set(cls ? slotsOf(cls).map(x => x.day) : []), out = [];
+    if (!days.size) return out;
+    const has = new Set(q('select date from attendance where class_id = ? and student_id = ? and date >= ?', cid, sid, today()).map(r => r.date));
+    for (let d = today(), i = 0; out.length < count && i < 1500; d = addDays(d, 1), i++) if (days.has(weekday(d)) && !has.has(d)) out.push(d);
+    return out;
+  }
+  function cycleOf(cs) {
+    const n = Math.max(1, cs.lessons || 1), per = cs.fee / n; let s = 0;
+    const ranges = q('select * from installments where class_id = ? and student_id = ? and id >= ? order by id', cs.class_id, cs.student_id, cs.inst_from || 0)
+      .map(i => { const c = i.lessons || Math.max(1, Math.round((i.gross || i.amount) / (per || 1))), r = { ...i, s, c }; s += c; return r; });
+    const dates = doneDates(cs.class_id, cs.student_id, cs.start), used = (cs.done_before || 0) + dates.length;
+    return { n, ranges, covered: s, dates, used };
+  }
+  // ders tarihi: yapılmışsa yoklamadaki tarih, yapılmamışsa ders programından tahmin
+  const lessonDate = (cy, idx, fut) => idx < cy.used ? cy.dates[idx - (cy.used - cy.dates.length)] : fut[idx - cy.used];
+  function topUp(cid, sid) {
+    const cs = q1(`select cs.* from class_students cs join classes c on c.id = cs.class_id join users u on u.id = cs.student_id
+      where cs.class_id = ? and cs.student_id = ? and cs.fee_type = 'dongu' and cs.fee > 0 and c.active = 1 and u.active = 1`, cid, sid);
+    if (!cs) return;
+    let cy = cycleOf(cs);
+    const fut = nextLessons(cid, sid, Math.max(0, cy.covered - cy.used) + cy.n * 3 + 2);
+    tx(db, () => {
+      // ödenen ve planlanan dersler bitmek üzereyse (bir paketten az kaldıysa) sıradaki paketin ödemesi eklenir
+      for (let k = 0; cy.covered - cy.used < cy.n && k < 24; k++) {
+        const due = lessonDate(cy, cy.covered, fut) || today(), { amount, discount } = applyDiscounts(cs.fee, discountsOf(sid));
+        const no = q1('select coalesce(max(no), 0) m from installments where student_id = ?', sid).m + 1;
+        run('insert into installments(student_id, no, amount, gross, discount, due, class_id, lessons) values (?, ?, ?, ?, ?, ?, ?, ?)', sid, no, amount, cs.fee, discount, due, cid, cy.n);
+        cy = cycleOf(cs);
+      }
+      for (const r of cy.ranges) if (!r.paid_on) { const due = lessonDate(cy, r.s, fut); if (due && due !== r.due) run('update installments set due = ? where id = ?', due, r.id); }
+    });
+  }
+  let plansAt = 0;
+  function plansTick(force) {
+    if (!force && Date.now() - plansAt < 60e3) return; plansAt = Date.now();
+    for (const r of q(`select class_id, student_id from class_students where fee_type = 'dongu'`)) topUp(r.class_id, r.student_id);
+  }
+  function cycleInfo(c, sid) {
+    const cs = q1('select * from class_students where class_id = ? and student_id = ?', c.id, sid), cy = cycleOf(cs);
+    const paid = cy.ranges.filter(r => r.paid_on).reduce((a, r) => Math.max(a, r.s + r.c), 0), fut = nextLessons(c.id, sid, Math.max(0, cy.covered - cy.used) + cy.n * 3 + 2);
+    const next = cy.ranges.find(r => !r.paid_on);
+    const later = [1, 2].map(k => lessonDate(cy, cy.covered + (k - 1) * cy.n, fut)).filter(Boolean);
+    return { used: cy.used, paid_lessons: paid, left: paid - cy.used, next: next ? { due: next.due, amount: next.amount, id: next.id } : null, later };
+  }
   const attCnt = (e, from, d) => q1(`select count(*) c from attendance where class_id = ? and student_id = ? and status in ('G', 'Y', 'X') and date >= ? and date < ?`, e.class_id, e.student_id, from, d).c;
   const manCnt = (cid, sid, fromMonth, toMonth) => q1('select coalesce(sum(n), 0) c from lesson_counts where class_id = ? and student_id = ? and month >= ? and month < ?', cid, sid, fromMonth, toMonth).c;
   const lessonsIn = (e, month, src) => src === 'manuel' ? (q1('select n from lesson_counts where class_id = ? and student_id = ? and month = ?', e.class_id, e.student_id, month)?.n ?? null)
@@ -713,6 +808,12 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const pEnd = paidBy(me);
     if (!pEnd) return { collected: 0, detail: 'peşin ödeme henüz alınmadı' };
     const from = e.start || '';
+    if (e.fee_type === 'dongu') {
+      // her ödeme kendi derslerini kapsar; hocanın payı ödenmiş paketlerin yapılan dersleri kadardır
+      const { ranges } = cycleOf(e), k = d => (e.done_before || 0) + (src === 'manuel' ? manCnt(e.class_id, e.student_id, from.slice(0, 7), d.slice(0, 7)) : attCnt(e, from, d));
+      const earned = d => { const kd = k(d); return ranges.reduce((a, r) => r.paid_on && r.paid_on < d ? a + r.amount * Math.min(r.c, Math.max(0, kd - r.s)) / r.c : a, 0); };
+      return { collected: Math.round(earned(me)) - Math.round(earned(ms)), detail: `${k(me) - k(ms)} ders · her ${e.lessons} derste bir ödeme` };
+    }
     if (e.fee_type === 'paket') {
       const n = Math.max(1, e.lessons || 1), cnt = d => Math.min(n, (e.done_before || 0) + (src === 'manuel' ? manCnt(e.class_id, e.student_id, from.slice(0, 7), d.slice(0, 7)) : attCnt(e, from, d)));
       const before = cnt(ms), upto = cnt(me);
@@ -1380,6 +1481,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="akademi-${today()}.db"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         return stream(f, res);
       }
+      if (user && !user.must_change) plansTick();
       for (const r of R) {
         if (r.method !== req.method) continue;
         const mm = r.re.exec(path); if (!mm) continue;

@@ -698,3 +698,33 @@ test('basit ücret: 4 derslik paket, ödeme tarihi ve yapılmış ders; hocaya o
   assert.equal(rows.find(x => x.class_id === c2).collected, 800000);
   await admin('PUT', '/api/settings', { pay_day: 1 });
 });
+
+test('her 4 derste bir ödeme: eski ödeme ve kalan ders girilir, sıradaki ödeme yeni paketin ilk dersine kendiliğinden yazılır', async () => {
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Döngü Hoca', phone: '5330001001', branch: 'Piyano' })).data.user.id;
+  const s = (await admin('POST', '/api/users', { role: 'student', name: 'Döngü Öğrenci', parent_phone: '5330001002' })).data.user.id;
+  const wd = d => (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1, day = wd('2026-11-24');
+  const c = (await admin('POST', '/api/classes', { name: 'Piyano · Döngü', branch: 'Piyano', teacher_id: t, day, time: '10:00', student_ids: [s] })).data.id;
+  await admin('PUT', `/api/teachers/${t}/rates`, { pay_type: 'yuzde', default_rate: 50 });
+  assert.equal((await admin('PUT', `/api/classes/${c}/students/${s}`, { fee_type: 'dongu', lessons: 4, fee: '8000', payments: [{ date: '2099-01-01' }] })).status, 400);
+  const r = await admin('PUT', `/api/classes/${c}/students/${s}`, { fee_type: 'dongu', lessons: 4, fee: '8000', payments: [{ date: '2026-11-24', amount: '8000', method: 'Nakit' }], remaining: 0 });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const card = (await admin('GET', `/api/students/${s}`)).data, cl = card.classes.find(x => x.id === c);
+  assert.equal(cl.cycle.used, 4); assert.equal(cl.cycle.left, 0);
+  const days = (await admin('GET', `/api/students/${s}`)).data.attendance.map(a => a.date).sort();
+  assert.deepEqual(days, ['2026-11-24', '2026-12-01', '2026-12-08', '2026-12-15']);
+  // sıradaki ödeme: bugünden sonraki ilk ders günü (yoklaması olmayan)
+  const now = new Date().toISOString().slice(0, 10); let exp = now;
+  while (wd(exp) !== day || days.includes(exp)) exp = new Date(Date.parse(exp + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+  assert.equal(cl.cycle.next.due, exp); assert.equal(cl.cycle.next.amount, 800000);
+  const plus = (d, k) => new Date(Date.parse(d + 'T12:00:00Z') + k * 864e5).toISOString().slice(0, 10);
+  assert.equal(cl.cycle.later[0], plus(exp, 28), 'ondan sonraki ödeme 4 hafta sonra');
+  assert.equal(card.installments.filter(i => i.class_id === c).length, 2, 'yalnız bir sonraki ödeme planlanır');
+  await admin('PUT', '/api/settings', { pay_day: 16 });
+  const row = (await admin('GET', '/api/payroll?month=2026-12')).data.teachers.find(x => x.teacher_id === t).rows.find(x => x.class_id === c);
+  assert.equal(row.collected, 800000);
+  await admin('PUT', '/api/settings', { pay_day: 1 });
+  // dersten çıkınca planlı (ödenmemiş) ödeme silinir, alınan ödeme kalır
+  await admin('DELETE', `/api/classes/${c}/students/${s}`);
+  const left = (await admin('GET', `/api/students/${s}`)).data.installments.filter(i => i.class_id === c);
+  assert.deepEqual(left.map(i => i.paid_on), ['2026-11-24']);
+});
