@@ -218,29 +218,40 @@ function lessonFields(p, br) {
 }
 // ücret: sade form. Kaç ders, ne kadar, ödendi mi; hocaya düşen yüzdeyle (KDV düşülerek) önizlenir. Seyrek seçenekler “Diğer seçenekler”de
 function feeFields(p, c = {}) {
-  const edit = !!c.fee_type, ft = c.fee_type || 'paket', v = k => c[k] == null ? '' : c[k], money = c.fee ? String(c.fee / 100).replace('.', ',') : '';
+  const edit = !!c.fee_type, ft = c.fee_type || 'dongu', v = k => c[k] == null ? '' : c[k], money = c.fee ? String(c.fee / 100).replace('.', ',') : '';
   const sh = t => t.split(' ').includes(ft) ? '' : 'hidden';
   return `<div class="fee" data-p="${p}"><div class="f2">
-   <div><label for="${p}ft">Kayıt şekli</label><select id="${p}ft" name="fee_type" data-ftype><option value="paket" ${ft === 'paket' ? 'selected' : ''}>Ders paketi (ör. 4 ders)</option><option value="aylik" ${ft === 'aylik' ? 'selected' : ''}>Aylık sabit ücret</option><option value="yillik" ${ft === 'yillik' ? 'selected' : ''}>Dönemlik / yıllık peşin</option></select></div>
-   <div data-ft="paket" ${sh('paket')}><label for="${p}fl">Kaç ders</label><input id="${p}fl" name="lessons" type="number" min="1" max="500" value="${v('lessons') || 4}" data-fprev></div>
-   <div><label for="${p}fe">Ücret (TL)</label><input id="${p}fe" name="fee" inputmode="decimal" value="${money}" placeholder="8000" data-fprev></div>
+   <div><label for="${p}ft">Kayıt şekli</label><select id="${p}ft" name="fee_type" data-ftype><option value="dongu" ${ft === 'dongu' ? 'selected' : ''}>Her 4 derste bir ödeme</option><option value="paket" ${ft === 'paket' ? 'selected' : ''}>Tek seferlik paket</option><option value="aylik" ${ft === 'aylik' ? 'selected' : ''}>Aylık sabit ücret</option><option value="yillik" ${ft === 'yillik' ? 'selected' : ''}>Dönemlik / yıllık peşin</option></select></div>
+   <div data-ft="dongu paket" ${sh('dongu paket')}><label for="${p}fl">Pakette kaç ders</label><input id="${p}fl" name="lessons" type="number" min="1" max="500" value="${v('lessons') || 4}" data-fprev></div>
+   <div><label for="${p}fe">Ücret (TL)<span data-ft="dongu" ${sh('dongu')}> · bir paket</span></label><input id="${p}fe" name="fee" inputmode="decimal" value="${money}" placeholder="8000" data-fprev></div>
    <div data-ft="paket yillik" ${sh('paket yillik')}><label for="${p}fy">Ödeme</label><select id="${p}fy" name="pay" data-paysel>${edit ? '<option value="none">Değiştirme (ödeme kaydı eklenmesin)</option>' : ''}<option value="odendi">Ödendi</option><option value="odenmedi">Henüz ödenmedi</option><option value="taksit">Taksitle ödenecek</option></select></div>
-   <div data-ft="paket yillik" data-pv="odendi" ${edit || ft === 'aylik' ? 'hidden' : ''}><label for="${p}fo">Ödeme tarihi</label><input id="${p}fo" name="paid_on" type="date" value="${TODAY}" max="${TODAY}"></div>
-   <div data-ft="paket yillik" data-pv="odendi" ${edit || ft === 'aylik' ? 'hidden' : ''}><label for="${p}fm2">Nasıl ödendi</label><select id="${p}fm2" name="method">${['Nakit', 'Havale/EFT', 'Kredi kartı (POS)', 'Diğer'].map(m => `<option>${m}</option>`).join('')}</select></div>
+   <div data-ft="paket yillik" data-pv="odendi" ${edit || !['paket', 'yillik'].includes(ft) ? 'hidden' : ''}><label for="${p}fo">Ödeme tarihi</label><input id="${p}fo" name="paid_on" type="date" value="${TODAY}" max="${TODAY}"></div>
+   <div data-ft="paket yillik" data-pv="odendi" ${edit || !['paket', 'yillik'].includes(ft) ? 'hidden' : ''}><label for="${p}fm2">Nasıl ödendi</label><select id="${p}fm2" name="method">${['Nakit', 'Havale/EFT', 'Kredi kartı (POS)', 'Diğer'].map(m => `<option>${m}</option>`).join('')}</select></div>
    <div data-ft="aylik" ${sh('aylik')}><label class="row" style="font-weight:600;gap:8px;margin-top:26px"><input type="checkbox" name="month_paid"> Bu ayın ücreti alındı</label></div>
-   <div data-ft="paket yillik" ${sh('paket yillik')}><label for="${p}fs">İlk ders tarihi</label><input id="${p}fs" name="start" type="date" value="${v('start') || TODAY}"></div>
+   <div data-ft="dongu paket yillik" ${sh('dongu paket yillik')}><label for="${p}fs">İlk ders tarihi</label><input id="${p}fs" name="start" type="date" value="${v('start') || TODAY}"></div>
    <div data-ft="paket" ${sh('paket')}><label for="${p}fx">Bu paketten yapılmış ders</label><input id="${p}fx" name="past_lessons" type="number" min="0" max="500" value="0"><small class="mut">İlk ders tarihinden itibaren ders günlerine “geldi” olarak işlenir; hocaya o dönemde ödenir</small></div>
    </div>
-   ${edit && ft !== 'aylik' ? `<label class="row" style="font-weight:600;gap:8px;margin:6px 0"><input type="checkbox" name="renew" data-renew> Yeni paket başlat (önceki bitti, yeni ödeme alındı)</label>` : ''}
+   <fieldset data-ft="dongu" ${sh('dongu')} style="margin:8px 0"><legend>${edit && ft === 'dongu' ? 'Geçmiş ödeme ekle (alınanlar kayıtlı)' : 'Alınan ödemeler (eski ödemeler dahil)'}</legend>
+    <div class="payrows">${edit ? '' : payRow()}</div>
+    <button type="button" class="btn sm ghost" data-act="payRow">+ Ödeme ekle</button>
+    <div class="f2" style="margin-top:8px"><div><label for="${p}fr">Bu ödemelerden kalan ders</label><input id="${p}fr" name="remaining" type="number" min="0" max="500" placeholder="${edit ? 'değişmesin' : 'hepsi kaldı'}" data-fprev></div><p class="mut remtxt" style="margin:26px 0 0"></p></div>
+    <small class="mut">Her ödeme bir pakettir. Yapılmış dersler ödeme tarihinden itibaren ders günlerine “geldi” olarak işlenir ve hocaya o dönemde ödenir. Ödenen dersler bitince sıradaki ödeme, yeni paketin ilk dersinin tarihine kendiliğinden yazılır; her pakette tekrarlanır.</small>
+   </fieldset>
+   ${edit && ft !== 'aylik' && ft !== 'dongu' ? `<label class="row" style="font-weight:600;gap:8px;margin:6px 0"><input type="checkbox" name="renew" data-renew> Yeni paket başlat (önceki bitti, yeni ödeme alındı)</label>` : ''}
    <p class="mut feeprev" style="margin:6px 0"></p>
-   <details style="margin:4px 0 8px"><summary class="mut" style="cursor:pointer">Diğer seçenekler</summary><div class="f2" style="margin-top:8px">
+   <details data-ft="aylik paket yillik" ${sh('aylik paket yillik')} style="margin:4px 0 8px"><summary class="mut" style="cursor:pointer">Diğer seçenekler</summary><div class="f2" style="margin-top:8px">
     <div data-pv="taksit" hidden><label for="${p}fp">Kaç taksit</label><input id="${p}fp" name="installments" type="number" min="1" max="24" value="2"></div>
     <div data-pv="taksit" hidden><label for="${p}fq">Kaçı ödendi</label><input id="${p}fq" name="paid_parts" type="number" min="0" max="24" value="0"></div>
     <div data-ft="yillik" ${sh('yillik')}><label for="${p}fmo">Kaç aya yayılsın</label><input id="${p}fmo" name="months" type="number" min="1" max="24" value="${v('months') || 12}"></div>
     <div data-ft="paket" ${sh('paket')}><label for="${p}fd">Tarihi bilinmeyen eski ders</label><input id="${p}fd" name="done_before" type="number" min="0" max="500" value="${v('done_before') || 0}"><small class="mut">Yoklamaya işlenmez, hocaya ödenmez; yalnız kalan dersi düşürür</small></div>
    </div></details></div>`;
 }
+// ödeme satırı (tekrarlı paket): tarih, tutar (boşsa paket ücreti), nasıl ödendi
+const PAYM = ['Nakit', 'Havale/EFT', 'Kredi kartı (POS)', 'Diğer'];
+const payRow = () => `<div class="row payrow" style="gap:6px;margin-bottom:6px;flex-wrap:nowrap"><input type="date" aria-label="Ödeme tarihi" value="${TODAY}" max="${TODAY}" data-pd data-fprev style="max-width:160px"><input aria-label="Tutar (TL)" inputmode="decimal" placeholder="paket ücreti" data-pa style="max-width:130px"><select aria-label="Nasıl ödendi" data-pm style="max-width:160px">${PAYM.map(m => `<option>${m}</option>`).join('')}</select><button type="button" class="btn sm ghost" data-act="payRowDel" aria-label="Satırı sil">×</button></div>`;
+const payRows = f => [...f.querySelectorAll('.payrow')].map(r => ({ date: r.querySelector('[data-pd]').value, amount: r.querySelector('[data-pa]').value, method: r.querySelector('[data-pm]').value })).filter(x => x.date);
 const feeBody = d => {
+  if (d.fee_type === 'dongu') return { fee_type: 'dongu', fee: d.fee, lessons: d.lessons, start: d.start, payments: d._payments || [], remaining: d.remaining ?? '' };
   const pay = d.fee_type === 'aylik' ? 'none' : d.pay;
   const inst = { none: [0, 0], odendi: [1, 1], odenmedi: [1, 0], taksit: [+d.installments || 1, +d.paid_parts || 0] }[pay] || [0, 0];
   return { fee_type: d.fee_type, fee: d.fee, lessons: d.lessons, months: d.months, start: d.start, installments: inst[0], paid_parts: inst[1], paid_on: pay === 'odendi' ? d.paid_on : undefined, method: d.method,
@@ -253,21 +264,30 @@ function feeShow(box) {
   const ft = box.querySelector('[name=fee_type]').value, pay = box.querySelector('[name=pay]').value;
   box.querySelectorAll('[data-ft], [data-pv]').forEach(el => { el.hidden = (el.dataset.ft && !el.dataset.ft.split(' ').includes(ft)) || (el.dataset.pv && (ft === 'aylik' || el.dataset.pv !== pay)); });
   if (pay === 'taksit' && ft !== 'aylik') box.querySelector('details').open = true;
+  if (ft === 'dongu') box.querySelector('[name=pay]').closest('div').hidden = true;
   feePreview(box);
 }
 // hocaya düşen: ücretten KDV düşülür, kalanın öğretmen yüzdesi
 function feePreview(box) {
   const f = box.closest('form'), out = box.querySelector('.feeprev'); if (!out) return;
   const g = n => box.querySelector(`[name=${n}]`)?.value, fee = parseFloat(String(g('fee') || '').replace(/\./g, '').replace(',', '.')) || 0, type = g('fee_type'), n = +g('lessons') || 0;
+  const rt = box.querySelector('.remtxt');
+  if (rt) { const rows = box.querySelectorAll('.payrow').length, rem = g('remaining'), done = rows * n - (+rem || 0);
+    rt.textContent = rem === '' || rem == null ? '' : +rem > rows * n && !box.closest('form').dataset.cid ? `${rows} ödeme ${rows * n} ders eder; kalan bundan fazla olamaz.` : box.closest('form').dataset.cid ? '' : `${Math.max(0, done)} ders yapılmış sayılır.`; }
   const tid = +(f.querySelector('[name=lteacher]')?.value || f.dataset.tid || 0), t = TEACH.find(x => x.id === tid);
   if (!fee || !t) { out.textContent = fee ? 'Hocaya düşen tutar öğretmen seçilince hesaplanır.' : ''; return; }
   if (t.pay_type === 'saatlik') { out.textContent = `${t.name} saatlik çalışıyor: yapılan ders saati × saat ücreti ödenir.`; return; }
   const k = +SET.kdv_rate || 0, net = fee - fee * k / (100 + k), share = net * (+t.default_rate || 0) / 100, T = x => x.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' TL';
-  out.innerHTML = `<b>Hocaya düşen: ${T(share)}</b>${type === 'paket' && n ? ` (ders başına ${T(share / n)})` : type === 'aylik' ? ' (her ay, ödeme alındıkça)' : ''} · ${T(fee)}${k ? ` − KDV %${k} (${T(fee - net)})` : ''} × %${+t.default_rate || 0}${!+t.default_rate ? ' — öğretmenin yüzdesi girilmemiş (Öğretmen ödemeleri sayfası)' : ''}`;
+  out.innerHTML = `<b>Hocaya düşen: ${T(share)}</b>${(type === 'paket' || type === 'dongu') && n ? ` ${type === 'dongu' ? 'her pakette' : ''} (ders başına ${T(share / n)})` : type === 'aylik' ? ' (her ay, ödeme alındıkça)' : ''} · ${T(fee)}${k ? ` − KDV %${k} (${T(fee - net)})` : ''} × %${+t.default_rate || 0}${!+t.default_rate ? ' — öğretmenin yüzdesi girilmemiş (Öğretmen ödemeleri sayfası)' : ''}`;
 }
 function feeText(c) {
   // öğretmene ücret gönderilmez (fee yok): yalnız ders/dönem bilgisi
   const money = c.fee !== undefined, due = c.prepaid_due || c.fee, paid = money && c.prepaid_paid < due ? ` · ödenen ${tl(c.prepaid_paid)} / ${tl(due)}` : '';
+  if (c.fee_type === 'dongu') {
+    const y = c.cycle; if (!y) return `Her ${c.lessons} derste bir ödeme`;
+    const nx = y.next, late = nx && nx.due < TODAY;
+    return `Her ${c.lessons} derste bir${money ? ` ${tl(c.fee)}` : ''} ödeme · ${y.used} ders yapıldı · ödenmiş ${Math.max(0, y.left)} ders kaldı${y.left < 0 ? ` · ${-y.left} ders ödenmeden yapıldı` : ''}${money && nx ? ` · <b${late ? ' class="t-late"' : ''}>sıradaki ödeme ${fd(nx.due)} (${tl(nx.amount)})${late ? ' gecikti' : ''}</b>${y.later.length ? ` · sonra ${y.later.map(fd).join(', ')}` : ''}` : ''}`;
+  }
   if (c.fee_type === 'paket') return `Paket: ${c.lessons} ders${money ? ` · ${tl(c.fee)}` : ''} · ${Math.min(c.used, c.lessons)} ders yapıldı${c.done_before ? ` (${c.done_before} tanesi sistemden önce)` : ''} · ${Math.max(0, c.lessons - c.used)} ders kaldı${paid}`;
   if (c.fee_type === 'yillik') return `Peşin${money ? `: ${tl(c.fee)}` : ''} · ${c.months} aya yayılır${paid}`;
   if (!money) return 'Aylık';
@@ -406,7 +426,7 @@ function hwListRO(list, sid) {
 const instStatus = i => i.paid_on ? ['Ödendi', 't-ok'] : i.due < TODAY ? ['Gecikti', 't-late'] : ['Bekliyor', 't-wait'];
 function instRow(i, compact) {
   const [t, c] = instStatus(i);
-  return `<tr>${compact ? '' : `<td><button class="link" data-act="student" data-id="${i.student_id}">${esc(i.student)}</button></td><td>${esc(i.parent || '–')}<br><span class="mut nw">${ph(i.phone)}</span></td>`}<td class="nw">${i.no}. taksit${i.class_name ? `<br><span class="mut">peşin · ${esc(i.class_name)}</span>` : ''}</td><td class="nw">${fd(i.due)}</td><td class="n">${tl(i.amount)}${i.discount ? `<br><span class="mut">liste ${tl(i.gross)}<br>indirim ${tl(i.discount)}</span>` : ''}</td>
+  return `<tr>${compact ? '' : `<td><button class="link" data-act="student" data-id="${i.student_id}">${esc(i.student)}</button></td><td>${esc(i.parent || '–')}<br><span class="mut nw">${ph(i.phone)}</span></td>`}<td class="nw">${i.no}. taksit${i.class_name ? `<br><span class="mut">${i.lessons ? `${i.lessons} derslik paket` : 'peşin'} · ${esc(i.class_name)}</span>` : ''}</td><td class="nw">${fd(i.due)}</td><td class="n">${tl(i.amount)}${i.discount ? `<br><span class="mut">liste ${tl(i.gross)}<br>indirim ${tl(i.discount)}</span>` : ''}</td>
    <td><span class="tag ${c}">${t}</span>${i.paid_on ? `<br><span class="mut nw">${fd(i.paid_on)} · ${esc(i.method || '')}</span>` : ''}</td>
    <td><div class="row">${i.paid_on ? `<button class="btn sm ghost" data-act="unpay" data-id="${i.id}">Geri al</button>` : `<button class="btn sm" data-act="pay" data-id="${i.id}">Ödendi</button><button class="btn sm wa" data-act="remind" data-id="${i.id}">Hatırlat</button>${compact ? `<button class="btn sm ghost" data-act="delInst" data-id="${i.id}" aria-label="Taksiti sil">Sil</button>` : ''}`}</div></td></tr>`;
 }
@@ -817,6 +837,8 @@ const A = {
   credSent: b => { logMsg({ user_id: +b.dataset.uid || null, kind: 'sifre' }, 'Giriş bilgileri gönderildi.'); return 'native'; },
   student: b => studentDialog(b.dataset.id).catch(fail),
   newStudent: () => newStudentDialog().catch(fail),
+  payRow: b => { b.previousElementSibling.insertAdjacentHTML('beforeend', payRow()); feePreview(b.closest('.fee')); },
+  payRowDel: b => { const box = b.closest('.fee'); b.closest('.payrow').remove(); feePreview(box); },
   bulkStudents: () => bulkDialog(),
   bulkSave: async b => {
     b.disabled = true;
@@ -1084,7 +1106,7 @@ document.addEventListener('submit', async e => {
   const btn = f.querySelector('button:not([type=button])'), errEl = f.querySelector('.err');
   if (errEl) errEl.textContent = '';
   if (btn) btn.disabled = true;
-  try { await h(f, Object.fromEntries(new FormData(f))); }
+  try { await h(f, { ...Object.fromEntries(new FormData(f)), _payments: payRows(f) }); }
   catch (err) { if (errEl) errEl.textContent = err.message; else fail(err); }
   finally { if (btn && btn.isConnected) btn.disabled = false; }
 });
