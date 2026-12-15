@@ -95,6 +95,7 @@ export function openDb(dir) {
   // öğretmen ödeme şekli: yüzdeli ya da saatlik; ders sayısı yoklamadan ya da elle
   // ders de veren yönetici (ör. okul sahibi): derslere öğretmen olarak atanır, kendi yoklamasını alır
   if (!cols('users').includes('teaches')) db.exec('alter table users add column teaches integer not null default 0');
+  if (!cols('class_students').includes('done_before')) db.exec('alter table class_students add column done_before integer not null default 0');
   db.exec("create table if not exists student_info(student_id integer primary key, data text not null default '{}')");
   if (!cols('users').includes('pay_type')) db.exec(`alter table users add column pay_type text not null default 'yuzde';
     alter table users add column hourly integer not null default 0; alter table users add column lesson_src text not null default 'yoklama'`);

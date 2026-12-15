@@ -107,7 +107,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const set = settings();
     const out = {
       student: pub(s), parent: p ? { id: p.id, name: p.name, phone: p.phone } : null,
-      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.slots, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n, cs.fee_type, cs.fee, cs.lessons, cs.months, cs.start, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and paid_on is not null and id >= cs.inst_from) prepaid_paid, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and id >= cs.inst_from) prepaid_due, (select count(*) from attendance a where a.class_id = c.id and a.student_id = cs.student_id and a.status in ('G', 'Y', 'X') and a.date >= coalesce(cs.start, '')) used from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid).map(c => ({ ...c, times: slotsOf(c) })),
+      classes: q(`select c.id, c.name, c.branch, c.day, c.time, c.slots, c.room, c.teacher_id, u.name teacher, (select count(*) from class_students where class_id = c.id) n, cs.fee_type, cs.fee, cs.lessons, cs.months, cs.start, cs.done_before, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and paid_on is not null and id >= cs.inst_from) prepaid_paid, (select coalesce(sum(amount), 0) from installments where class_id = c.id and student_id = cs.student_id and id >= cs.inst_from) prepaid_due, (select count(*) from attendance a where a.class_id = c.id and a.student_id = cs.student_id and a.status in ('G', 'Y', 'X') and a.date >= coalesce(cs.start, '')) + cs.done_before used from classes c join class_students cs on cs.class_id = c.id left join users u on u.id = c.teacher_id where cs.student_id = ? and c.active = 1 order by c.day, c.time`, sid).map(c => ({ ...c, times: slotsOf(c) })),
       xp, ...level(xp),
       stars: Object.fromEntries(q('select level, stars from stars where student_id = ?', sid).map(r => [r.level, r.stars])),
       cards: q('select deck from cards where student_id = ?', sid).map(r => r.deck),
@@ -435,6 +435,28 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (!active) run('delete from sessions where user_id = ?', u.id);
     return pub(getUser(u.id));
   });
+  // öğrenci silme: tüm kayıtları (yoklama, taksit, ödev, puan…) kalıcı olarak silinir. dry=1 yalnız neyin silineceğini sayar.
+  // tek öğrencisi o olan dersler kapanır; başka çocuğu olmayan veli hesabı da silinir. Kaydedilmiş öğretmen ödemeleri değişmez.
+  route('DELETE', '/api/users/:id', ['admin'], ({ params, query }) => {
+    const u = getUser(int(params.id)); if (!u) throw notFound();
+    if (u.role !== 'student') throw bad('Yalnız öğrenci silinebilir. Öğretmen ya da yöneticiyi pasif yapın.');
+    const sid = u.id, n = sql => q1(sql, sid).n;
+    const solo = q('select c.id from classes c join class_students cs on cs.class_id = c.id where cs.student_id = ? and c.active = 1 and (select count(*) from class_students where class_id = c.id) = 1', sid).map(r => r.id);
+    const parent = u.parent_id && !q1('select 1 from users where parent_id = ? and id <> ?', u.parent_id, sid) ? getUser(u.parent_id) : null;
+    const counts = {
+      classes: n('select count(*) n from class_students where student_id = ?'), closed: solo.length,
+      attendance: n('select count(*) n from attendance where student_id = ?'),
+      installments: n('select count(*) n from installments where student_id = ?'), paid: n('select count(*) n from installments where student_id = ? and paid_on is not null'),
+      homework: n('select count(*) n from homework_students where student_id = ?'), parent: parent ? parent.name : null,
+    };
+    if (query.dry === '1') return counts;
+    tx(db, () => {
+      for (const t of ['class_students', 'attendance', 'installments', 'homework_students', 'activity_plays', 'stars', 'xp', 'cards', 'practice', 'grades', 'teacher_rates', 'lesson_counts', 'student_discounts', 'student_info']) run(`delete from ${t} where student_id = ?`, sid);
+      for (const cid of solo) run('update classes set active = 0 where id = ?', cid);
+      for (const id of [sid, ...(parent ? [parent.id] : [])]) { run('delete from messages where user_id = ?', id); run('delete from sessions where user_id = ?', id); run('delete from users where id = ?', id); }
+    });
+    return { ok: true, ...counts };
+  });
   route('POST', '/api/users/:id/reset', ['admin'], ({ params }) => {
     const u = getUser(int(params.id)); if (!u) throw notFound();
     const pw = tempPass();
@@ -498,6 +520,11 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (type !== 'aylik' && !fee) throw bad('Peşin ödenen toplam tutarı yazın.');
     const start = isDate(body.start) ? body.start : today();
     const parts = type === 'aylik' ? 0 : Math.max(0, Math.min(24, int(body.installments) || 0));
+    // sisteme geçmeden önce yapılmış dersler (yalnız paket): kalan ders ve öğretmen payı buna göre hesaplanır
+    const doneBefore = type === 'paket' ? Math.max(0, int(body.done_before) || 0) : 0;
+    if (type === 'paket' && doneBefore > lessons) throw bad('Önceden yapılan ders sayısı paketteki ders sayısından fazla olamaz.');
+    // geçmiş ödemeler: ilk kaç taksitin alındığı (vade gününde ödenmiş sayılır)
+    const paidParts = Math.max(0, Math.min(parts, int(body.paid_parts) || 0));
     const old = q1('select * from class_students where class_id = ? and student_id = ?', cid, sid);
     // yeni dönem (yenileme ya da peşin türe geçiş): eski dönemin ödemeleri bu döneme sayılmaz. Yenilemesiz düzenlemede
     // dönemin taksitleri varken yeniden taksit açılmaz (eski başlangıçla geçmiş vadeli, mükerrer taksit oluşmasın)
@@ -505,7 +532,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (parts && type !== 'aylik' && !renew && q1('select 1 from installments where class_id = ? and student_id = ? and id >= ?', cid, sid, old.inst_from || 0))
       throw bad('Bu dönemin taksitleri zaten var. Paket ya da peşin dönem yenileniyorsa “Yeni dönem başlat” kutusunu işaretleyin.');
     tx(db, () => {
-      run('update class_students set fee_type = ?, fee = ?, lessons = ?, months = ?, start = ? where class_id = ? and student_id = ?', type, fee, lessons, months, start, cid, sid);
+      run('update class_students set fee_type = ?, fee = ?, lessons = ?, months = ?, start = ?, done_before = ? where class_id = ? and student_id = ?', type, fee, lessons, months, start, doneBefore, cid, sid);
       if (renew && !parts) run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
       if (parts) {
         run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
@@ -514,7 +541,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
         const tot = applyDiscounts(fee, discountsOf(sid)), eachD = Math.floor(tot.discount / parts);
         for (let k = 0; k < parts; k++) {
           const last = k === parts - 1, g = last ? fee - each * (parts - 1) : each, discount = last ? tot.discount - eachD * (parts - 1) : eachD, amount = g - discount;
-          run('insert into installments(student_id, no, amount, gross, discount, due, class_id) values (?, ?, ?, ?, ?, ?, ?)', sid, no0 + k + 1, amount, g, discount, addMonths(start, k), cid);
+          const due = addMonths(start, k), paid = k < paidParts ? (due <= today() ? due : today()) : null;
+          run('insert into installments(student_id, no, amount, gross, discount, due, class_id, paid_on, method) values (?, ?, ?, ?, ?, ?, ?, ?, ?)', sid, no0 + k + 1, amount, g, discount, due, cid, paid, paid ? 'Önceden ödendi' : null);
         }
       }
     });
@@ -585,7 +613,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (!isDate(body.first_due)) throw bad('İlk vade tarihi geçersiz.');
     const gross = kurus(body.amount), start = q1('select coalesce(max(no), 0) m from installments where student_id = ?', s.id).m;
     const { amount, discount } = applyDiscounts(gross, body.apply_discounts === false ? [] : discountsOf(s.id));
-    tx(db, () => { for (let k = 0; k < n; k++) run('insert into installments(student_id, no, amount, gross, discount, due) values (?, ?, ?, ?, ?, ?)', s.id, start + k + 1, amount, gross, discount, addMonths(body.first_due, k)); });
+    const paidN = Math.max(0, Math.min(n, int(body.paid_count) || 0));
+    tx(db, () => { for (let k = 0; k < n; k++) { const due = addMonths(body.first_due, k), paid = k < paidN ? (due <= today() ? due : today()) : null; run('insert into installments(student_id, no, amount, gross, discount, due, paid_on, method) values (?, ?, ?, ?, ?, ?, ?, ?)', s.id, start + k + 1, amount, gross, discount, due, paid, paid ? 'Önceden ödendi' : null); } });
     return q('select * from installments where student_id = ? order by no', s.id);
   });
   route('PUT', '/api/installments/:id', ['admin'], ({ params, body }) => {
@@ -668,7 +697,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (!pEnd) return { collected: 0, detail: 'peşin ödeme henüz alınmadı' };
     const from = e.start || '';
     if (e.fee_type === 'paket') {
-      const n = Math.max(1, e.lessons || 1), cnt = d => Math.min(n, src === 'manuel' ? manCnt(e.class_id, e.student_id, from.slice(0, 7), d.slice(0, 7)) : attCnt(e, from, d));
+      const n = Math.max(1, e.lessons || 1), cnt = d => Math.min(n, (e.done_before || 0) + (src === 'manuel' ? manCnt(e.class_id, e.student_id, from.slice(0, 7), d.slice(0, 7)) : attCnt(e, from, d)));
       const before = cnt(ms), upto = cnt(me);
       return { collected: Math.round(pEnd * upto / n) - Math.round(paidBy(ms) * before / n), detail: `${upto - before} ders · toplam ${upto}/${n}` };
     }

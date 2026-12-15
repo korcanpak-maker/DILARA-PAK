@@ -184,12 +184,17 @@ async function aGenel() {
    <section class="card"><h2>Branşlara göre öğrenci</h2>${br.length ? `<div class="bars">${br.map(([b, n]) => `<div class="bar"><span>${esc(b)}</span><i style="width:${n / bmax * 100}%"></i><b>${n}</b></div>`).join('')}</div>` : '<p class="empty">Henüz öğrenci yok.</p>'}</section></div></div>`;
 }
 
-let STU = [], stuQ = '';
+let STU = [], stuQ = '', stuT = '';
+const stuTeachers = s => s.teachers ? s.teachers.split(',').map(x => x.trim()) : s.pref_teacher ? [s.pref_teacher] : [];
+const stuKeys = s => ({ dataset: { s: [s.name, s.branch, s.parent_name || '', s.teachers || s.pref_teacher || '', s.code].join(' ').toLocaleLowerCase('tr'), t: '|' + stuTeachers(s).join('|') + '|' } });
+const stuVisible = (_, tr) => (!stuQ || tr.dataset.s.includes(stuQ)) && (!stuT || (stuT === '-' ? tr.dataset.t === '||' : tr.dataset.t.includes('|' + stuT + '|')));
+function filterStu() { let n = 0; document.querySelectorAll('#stuRows tr').forEach(r => { r.hidden = !stuVisible(null, r); if (!r.hidden) n++; }); const c = $('#stuN'); if (c) c.textContent = stuQ || stuT ? `${n} öğrenci gösteriliyor` : ''; }
 async function aOgrenciler() {
   STU = await api('GET', '/api/users?role=student');
-  return `<div class="head"><div><h1>Öğrenciler</h1><p>${STU.filter(s => s.active).length} aktif öğrenci. Satıra tıklayınca ayrıntı, taksit planı ve şifre işlemleri açılır.</p></div>
-   <div class="row"><div style="width:min(280px,100%)"><label for="sq">Ara</label><input id="sq" type="search" value="${esc(stuQ)}" placeholder="Ad, veli, öğretmen, kod"></div><button class="btn ghost" data-act="bulkStudents" style="align-self:flex-end">Toplu ekle</button><button class="btn" data-act="newStudent" style="align-self:flex-end">Yeni öğrenci</button></div></div>
-   <div class="card scroll">${STU.length ? `<table class="stack"><thead><tr><th>Öğrenci</th><th>Branş</th><th>Dersler · öğretmen</th><th>Veli</th><th class="n">XP</th><th>Durum</th></tr></thead><tbody id="stuRows">${STU.map(s => `<tr data-s="${esc((s.name + ' ' + s.branch + ' ' + (s.parent_name || '') + ' ' + (s.teachers || s.pref_teacher || '') + ' ' + s.code).toLocaleLowerCase('tr'))}" ${stuQ && !(s.name + ' ' + s.branch + ' ' + (s.parent_name || '') + ' ' + (s.teachers || '') + ' ' + s.code).toLocaleLowerCase('tr').includes(stuQ) ? 'hidden' : ''}>
+  return `<div class="head"><div><h1>Öğrenciler</h1><p>${STU.filter(s => s.active).length} aktif öğrenci. Satıra tıklayınca ayrıntı, taksit planı ve şifre işlemleri açılır. <b id="stuN">${stuQ || stuT ? `${STU.filter(s => stuVisible(null, stuKeys(s))).length} öğrenci gösteriliyor` : ''}</b></p></div>
+   <div class="row"><div style="width:min(280px,100%)"><label for="sq">Ara</label><input id="sq" type="search" value="${esc(stuQ)}" placeholder="Ad, veli, öğretmen, kod"></div>
+   <div style="width:min(220px,100%)"><label for="stf">Öğretmen</label><select id="stf"><option value="">Tüm öğretmenler</option>${[...new Set(STU.flatMap(stuTeachers))].sort((a, b) => a.localeCompare(b, 'tr')).map(t => `<option ${t === stuT ? 'selected' : ''}>${esc(t)}</option>`).join('')}<option value="-" ${stuT === '-' ? 'selected' : ''}>Öğretmeni olmayanlar</option></select></div><button class="btn ghost" data-act="bulkStudents" style="align-self:flex-end">Toplu ekle</button><button class="btn" data-act="newStudent" style="align-self:flex-end">Yeni öğrenci</button></div></div>
+   <div class="card scroll">${STU.length ? `<table class="stack"><thead><tr><th>Öğrenci</th><th>Branş</th><th>Dersler · öğretmen</th><th>Veli</th><th class="n">XP</th><th>Durum</th></tr></thead><tbody id="stuRows">${STU.map(s => `<tr data-s="${esc(stuKeys(s).dataset.s)}" data-t="${esc(stuKeys(s).dataset.t)}" ${stuVisible(null, stuKeys(s)) ? '' : 'hidden'}>
      <td><button class="link" data-act="student" data-id="${s.id}">${esc(s.name)}</button><br><span class="mut">${esc(s.code)}</span></td><td>${esc(s.branch)}</td><td>${esc(s.classes || '–')}${s.teachers ? `<br><span class="mut">${esc(s.teachers)}</span>` : s.pref_teacher ? `<br><span class="mut">${esc(s.pref_teacher)} · ders saati girilmedi</span>` : ''}</td>
      <td>${esc(s.parent_name || '–')}<br><span class="mut nw">${ph(s.parent_phone)}</span></td><td class="n">${s.xp}</td>
      <td>${!s.active ? '<span class="tag t-off">Pasif</span>' : s.late ? `<span class="tag t-late">${s.late} geciken taksit</span>` : '<span class="tag t-ok">Aktif</span>'}${s.discounts ? `<br><span class="mut">${esc(s.discounts)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Henüz öğrenci yok. “Yeni öğrenci” ile başlayın; veli hesabı da birlikte açılır.</p>'}</div>`;
@@ -217,16 +222,18 @@ function feeFields(p, c = {}) {
   return `<div class="f2 fee"><div><label for="${p}ft">Ücret</label><select id="${p}ft" name="fee_type" data-ftype><option value="aylik" ${ft === 'aylik' ? 'selected' : ''}>Aylık ücret</option><option value="paket" ${ft === 'paket' ? 'selected' : ''}>Ders paketi (peşin, ör. 50 ders)</option><option value="yillik" ${ft === 'yillik' ? 'selected' : ''}>Yıllık / dönemlik peşin</option></select></div>
    <div><label for="${p}fe"><span data-ft="aylik" ${sh('aylik')}>Aylık ücret (TL)</span><span data-ft="paket yillik" ${ft === 'aylik' ? 'hidden' : ''}>Toplam tutar (TL)</span></label><input id="${p}fe" name="fee" inputmode="decimal" value="${money}" placeholder="${ft === 'aylik' ? '2750' : '50000'}"></div>
    <div data-ft="paket" ${sh('paket')}><label for="${p}fl">Paketteki ders sayısı</label><input id="${p}fl" name="lessons" type="number" min="1" max="500" value="${v('lessons') || 50}"></div>
+   <div data-ft="paket" ${sh('paket')}><label for="${p}fd">Sisteme geçmeden önce yapılan ders</label><input id="${p}fd" name="done_before" type="number" min="0" max="500" value="${v('done_before') || 0}"><small class="mut">Kalan ders ve öğretmen payı buna göre hesaplanır</small></div>
    <div data-ft="yillik" ${sh('yillik')}><label for="${p}fm">Kaç aya yayılsın</label><input id="${p}fm" name="months" type="number" min="1" max="24" value="${v('months') || 12}"></div>
    <div data-ft="paket yillik" ${ft === 'aylik' ? 'hidden' : ''}><label for="${p}fs">Başlangıç</label><input id="${p}fs" name="start" type="date" value="${v('start') || TODAY}"></div>
    <div data-ft="paket yillik" ${ft === 'aylik' ? 'hidden' : ''}><label for="${p}fp">Ödeme kaydı: kaç taksit</label><input id="${p}fp" name="installments" type="number" min="0" max="24" value="${c.fee_type && c.fee_type !== 'aylik' ? 0 : 1}"><small class="mut">0 yazarsanız taksit oluşmaz</small></div>
+   <div data-ft="paket yillik" ${ft === 'aylik' ? 'hidden' : ''}><label for="${p}fq">Bunlardan kaçı önceden ödendi</label><input id="${p}fq" name="paid_parts" type="number" min="0" max="24" value="0"><small class="mut">İlk taksitler vade gününde ödenmiş olarak işlenir</small></div>
    ${c.fee_type && c.fee_type !== 'aylik' ? `<div data-ft="paket yillik"><label class="row" style="font-weight:600;gap:8px"><input type="checkbox" name="renew" data-renew> Yeni dönem başlat (paket bitti, yenileniyor)</label><small class="mut">İşaretlenince başlangıç bugün olur; eski dönemin ödemeleri yeni döneme sayılmaz.</small></div>` : ''}</div>`;
 }
-const feeBody = d => ({ fee_type: d.fee_type, fee: d.fee, lessons: d.lessons, months: d.months, start: d.start, installments: d.installments, renew: d.renew === 'on' });
+const feeBody = d => ({ fee_type: d.fee_type, fee: d.fee, lessons: d.lessons, months: d.months, start: d.start, installments: d.installments, paid_parts: d.paid_parts, done_before: d.done_before, renew: d.renew === 'on' });
 function feeText(c) {
   // öğretmene ücret gönderilmez (fee yok): yalnız ders/dönem bilgisi
   const money = c.fee !== undefined, due = c.prepaid_due || c.fee, paid = money && c.prepaid_paid < due ? ` · ödenen ${tl(c.prepaid_paid)} / ${tl(due)}` : '';
-  if (c.fee_type === 'paket') return `Paket: ${c.lessons} ders${money ? ` · ${tl(c.fee)}` : ''} · ${Math.min(c.used, c.lessons)} ders yapıldı${paid}`;
+  if (c.fee_type === 'paket') return `Paket: ${c.lessons} ders${money ? ` · ${tl(c.fee)}` : ''} · ${Math.min(c.used, c.lessons)} ders yapıldı${c.done_before ? ` (${c.done_before} tanesi sistemden önce)` : ''} · ${Math.max(0, c.lessons - c.used)} ders kaldı${paid}`;
   if (c.fee_type === 'yillik') return `Peşin${money ? `: ${tl(c.fee)}` : ''} · ${c.months} aya yayılır${paid}`;
   if (!money) return 'Aylık';
   return c.fee ? `Aylık ${tl(c.fee)}` : 'Aylık ücret yazılmadı';
@@ -319,11 +326,11 @@ async function studentDialog(id) {
     <div><label for="es3">Veli</label><select id="es3" name="parent_id"><option value="">Veli yok</option>${parents.map(p => `<option value="${p.id}" ${p.id === st.parent_id ? 'selected' : ''}>${esc(p.name)} · ${ph(p.phone)}</option>`).join('')}</select></div></div>
     <fieldset><legend>Branşlar</legend><div class="checks">${[...new Set([...SET.branches, ...br.filter(Boolean)])].map(b => `<label><input type="checkbox" name="branch" value="${esc(b)}" ${br.includes(b) ? 'checked' : ''}> ${esc(b)}</label>`).join('')}</div></fieldset>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="active" ${st.active ? 'checked' : ''}> Aktif öğrenci (pasif öğrenci giriş yapamaz)</label>
-    <div class="row"><button class="btn">Kaydet</button><button class="btn ghost" type="button" data-act="resetPw" data-id="${st.id}">Öğrenci şifresini sıfırla</button>${s.parent ? `<button class="btn ghost" type="button" data-act="resetPw" data-id="${s.parent.id}">Veli şifresini sıfırla</button>` : ''}</div></form></div></section>` : ''}`,
+    <div class="row"><button class="btn">Kaydet</button><button class="btn ghost" type="button" data-act="resetPw" data-id="${st.id}">Öğrenci şifresini sıfırla</button>${s.parent ? `<button class="btn ghost" type="button" data-act="resetPw" data-id="${s.parent.id}">Veli şifresini sıfırla</button>` : ''}<button class="btn ghost danger" type="button" data-act="delStudent" data-id="${st.id}" data-name="${esc(st.name)}">Öğrenciyi sil</button></div></form></div></section>` : ''}`,
     dersler: `<section><h3>Dersleri ve öğretmenleri</h3>${s.classes.length ? s.classes.map(c => `<div class="row between" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${when(c)} · ${esc(c.name)} · <b>${esc(c.teacher || 'öğretmen yok')}</b>${admin ? `<br><span class="mut">${feeText(c)}</span>` : ''}</span>${admin ? `<span class="row"><button class="btn sm ghost" data-act="feeEdit" data-id="${c.id}">Ücret</button><button class="btn sm ghost" data-act="leaveClass" data-id="${c.id}" data-sid="${st.id}" data-n="${c.n}" data-name="${esc(c.name)}">Çıkar</button></span>` : ''}</div>
    ${admin ? `<form class="form" data-form="fee" data-cid="${c.id}" data-sid="${st.id}" id="fee${c.id}" hidden style="padding:10px 0;border-bottom:1px solid var(--line)">${feeFields('fe' + c.id, c)}<div class="row"><button class="btn sm">Ücreti kaydet</button></div></form>` : ''}`).join('') : `<p class="mut">Henüz bir öğretmene ve derse bağlı değil.${admin ? ' “Ders ekle” bölümünden ekleyin.' : ''}</p>`}</section>${admin ? `<section><h3>Ders ekle</h3>${admin ? `<form class="form" data-form="assign" data-sid="${st.id}" data-name="${esc(st.name)}"><div><label for="asc">Nasıl eklensin</label><select id="asc" name="cls"><option value="new">Yeni birebir ders aç (öğretmen seçerek)</option>${allCls.filter(c => !s.classes.some(x => x.id === c.id)).length ? `<optgroup label="Var olan derse / gruba ekle">${allCls.filter(c => !s.classes.some(x => x.id === c.id)).map(c => `<option value="${c.id}">${when(c)} · ${esc(c.name)} (${esc(c.teacher || '')})</option>`).join('')}</optgroup>` : ''}</select></div>
    <div id="asnew">${lessonFields('as', br.find(b => !s.classes.some(c => c.branch === b)) || br[0])}</div>${feeFields('af')}<div><button class="btn ghost">Ekle</button></div></form>` : ''}</section>` : ''}`,
-    tahsilat: admin ? `<section><h3>Taksitler</h3>${inst.length ? `<div class="scroll"><table class="stack"><thead><tr><th>No</th><th>Vade</th><th class="n">Tutar</th><th>Durum</th><th></th></tr></thead><tbody>${inst.map(i => instRow(i, true)).join('')}</tbody></table></div>` : '<p class="mut">Taksit planı yok.</p>'}</section><section><h3>Taksit planı ekle</h3><form class="form" data-form="plan" data-sid="${st.id}"><div class="f2"><div><label for="pl1">Taksit sayısı</label><input id="pl1" name="count" type="number" min="1" max="24" value="${inst.length ? 1 : 9}"></div><div><label for="pl2">Aylık taksit, indirimsiz (TL)</label><input id="pl2" name="amount" inputmode="decimal" placeholder="2750" value="${(() => { const t = s.classes.filter(c => c.fee_type === 'aylik').reduce((a, c) => a + c.fee, 0); return t ? String(t / 100).replace('.', ',') : ''; })()}" required></div><div><label for="pl3">İlk vade</label><input id="pl3" name="first_due" type="date" value="${TODAY}" required></div></div>
+    tahsilat: admin ? `<section><h3>Taksitler</h3>${inst.length ? `<div class="scroll"><table class="stack"><thead><tr><th>No</th><th>Vade</th><th class="n">Tutar</th><th>Durum</th><th></th></tr></thead><tbody>${inst.map(i => instRow(i, true)).join('')}</tbody></table></div>` : '<p class="mut">Taksit planı yok.</p>'}</section><section><h3>Taksit planı ekle</h3><form class="form" data-form="plan" data-sid="${st.id}"><div class="f2"><div><label for="pl1">Taksit sayısı</label><input id="pl1" name="count" type="number" min="1" max="24" value="${inst.length ? 1 : 9}"></div><div><label for="pl2">Aylık taksit, indirimsiz (TL)</label><input id="pl2" name="amount" inputmode="decimal" placeholder="2750" value="${(() => { const t = s.classes.filter(c => c.fee_type === 'aylik').reduce((a, c) => a + c.fee, 0); return t ? String(t / 100).replace('.', ',') : ''; })()}" required></div><div><label for="pl3">İlk vade</label><input id="pl3" name="first_due" type="date" value="${TODAY}" required></div><div><label for="pl4">Bunlardan kaçı önceden ödendi</label><input id="pl4" name="paid_count" type="number" min="0" max="24" value="0"><small class="mut">Geçmiş aylar için: ilk vadeyi eski bir tarih seçin</small></div></div>
    ${(s.discounts || []).length ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="apply" checked> İndirimleri uygula (${s.discounts.map(d => esc(d.name)).join(', ')})</label>` : ''}<button class="btn ghost">Taksit ekle</button></form></section>${discHtml(s)}` : '',
     karne: `<section><h3>Karne · ${esc(s.term)}</h3><form class="form" data-form="grade" data-sid="${st.id}"><div class="f2">${s.criteria.map((c, j) => `<div><label for="gc${j}">${esc(c)}</label><select id="gc${j}" data-c="${esc(c)}"><option value="">–</option>${[1, 2, 3, 4, 5].map(v => `<option ${myGrade?.data[c] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`).join('')}</div>
    <div><label for="gnote">Yorum</label><textarea id="gnote">${esc(myGrade?.note || '')}</textarea></div><button class="btn ghost">Karneyi kaydet</button></form>
@@ -787,6 +794,13 @@ const A = {
     try { await api('PUT', `/api/users/${b.dataset.id}`, { make_admin: true }); toast('Artık hem yönetici hem öğretmen'); route(); } catch (e) { fail(e); }
   },
   editUser: b => userDialog(b.dataset.role, b.dataset.id).catch(fail),
+  delStudent: async b => {
+    const c = await api('DELETE', `/api/users/${b.dataset.id}?dry=1`);
+    const lines = [c.attendance && `${c.attendance} yoklama kaydı`, c.installments && `${c.installments} taksit${c.paid ? ` (${c.paid} tanesi ödenmiş; tahsilat raporlarından da düşer)` : ''}`, c.homework && `${c.homework} ödev`, c.closed && `yalnız bu öğrencinin olduğu ${c.closed} ders kapanır`, c.parent && `başka çocuğu olmadığı için veli hesabı (${c.parent}) da silinir`].filter(Boolean);
+    if (!confirm(`“${b.dataset.name}” kalıcı olarak silinsin mi?\n\n${lines.length ? 'Birlikte silinecekler:\n• ' + lines.join('\n• ') + '\n\n' : ''}Bu işlem geri alınamaz. Öğrenci yalnız ayrıldıysa silmek yerine “Aktif öğrenci” işaretini kaldırıp pasif yapabilirsiniz; geçmişi korunur.`)) return;
+    await api('DELETE', `/api/users/${b.dataset.id}`);
+    toast(`${b.dataset.name} silindi`); closeModal(); route();
+  },
   resetPw: async b => {
     try {
       const r = await api('POST', `/api/users/${b.dataset.id}/reset`), u = r.user;
@@ -876,12 +890,13 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && !P) 
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal').classList.contains('on')) closeModal(); });
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.id === 'sq') { stuQ = t.value.toLocaleLowerCase('tr').trim(); document.querySelectorAll('#stuRows tr').forEach(r => { r.hidden = !r.dataset.s.includes(stuQ); }); }
+  if (t.id === 'sq') { stuQ = t.value.toLocaleLowerCase('tr').trim(); filterStu(); }
   if (t.id === 'lq') { LQ = t.value; filterBooks(); }
   if (t.id === 'bk1' && $('#bulkOut')?.innerHTML) $('#bulkOut').innerHTML = '<p class="mut">Liste değişti; kaydetmeden önce yeniden önizleyin.</p>';
   if (t.id === 'cq') { const v = t.value.toLocaleLowerCase('tr').trim(); document.querySelectorAll('#cstu label').forEach(l => { l.hidden = !l.dataset.s.includes(v); }); }
 });
 document.addEventListener('change', async e => {
+  if (e.target.id === 'stf') { stuT = e.target.value; filterStu(); return; }
   const t = e.target;
   if (t.id === 'yd') { LS.date = t.value || TODAY; route(); }
   if (t.dataset.lbranch !== undefined) t.form.querySelector('[name=lteacher]').innerHTML = teacherOpts(t.value);
@@ -972,7 +987,7 @@ const FORMS = {
     const r = await api('POST', '/api/users', { role, name: d.name, phone: d.phone, branch: d.branch, ...teaches });
     showCreds(`${ROLE_TR[role]} eklendi`, [{ label: r.user.name, login: ph(r.user.phone), password: r.password }], r.user);
   },
-  async plan(f, d) { await api('POST', '/api/installments/plan', { student_id: +f.dataset.sid, count: +d.count, amount: d.amount, first_due: d.first_due, apply_discounts: !f.querySelector('[name=apply]') || d.apply === 'on' }); toast('Taksitler eklendi'); refresh(); },
+  async plan(f, d) { await api('POST', '/api/installments/plan', { student_id: +f.dataset.sid, count: +d.count, amount: d.amount, first_due: d.first_due, paid_count: +d.paid_count || 0, apply_discounts: !f.querySelector('[name=apply]') || d.apply === 'on' }); toast('Taksitler eklendi'); refresh(); },
   async assign(f, d) {
     const sid = +f.dataset.sid;
     if (d.cls === 'new') { if (!d.lteacher) throw new Error('Öğretmen seçin.'); await newLesson(d, sid, f.dataset.name); }
