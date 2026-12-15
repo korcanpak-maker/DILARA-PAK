@@ -59,6 +59,7 @@ create table if not exists messages(id integer primary key, user_id integer, pho
 create table if not exists teacher_rates(teacher_id integer not null, student_id integer not null, percent real not null, primary key(teacher_id, student_id));
 create table if not exists deductions(id integer primary key, teacher_id integer not null, month text not null, label text not null, amount integer not null, created_at text not null default (datetime('now')));
 create table if not exists payouts(teacher_id integer not null, month text not null, gross integer not null, deductions integer not null, net integer not null, paid_on text not null, primary key(teacher_id, month));
+create table if not exists lesson_counts(class_id integer not null, student_id integer not null, month text not null, n integer not null, primary key(class_id, student_id, month));
 create table if not exists student_discounts(id integer primary key, student_id integer not null, name text not null, kind text not null check(kind in ('percent','amount')), value real not null);
 create index if not exists i_inst_student on installments(student_id);
 create index if not exists i_prac_student on practice(student_id, date);
@@ -91,6 +92,9 @@ export function openDb(dir) {
   // eski veritabanlarına yeni sütunlar
   const cols = t => db.prepare(`pragma table_info(${t})`).all().map(c => c.name);
   if (!cols('users').includes('default_rate')) db.exec('alter table users add column default_rate real not null default 0');
+  // öğretmen ödeme şekli: yüzdeli ya da saatlik; ders sayısı yoklamadan ya da elle
+  if (!cols('users').includes('pay_type')) db.exec(`alter table users add column pay_type text not null default 'yuzde';
+    alter table users add column hourly integer not null default 0; alter table users add column lesson_src text not null default 'yoklama'`);
   if (!cols('installments').includes('gross')) db.exec('alter table installments add column gross integer; alter table installments add column discount integer not null default 0; update installments set gross = amount');
   if (!cols('class_students').includes('fee_type')) db.exec(`alter table class_students add column fee_type text not null default 'aylik';
     alter table class_students add column fee integer not null default 0; alter table class_students add column lessons integer;
