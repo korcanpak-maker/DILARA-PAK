@@ -120,7 +120,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       criteria: criteriaFor(s.branch, set), term: set.term,
     };
     if (money) { out.installments = q('select i.*, c.name class_name from installments i left join classes c on c.id = i.class_id where i.student_id = ? order by i.due', sid); out.discounts = q('select * from student_discounts where student_id = ? order by id', sid); }
-    if (!money) for (const c of out.classes) { delete c.fee; delete c.prepaid_paid; delete c.prepaid_due; }
+    // öğretmen ve öğrenci ücret, ödeme tarihi ve tutarı görmez; yalnız yapılan/kalan ders sayısı gider
+    if (!money) for (const c of out.classes) { delete c.fee; delete c.prepaid_paid; delete c.prepaid_due; if (c.cycle) c.cycle = { used: c.cycle.used, paid_lessons: c.cycle.paid_lessons, left: c.cycle.left }; }
     if (admin) out.info = infoOf(sid);
     return out;
   }
@@ -201,7 +202,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   });
   route('GET', '/api/me', ANY, ({ user }) => {
     const s = settings();
-    return { user: pub(user), settings: { school: s.school, branches: s.branches, criteria: s.criteria, term: s.term, payment_info: s.payment_info, discount_types: s.discount_types, logo_v: s.logo_v, ...(user.role === 'admin' ? { kdv_rate: num(s.kdv_rate) || 0 } : {}) }, today: today() };
+    return { user: pub(user), settings: { school: s.school, branches: s.branches, criteria: s.criteria, term: s.term, logo_v: s.logo_v, ...(['admin', 'parent'].includes(user.role) ? { payment_info: s.payment_info } : {}), ...(user.role === 'admin' ? { discount_types: s.discount_types, kdv_rate: num(s.kdv_rate) || 0 } : {}) }, today: today() };
   });
   route('POST', '/api/me/password', ANY, async ({ user, body, req }) => {
     if (!(await checkPass(body.old, user.pass))) throw bad('Mevcut şifre hatalı.');
@@ -1152,7 +1153,9 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   }
   function mediaFile(req, res, user, id) {
     const m = q1('select * from media where id = ?', id); if (!m) throw notFound();
-    if (m.student_id && !(STAFF.includes(user.role) || canSee(user, m.student_id))) throw deny();
+    // öğrenciye ait resim: yönetici, yükleyen, öğrenciyi görebilen ya da o öğrenciye ödev vermiş öğretmen açar
+    if (m.student_id && !(user.role === 'admin' || m.by_id === user.id || canSee(user, m.student_id)
+      || (user.role === 'teacher' && q1('select 1 from homework h join homework_students hs on hs.hw_id = h.id where h.teacher_id = ? and hs.student_id = ? limit 1', user.id, m.student_id)))) throw deny();
     const path = join(media, m.key); if (!existsSync(path)) throw notFound();
     const size = statSync(path).size, hd = { 'Content-Type': m.mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox' };
     const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
