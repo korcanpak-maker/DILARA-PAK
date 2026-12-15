@@ -560,3 +560,27 @@ test('hem yönetici hem öğretmen: ders verir, kendi yoklamasını alır; öğr
   assert.equal((await admin('POST', '/api/classes', { name: 'X', branch: 'Keman', teacher_id: plain, day, time: '19:00', student_ids: [] })).status, 200);
   assert.equal((await admin('PUT', `/api/users/${t.user.id}`, { teaches: false })).status, 400, 'dersi varken kaldırılamaz');
 });
+
+test('toplu öğrenci ekleme: önizleme, kardeşler tek veli, hatalı satır atlanır, tekrar eklenmez', async () => {
+  const text = 'Ece Bulk ; Ayşe Bulk ; 0533 700 00 01 ; piyano\nCan Bulk ; Ayşe Bulk ; 5337000001 ; Resim, Keman\n# açıklama satırı\nHatalı Bulk ; X ; 123 ; Piyano\nDeniz Bulk\tMert Bulk\t5337000002\t\t5337000003';
+  const dry = await admin('POST', '/api/students/bulk', { text, dry: true });
+  assert.equal(dry.status, 200);
+  assert.deepEqual(dry.data.summary, { ekle: 3, atla: 0, hata: 1 });
+  assert.equal(dry.data.rows[0].branch, 'Piyano');
+  assert.match(dry.data.rows[1].parent, /kardeş/);
+  assert.equal((await admin('GET', '/api/users?role=parent')).data.filter(p => p.phone === '5337000001').length, 0, 'önizleme kayıt yapmaz');
+  const save = await admin('POST', '/api/students/bulk', { text, dry: false });
+  assert.equal(save.status, 200);
+  assert.equal(save.data.families.length, 2);
+  const ayse = save.data.families.find(f => f.parent.phone === '5337000001');
+  assert.ok(ayse.password);
+  assert.deepEqual(ayse.students.map(s => s.name), ['Ece Bulk', 'Can Bulk']);
+  assert.match(ayse.students[0].code, /^DP\d+$/);
+  const stu = (await admin('GET', '/api/users?role=student')).data;
+  assert.equal(stu.find(s => s.name === 'Deniz Bulk').phone, '5337000003');
+  assert.equal(stu.find(s => s.name === 'Ece Bulk').parent_name, 'Ayşe Bulk');
+  const again = await admin('POST', '/api/students/bulk', { text: 'Ece Bulk ; Ayşe Bulk ; 5337000001 ; Piyano\nYeni Kardeş ; Ayşe ; 5337000001', dry: true });
+  assert.deepEqual(again.data.summary, { ekle: 1, atla: 1, hata: 0 });
+  assert.match(again.data.rows[1].parent, /kayıtlı veli/);
+  assert.equal((await teacher('POST', '/api/students/bulk', { text: 'A ; B ; 5337000009' })).status, 403);
+});

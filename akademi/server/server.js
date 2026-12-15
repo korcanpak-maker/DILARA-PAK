@@ -286,6 +286,72 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const st = createUser({ role, name: body.name, phone: body.phone, branch: body.branch, parent_id: parentId });
     return { ...st, parent };
   }));
+  // toplu öğrenci ekleme: her satır "Öğrenci adı ; Veli adı ; Veli telefonu ; Branş ; Öğrenci telefonu" (noktalı virgül ya da sekme)
+  // dry: true yalnız önizleme döner; kaydederken hatalı satırlar atlanır, gerisi tek işlemde eklenir
+  const lowTR = s => String(s).toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
+  function bulkPlan(text) {
+    const s = settings(), brs = s.branches;
+    const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+    if (!lines.length) throw bad('Her satıra bir öğrenci yazın.');
+    if (lines.length > 300) throw bad('Bir seferde en çok 300 öğrenci eklenebilir.');
+    const famNew = new Map(), seenStu = new Set(), seenPh = new Map();
+    return lines.map((line, i) => {
+      const c = line.split(/\t|;/).map(x => x.trim());
+      const r = { line: i + 1, name: str(c[0], 80), parent_name: str(c[1], 80), parent_phone: c[2] || '', branch: '', phone: c[4] || '', errors: [], warns: [] };
+      const err = m => r.errors.push(m), warn = m => r.warns.push(m);
+      if (!r.name) err('Öğrenci adı yok.');
+      // branşlar: virgülle birden çok; ayarlardaki adla eşleşir
+      const want = String(c[3] || '').split(/,|\//).map(x => x.trim()).filter(Boolean);
+      r.branch = want.map(b => { const m = brs.find(x => lowTR(x) === lowTR(b)); if (!m) warn(`“${b}” branş listesinde yok; yine de yazılır.`); return m || str(b, 40); }).join(', ').slice(0, 120);
+      const pph = normPhone(r.parent_phone);
+      if (!r.parent_phone) err('Veli telefonu yok.');
+      else if (!pph) err(`Veli telefonu “${r.parent_phone}” geçersiz (5xx xxx xx xx olmalı).`);
+      else {
+        r.parent_phone = pph;
+        const ex = q1('select id, name, role from users where phone = ?', pph);
+        if (ex && ex.role !== 'parent') err(`Veli telefonu zaten “${ex.name}” (${ROLE_TR[ex.role]}) hesabında kayıtlı.`);
+        else if (ex) { r.parent_id = ex.id; r.parent = `kayıtlı veli: ${ex.name}`; if (r.parent_name && lowTR(r.parent_name) !== lowTR(ex.name)) warn(`Bu numara “${ex.name}” adıyla kayıtlı; o veliye bağlanır.`); }
+        else if (famNew.has(pph)) r.parent = `yeni veli: ${famNew.get(pph)} (kardeş)`;
+        else { if (!r.parent_name) r.parent_name = 'Veli'; famNew.set(pph, r.parent_name); r.parent = `yeni veli: ${r.parent_name}`; r.new_parent = true; }
+      }
+      if (r.phone) {
+        const sp = normPhone(r.phone);
+        if (!sp) err(`Öğrenci telefonu “${r.phone}” geçersiz.`);
+        else if (sp === pph) { r.phone = ''; warn('Öğrenci telefonu velininkiyle aynı; boş bırakıldı.'); }
+        else { r.phone = sp; const o = q1('select name, role from users where phone = ?', sp); if (o) err(`Öğrenci telefonu zaten “${o.name}” (${ROLE_TR[o.role]}) hesabında kayıtlı.`); else if (seenPh.has(sp)) err(`Öğrenci telefonu ${seenPh.get(sp)}. satırda da var.`); else seenPh.set(sp, r.line); }
+      }
+      if (r.name && pph) {
+        const key = lowTR(r.name) + '|' + pph;
+        if (seenStu.has(key)) { r.skip = 'Listede iki kez yazılmış.'; }
+        else if (r.parent_id && q('select name from users where role = ? and parent_id = ?', 'student', r.parent_id).some(x => lowTR(x.name) === lowTR(r.name))) r.skip = 'Bu öğrenci zaten kayıtlı.';
+        seenStu.add(key);
+      }
+      if (!r.skip && r.name && q('select name from users where role = ?', 'student').some(x => lowTR(x.name) === lowTR(r.name)) && !r.errors.length) warn('Aynı adda bir öğrenci daha var; farklı kişiyse sorun değil.');
+      r.status = r.errors.length ? 'hata' : r.skip ? 'atla' : 'ekle';
+      return r;
+    });
+  }
+  route('POST', '/api/students/bulk', ['admin'], ({ body }) => {
+    const plan = bulkPlan(body.text);
+    const count = st => plan.filter(r => r.status === st).length;
+    const summary = { ekle: count('ekle'), atla: count('atla'), hata: count('hata') };
+    if (body.dry !== false) return { rows: plan, summary };
+    if (!summary.ekle) throw bad('Eklenecek öğrenci yok.');
+    return tx(db, () => {
+      const fams = new Map();
+      for (const r of plan.filter(r => r.status === 'ekle')) {
+        let f = fams.get(r.parent_phone);
+        if (!f) {
+          if (r.parent_id) { const p = getUser(r.parent_id); f = { parent: pub(p), password: null, students: [] }; }
+          else { const p = createUser({ role: 'parent', name: r.parent_name, phone: r.parent_phone }); f = { parent: p.user, password: p.password, students: [] }; }
+          fams.set(r.parent_phone, f);
+        }
+        const st = createUser({ role: 'student', name: r.name, phone: r.phone, branch: r.branch, parent_id: f.parent.id });
+        f.students.push({ ...st.user, password: st.password });
+      }
+      return { summary, families: [...fams.values()] };
+    });
+  });
   route('PUT', '/api/users/:id', ['admin'], ({ params, body, user }) => {
     const u = getUser(int(params.id)); if (!u) throw notFound();
     const name = body.name !== undefined ? str(body.name, 80) : u.name;
