@@ -234,8 +234,9 @@ function feeFields(p, c = {}) {
    <fieldset data-ft="dongu" ${sh('dongu')} style="margin:8px 0"><legend>${edit && ft === 'dongu' ? 'Geçmiş ödeme ekle (alınanlar kayıtlı)' : 'Alınan ödemeler (eski ödemeler dahil)'}</legend>
     <div class="payrows">${edit ? '' : payRow()}</div>
     <button type="button" class="btn sm ghost" data-act="payRow">+ Ödeme ekle</button>
-    <div class="f2" style="margin-top:8px"><div><label for="${p}fr">Bu ödemelerden kalan ders</label><input id="${p}fr" name="remaining" type="number" min="0" max="500" placeholder="${edit ? 'değişmesin' : 'hepsi kaldı'}" data-fprev></div><p class="mut remtxt" style="margin:26px 0 0"></p></div>
-    <small class="mut">Her ödeme bir pakettir. Yapılmış dersler ödeme tarihinden itibaren ders günlerine “geldi” olarak işlenir ve hocaya o dönemde ödenir. Ödenen dersler bitince sıradaki ödeme, yeni paketin ilk dersinin tarihine kendiliğinden yazılır; her pakette tekrarlanır.</small>
+    <div class="f2" style="margin-top:8px"><div><label for="${p}fr">Bu ödemelerden kalan ders</label><input id="${p}fr" name="remaining" type="number" min="0" max="500" placeholder="${edit ? 'değişmesin' : 'hepsi kaldı'}" data-fprev></div><p class="mut remtxt" style="margin:26px 0 0"></p>
+     <div><label for="${p}ftp">Bunlardan hocaya ödenmiş ders</label><input id="${p}ftp" name="teacher_paid" type="number" min="0" max="500" placeholder="${edit ? 'değişmesin' : '0'}"><small class="mut">Hocaya daha önce parası verilmiş dersler bir daha hesaba girmez. Ders sayısı elle giriliyorsa geçmiş ayları girmeyin; bu dönemin ders sayısını yazmanız yeter.</small></div></div>
+    <small class="mut">Her ödeme bir pakettir; kartla alınan fazla tutar hocanın payına girmez. Yapılmış dersler ödeme tarihinden itibaren ders günlerine “geldi” olarak işlenir ve hocaya o dönemde ödenir. Ödenen dersler bitince sıradaki ödeme, yeni paketin ilk dersinin tarihine kendiliğinden yazılır; her pakette tekrarlanır.</small>
    </fieldset>
    ${edit && ft !== 'aylik' && ft !== 'dongu' ? `<label class="row" style="font-weight:600;gap:8px;margin:6px 0"><input type="checkbox" name="renew" data-renew> Yeni paket başlat (önceki bitti, yeni ödeme alındı)</label>` : ''}
    <p class="mut feeprev" style="margin:6px 0"></p>
@@ -253,7 +254,7 @@ const payRows = f => [...f.querySelectorAll('.payrow')].map(r => ({ date: r.quer
 const feeBody = d => {
   // ödeme girildiyse kaç dersin kaldığı mutlaka sorulur: boş bırakılınca dersler yapılmamış sayılıp sıradaki ödeme ileri kayıyordu
   if (d.fee_type === 'dongu' && (d._payments || []).length && (d.remaining ?? '') === '') throw new Error('“Bu ödemelerden kalan ders” kutusunu doldurun (ödenen derslerin hepsi yapıldıysa 0 yazın).');
-  if (d.fee_type === 'dongu') return { fee_type: 'dongu', fee: d.fee, lessons: d.lessons, start: d.start, payments: d._payments || [], remaining: d.remaining ?? '' };
+  if (d.fee_type === 'dongu') return { fee_type: 'dongu', fee: d.fee, lessons: d.lessons, start: d.start, payments: d._payments || [], remaining: d.remaining ?? '', teacher_paid: d.teacher_paid ?? '' };
   const pay = d.fee_type === 'aylik' ? 'none' : d.pay;
   const inst = { none: [0, 0], odendi: [1, 1], odenmedi: [1, 0], taksit: [+d.installments || 1, +d.paid_parts || 0] }[pay] || [0, 0];
   return { fee_type: d.fee_type, fee: d.fee, lessons: d.lessons, months: d.months, start: d.start, installments: inst[0], paid_parts: inst[1], paid_on: pay === 'odendi' ? d.paid_on : undefined, method: d.method,

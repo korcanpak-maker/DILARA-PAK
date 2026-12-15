@@ -520,6 +520,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     pays.sort((a, b) => a.date < b.date ? -1 : 1);
     const remaining = body.remaining === '' || body.remaining == null ? null : int(body.remaining);
     if (remaining !== null && !(remaining >= 0)) throw bad('Kalan ders sayısı geçersiz.');
+    const tPaid = body.teacher_paid === '' || body.teacher_paid == null ? null : int(body.teacher_paid);
+    if (tPaid !== null && !(tPaid >= 0 && tPaid <= 500)) throw bad('Hocaya ödenmiş ders sayısı geçersiz.');
     const old = q1('select * from class_students where class_id = ? and student_id = ?', cid, sid), conv = old.fee_type !== 'dongu';
     let start = isDate(body.start) ? body.start : conv ? today() : old.start || today();
     if (pays.length && pays[0].date < start) start = pays[0].date;
@@ -530,7 +532,9 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       // ücret ya da ders sayısı değiştiyse henüz ödenmemiş planlı ödemeler yeni fiyattan yeniden oluşur
       run('delete from installments where class_id = ? and student_id = ? and paid_on is null and lessons is not null', cid, sid);
       let no = q1('select coalesce(max(no), 0) m from installments where student_id = ?', sid).m;
-      for (const p of pays) run('insert into installments(student_id, no, amount, gross, discount, due, class_id, paid_on, method, lessons) values (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)', sid, ++no, p.amount, p.amount, p.date, cid, p.date, p.method, n);
+      // liste fiyatı (gross) paket ücretidir: kartla alınan fazla tutar hocanın payına girmez, eksik ödeme ise girmez
+      for (const p of pays) run('insert into installments(student_id, no, amount, gross, discount, due, class_id, paid_on, method, lessons) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', sid, ++no, p.amount, fee, Math.max(0, fee - p.amount), p.date, cid, p.date, p.method, n);
+      if (tPaid !== null) run('update class_students set t_paid = ?, t_cut = ? where class_id = ? and student_id = ?', tPaid, tPaid ? periodOf(today()) : null, cid, sid);
       if (remaining !== null) {
         const cs = q1('select * from class_students where class_id = ? and student_id = ?', cid, sid), cy = cycleOf(cs);
         let need = Math.max(0, cy.covered - remaining) - cy.used;
@@ -682,7 +686,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const due = body.due !== undefined ? (isDate(body.due) ? body.due : (() => { throw bad('Vade geçersiz.'); })()) : i.due;
     const amount = body.amount !== undefined ? kurus(body.amount) : i.amount;
     run('update installments set paid_on = ?, method = ?, due = ?, amount = ?, note = ? where id = ?', paid_on, paid_on ? str(body.method ?? i.method ?? 'Nakit', 30) : null, due, amount, body.note !== undefined ? str(body.note) : i.note, i.id);
-    if (body.amount !== undefined) run('update installments set gross = ?, discount = 0 where id = ?', amount, i.id);
+    if (body.amount !== undefined) { if (i.lessons) run('update installments set discount = ? where id = ?', Math.max(0, (i.gross || amount) - amount), i.id); else run('update installments set gross = ?, discount = 0 where id = ?', amount, i.id); }
     return q1('select * from installments where id = ?', i.id);
   });
   route('DELETE', '/api/installments/:id', ['admin'], ({ params }) => { run('delete from installments where id = ? and paid_on is null', int(params.id)); return { ok: true }; });
@@ -776,6 +780,9 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       for (const r of cy.ranges) if (!r.paid_on) { const due = lessonDate(cy, r.s, fut); if (due && due !== r.due) run('update installments set due = ? where id = ?', due, r.id); }
     });
   }
+  // önceki sürüm eski ödemelerin liste fiyatını ödenen tutar yapıyordu: kartla alınan fazla, paket ücretine indirilir (bir kez etkili)
+  run(`update installments set gross = (select cs.fee from class_students cs where cs.class_id = installments.class_id and cs.student_id = installments.student_id)
+    where lessons is not null and gross = amount and amount > (select cs.fee from class_students cs where cs.class_id = installments.class_id and cs.student_id = installments.student_id and cs.fee_type = 'dongu' and cs.fee > 0)`);
   let plansAt = 0;
   function plansTick(force) {
     if (!force && Date.now() - plansAt < 60e3) return; plansAt = Date.now();
@@ -812,8 +819,12 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const from = e.start || '';
     if (e.fee_type === 'dongu') {
       // her ödeme kendi derslerini kapsar; hocanın payı ödenmiş paketlerin yapılan dersleri kadardır
-      const { ranges } = cycleOf(e), k = d => (e.done_before || 0) + (src === 'manuel' ? manCnt(e.class_id, e.student_id, from ? periodOf(from) : '', periodOf(d)) : attCnt(e, from, d));
-      const earned = d => { const kd = k(d); return ranges.reduce((a, r) => r.paid_on && r.paid_on < d ? a + r.amount * Math.min(r.c, Math.max(0, kd - r.s)) / r.c : a, 0); };
+      // ilk t_paid ders hocaya sistemden önce ödendi: hakedişe girmez. Elle sayımda o derslerin ayları girilmez; sayım kayıt dönemiyle başlar.
+      // Hocanın payı ders ücretinden: kartla alınan fazla (tutar > liste fiyatı) sayılmaz
+      const tp = e.t_paid || 0, { ranges } = cycleOf(e);
+      const k = d => src === 'manuel' ? (tp && e.t_cut ? tp + manCnt(e.class_id, e.student_id, e.t_cut, periodOf(d)) : (e.done_before || 0) + manCnt(e.class_id, e.student_id, from ? periodOf(from) : '', periodOf(d)))
+        : (e.done_before || 0) + attCnt(e, from, d);
+      const earned = d => { const kd = k(d); return ranges.reduce((a, r) => r.paid_on && r.paid_on < d ? a + Math.min(r.amount, r.gross || r.amount) * Math.max(0, Math.min(kd, r.s + r.c) - Math.max(tp, r.s)) / r.c : a, 0); };
       return { collected: Math.round(earned(me)) - Math.round(earned(ms)), detail: `${k(me) - k(ms)} ders · her ${e.lessons} derste bir ödeme ${k(me) > k(ms) ? ` (öğrencinin ${k(ms) + 1}–${k(me)}. dersleri)` : ''}` };
     }
     if (e.fee_type === 'paket') {
