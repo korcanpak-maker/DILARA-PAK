@@ -512,7 +512,12 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   const paidMonth = (tid, m) => { if (q1('select 1 from payouts where teacher_id = ? and month = ?', tid, m)) throw bad('Bu ay ödendi olarak işaretli; değiştirmek için önce “Geri al” deyin.'); };
   // öğretmenin o ay hesabına esas tutar (collected): aylıkta tahsilat derslere ücret oranında bölünür,
   // pakette ödenen tutar ders başına bölünüp o ay yapılan derslerle, yıllıkta aylara eşit bölünerek hesaplanır
-  function monthBase(e, month) {
+  // ders sayısı: yoklamadan (geldi, geç kaldı, mazeretsiz gelmedi) ya da öğretmen ayarı "elle" ise girilen sayılardan
+  const attCnt = (e, from, d) => q1(`select count(*) c from attendance where class_id = ? and student_id = ? and status in ('G', 'Y', 'X') and date >= ? and date < ?`, e.class_id, e.student_id, from, d).c;
+  const manCnt = (cid, sid, fromMonth, toMonth) => q1('select coalesce(sum(n), 0) c from lesson_counts where class_id = ? and student_id = ? and month >= ? and month < ?', cid, sid, fromMonth, toMonth).c;
+  const lessonsIn = (e, month, src) => src === 'manuel' ? (q1('select n from lesson_counts where class_id = ? and student_id = ? and month = ?', e.class_id, e.student_id, month)?.n ?? null)
+    : attCnt(e, month + '-01', addMonths(month + '-01', 1));
+  function monthBase(e, month, src = 'yoklama') {
     if (e.fee_type === 'aylik') {
       const got = q1('select coalesce(sum(amount), 0) s from installments where student_id = ? and class_id is null and paid_on like ?', e.student_id, month + '%').s;
       const all = q(`select cs.fee from class_students cs join classes c on c.id = cs.class_id where cs.student_id = ? and c.active = 1 and cs.fee_type = 'aylik'`, e.student_id);
@@ -528,7 +533,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (!pEnd) return { collected: 0, detail: 'peşin ödeme henüz alınmadı' };
     const from = e.start || '';
     if (e.fee_type === 'paket') {
-      const n = Math.max(1, e.lessons || 1), cnt = d => Math.min(n, q1(`select count(*) c from attendance where class_id = ? and student_id = ? and status in ('G', 'Y', 'X') and date >= ? and date < ?`, e.class_id, e.student_id, from, d).c);
+      const n = Math.max(1, e.lessons || 1), cnt = d => Math.min(n, src === 'manuel' ? manCnt(e.class_id, e.student_id, from.slice(0, 7), d.slice(0, 7)) : attCnt(e, from, d));
       const before = cnt(ms), upto = cnt(me);
       return { collected: Math.round(pEnd * upto / n) - Math.round(paidBy(ms) * before / n), detail: `${upto - before} ders · toplam ${upto}/${n}` };
     }
@@ -539,30 +544,63 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const collected = Math.round(pEnd * fr(idx + 1)) - Math.round(paidBy(ms) * fr(idx));
     return { collected, detail: idx < m ? `${idx + 1}. ay / ${m}` : 'dönem bitti · sonradan gelen ödeme' };
   }
+  // yüzdeli: öğrenciden alınan tutardan önce fatura (KDV) gideri düşülür, kalanın yüzdesi öğretmenin payıdır.
+  // saatlik: her dersin (grup dersi bir kez sayılır) süresi × saat ücreti; öğrencinin ödemesinden bağımsızdır.
+  const kdvOf = (amount, rate) => rate > 0 ? Math.round(amount * rate / (100 + rate)) : 0; // tutarın içindeki KDV
   function payroll(month) {
+    const kdv = num(settings().kdv_rate) || 0;
     return q(`select * from users where role = 'teacher' order by name`).map(t => {
+      const src = t.lesson_src === 'manuel' ? 'manuel' : 'yoklama', type = t.pay_type === 'saatlik' ? 'saatlik' : 'yuzde';
       const rates = Object.fromEntries(q('select student_id, percent from teacher_rates where teacher_id = ?', t.id).map(r => [r.student_id, r.percent]));
-      const rows = q(`select u.id, u.name, c.id class_id, c.name class_name, cs.* from class_students cs join classes c on c.id = cs.class_id join users u on u.id = cs.student_id
-        where c.teacher_id = ? and c.active = 1 order by u.name, c.name`, t.id).map(e => {
-        const rate = rates[e.id] ?? t.default_rate, b = monthBase(e, month);
-        return { student_id: e.id, name: e.name, class_id: e.class_id, class_name: e.class_name, fee_type: e.fee_type, fee: e.fee, rate, custom: e.id in rates, ...b, share: Math.round(b.collected * rate / 100) };
+      const ens = q(`select u.id, u.name, c.id class_id, c.name class_name, c.minutes, cs.* from class_students cs join classes c on c.id = cs.class_id join users u on u.id = cs.student_id
+        where c.teacher_id = ? and c.active = 1 order by u.name, c.name`, t.id);
+      let rows;
+      if (type === 'yuzde') rows = ens.map(e => {
+        const rate = rates[e.id] ?? t.default_rate, b = monthBase(e, month, src), tax = kdvOf(Math.max(0, b.collected), kdv), net = b.collected - tax;
+        return { student_id: e.id, name: e.name, class_id: e.class_id, class_name: e.class_name, fee_type: e.fee_type, fee: e.fee, rate, custom: e.id in rates,
+          lessons: lessonsIn(e, month, src), ...b, kdv: tax, base: net, share: Math.round(net * rate / 100) };
       });
+      else {
+        // saatlik: satırlar ders (sınıf) başına; grup dersinde ders bir kez ödenir
+        const cls = [...new Map(ens.map(e => [e.class_id, e])).values()];
+        rows = cls.map(c => {
+          const names = ens.filter(e => e.class_id === c.class_id).map(e => e.name);
+          const n = src === 'manuel' ? (q1('select n from lesson_counts where class_id = ? and student_id = 0 and month = ?', c.class_id, month)?.n ?? null)
+            : q1(`select count(distinct date) c from attendance where class_id = ? and status in ('G', 'Y', 'X') and date like ?`, c.class_id, month + '%').c;
+          const hours = (n || 0) * c.minutes / 60;
+          return { student_id: 0, name: names.join(', '), class_id: c.class_id, class_name: c.class_name, minutes: c.minutes, lessons: n, hours, share: Math.round(hours * t.hourly) };
+        });
+      }
       const gross = rows.reduce((a, r) => a + r.share, 0), deductions = q('select * from deductions where teacher_id = ? and month = ? order by id', t.id, month);
       const dt = deductions.reduce((a, d) => a + d.amount, 0);
-      return { teacher_id: t.id, name: t.name, default_rate: t.default_rate, rows, gross, deductions, deduction_total: dt, net: gross - dt,
+      return { teacher_id: t.id, name: t.name, pay_type: type, default_rate: t.default_rate, hourly: t.hourly, lesson_src: src, kdv_rate: kdv, rows, gross, deductions, deduction_total: dt, net: gross - dt,
         payout: q1('select * from payouts where teacher_id = ? and month = ?', t.id, month) || null, active: !!t.active };
     }).filter(t => t.active || t.payout || t.gross || t.deductions.length);
   }
-  route('GET', '/api/payroll', ['admin'], ({ query }) => { const m = isMonth(query.month) ? query.month : today().slice(0, 7); return { month: m, teachers: payroll(m) }; });
+  route('GET', '/api/payroll', ['admin'], ({ query }) => { const m = isMonth(query.month) ? query.month : today().slice(0, 7); return { month: m, kdv_rate: num(settings().kdv_rate) || 0, teachers: payroll(m) }; });
   route('PUT', '/api/teachers/:id/rates', ['admin'], ({ params, body }) => {
     const t = getUser(int(params.id)); if (t?.role !== 'teacher') throw notFound();
     const pct = v => { const n = num(v); if (!(n >= 0 && n <= 100)) throw bad('Yüzde 0 ile 100 arasında olmalı.'); return n; };
     if (body.default_rate !== undefined) run('update users set default_rate = ? where id = ?', pct(body.default_rate), t.id);
+    if (body.pay_type !== undefined) run('update users set pay_type = ? where id = ?', body.pay_type === 'saatlik' ? 'saatlik' : 'yuzde', t.id);
+    if (body.lesson_src !== undefined) run('update users set lesson_src = ? where id = ?', body.lesson_src === 'manuel' ? 'manuel' : 'yoklama', t.id);
+    if (body.hourly !== undefined) run('update users set hourly = ? where id = ?', body.hourly === '' || body.hourly === null ? 0 : kurus(body.hourly), t.id);
     if (body.student_id !== undefined) {
       const sid = int(body.student_id);
       if (body.percent === null || body.percent === '') run('delete from teacher_rates where teacher_id = ? and student_id = ?', t.id, sid);
       else run('insert into teacher_rates values (?, ?, ?) on conflict(teacher_id, student_id) do update set percent = excluded.percent', t.id, sid, pct(body.percent));
     }
+    return { ok: true };
+  });
+  // elle girilen ders sayısı (öğretmen ayarı "elle" ise); saatlik derslerde student_id 0 = dersin kendisi
+  route('PUT', '/api/lesson-counts', ['admin'], ({ body }) => {
+    if (!isMonth(body.month)) throw bad('Ay geçersiz.');
+    const c = q1('select * from classes where id = ?', int(body.class_id)); if (!c) throw notFound();
+    const sid = int(body.student_id) || 0;
+    if (sid && !q1('select 1 from class_students where class_id = ? and student_id = ?', c.id, sid)) throw bad('Öğrenci bu derste değil.');
+    if (c.teacher_id) paidMonth(c.teacher_id, body.month);
+    if (body.n === null || body.n === '') run('delete from lesson_counts where class_id = ? and student_id = ? and month = ?', c.id, sid, body.month);
+    else { const n = int(body.n); if (!(n >= 0 && n <= 200)) throw bad('Ders sayısı 0 ile 200 arasında olmalı.'); run('insert into lesson_counts values (?, ?, ?, ?) on conflict(class_id, student_id, month) do update set n = excluded.n', c.id, sid, body.month, n); }
     return { ok: true };
   });
   route('POST', '/api/deductions', ['admin'], ({ body }) => {
@@ -1091,6 +1129,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     }
     if (body.term !== undefined) set('term', str(body.term, 60) || '1. dönem');
     if (body.payment_info !== undefined) set('payment_info', str(body.payment_info, 300));
+    if (body.kdv_rate !== undefined) { const k = num(body.kdv_rate); if (!(k >= 0 && k <= 50)) throw bad('Fatura (KDV) oranı 0 ile 50 arasında olmalı.'); set('kdv_rate', String(k)); }
     if (Array.isArray(body.branches)) set('branches', JSON.stringify(body.branches.map(b => str(b, 40)).filter(Boolean).slice(0, 40)));
     if (Array.isArray(body.discount_types)) set('discount_types', JSON.stringify(body.discount_types.slice(0, 20).filter(d => d && typeof d === 'object').map(d => ({ name: str(d.name, 60), kind: d.kind === 'amount' ? 'amount' : 'percent', value: num(d.value) }))
       .filter(d => d.name && d.value > 0 && (d.kind === 'amount' || d.value <= 100))));

@@ -477,3 +477,49 @@ test('etkinlikler: hazırlama, ödev verme, çözme, boyama resmi ve izinler', a
   assert.equal((await admin('GET', `/api/media/${pic}`)).status, 404);
   assert.equal((await teacher('DELETE', `/api/activities/${a.data.id}`)).status, 200);
 });
+
+test('öğretmen ödeme şekli: KDV düşülmüş yüzde, saatlik ve elle ders sayısı', async () => {
+  const m = today().slice(0, 7), day = new Date(today() + 'T12:00:00Z').getUTCDay() || 7;
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Oya Er', phone: '5320000080', branch: 'Gitar' })).data.user.id;
+  const sid = (await admin('POST', '/api/users', { role: 'student', name: 'Tan Pak', branch: 'Gitar', parent_name: 'Ada Pak', parent_phone: '5320000081' })).data.user.id;
+  const sid2 = (await admin('POST', '/api/users', { role: 'student', name: 'Su Pak', branch: 'Gitar', parent_name: 'Ada Pak', parent_phone: '5320000081' })).data.user.id;
+  const K = (await admin('POST', '/api/classes', { name: 'Gitar · Tan', branch: 'Gitar', teacher_id: t, day, time: '16:00', minutes: 60, student_ids: [sid] })).data.id;
+  const Gr = (await admin('POST', '/api/classes', { name: 'Gitar grup', branch: 'Gitar', teacher_id: t, day, time: '17:00', minutes: 45, student_ids: [sid, sid2] })).data.id;
+  await admin('PUT', `/api/classes/${K}/students/${sid}`, { fee_type: 'aylik', fee: 8000 });
+  await admin('PUT', `/api/classes/${Gr}/students/${sid}`, { fee_type: 'aylik', fee: 0 });
+  const plan = await admin('POST', '/api/installments/plan', { student_id: sid, count: 1, amount: 8000, first_due: today() });
+  await admin('PUT', `/api/installments/${plan.data.at(-1).id}`, { paid_on: today() });
+  const me = async () => (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(x => x.teacher_id === t);
+  // yüzdeli, %50, KDV %10 dahil: 8000 içindeki KDV 727,27 → kalan 7272,73 → pay 3636,36
+  await admin('PUT', `/api/teachers/${t}/rates`, { default_rate: 50 });
+  assert.equal((await admin('PUT', '/api/settings', { kdv_rate: 60 })).status, 400);
+  assert.equal((await admin('PUT', '/api/settings', { kdv_rate: 10 })).status, 200);
+  let r = (await me()).rows.find(x => x.class_id === K);
+  assert.deepEqual([r.collected, r.kdv, r.base, r.share], [800000, 72727, 727273, 363637]);
+  // saatlik: grup dersi bir kez sayılır; ders sayısı yoklamadan
+  await admin('PUT', `/api/teachers/${t}/rates`, { pay_type: 'saatlik', hourly: '500' });
+  await admin('POST', '/api/attendance', { class_id: K, marks: { [sid]: 'G' } });
+  await admin('POST', '/api/attendance', { class_id: Gr, marks: { [sid]: 'G', [sid2]: 'X' } });
+  let p = await me();
+  assert.equal(p.pay_type, 'saatlik');
+  assert.deepEqual(p.rows.map(x => [x.class_id, x.lessons, x.share]).sort((a, b) => a[0] - b[0]), [[K, 1, 50000], [Gr, 1, 37500]].sort((a, b) => a[0] - b[0]));
+  // elle ders sayısı
+  await admin('PUT', `/api/teachers/${t}/rates`, { lesson_src: 'manuel' });
+  assert.equal((await me()).gross, 0, 'elle girilmeyen ders 0');
+  assert.equal((await admin('PUT', '/api/lesson-counts', { month: m, class_id: K, student_id: 0, n: 4 })).status, 200);
+  assert.equal((await admin('PUT', '/api/lesson-counts', { month: m, class_id: K, student_id: sid2, n: 4 })).status, 400, 'öğrenci derste değil');
+  assert.equal((await teacher('PUT', '/api/lesson-counts', { month: m, class_id: K, student_id: 0, n: 9 })).status, 403);
+  p = await me();
+  assert.equal(p.rows.find(x => x.class_id === K).share, 200000, '4 ders × 1 saat × 500 TL');
+  // elle sayı yüzdeli pakette de kullanılır
+  await admin('PUT', `/api/teachers/${t}/rates`, { pay_type: 'yuzde' });
+  await admin('PUT', `/api/classes/${Gr}/students/${sid2}`, { fee_type: 'paket', fee: 4000, lessons: 10, start: today(), installments: 1 });
+  const pre = (await admin('GET', `/api/students/${sid2}`)).data.installments.find(i => i.class_id === Gr);
+  await admin('PUT', `/api/installments/${pre.id}`, { paid_on: today() });
+  await admin('PUT', '/api/lesson-counts', { month: m, class_id: Gr, student_id: sid2, n: 3 });
+  r = (await me()).rows.find(x => x.class_id === Gr && x.student_id === sid2);
+  assert.deepEqual([r.lessons, r.collected, r.kdv, r.share], [3, 120000, 10909, 54546]);
+  await admin('POST', '/api/payouts', { teacher_id: t, month: m });
+  assert.equal((await admin('PUT', '/api/lesson-counts', { month: m, class_id: Gr, student_id: sid2, n: 5 })).status, 400, 'ödenen ay kilitli');
+  await admin('PUT', '/api/settings', { kdv_rate: 0 });
+});

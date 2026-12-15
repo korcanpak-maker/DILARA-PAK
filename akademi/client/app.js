@@ -381,26 +381,42 @@ async function userDialog(role, id) {
 let PM = '';
 async function aHakedis() {
   PM = PM || TODAY.slice(0, 7);
-  const { month, teachers } = await api('GET', `/api/payroll?month=${PM}`);
+  const { month, teachers, kdv_rate } = await api('GET', `/api/payroll?month=${PM}`);
   const tot = k => teachers.reduce((a, t) => a + t[k], 0);
   const mName = new Date(month + '-15T12:00').toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
-  return `<div class="head"><div><h1>Öğretmen ödemeleri · ${mName}</h1><p>Aylık ödeyen öğrencide pay, o ay tahsil edilen ödemenin yüzdesidir (öğrencinin birden fazla dersi varsa ödeme ders ücretlerine göre bölünür). Paket alanda ödenen tutar ders başına bölünür ve o ay yapılan derse göre, yıllık peşin ödemede aylara eşit bölünerek hesaplanır. Oranı öğretmen için ya da tek öğrenci için değiştirebilirsiniz; kesintileri TL olarak yazın.</p></div>
-   <div style="width:min(220px,100%)"><label for="pmon">Ay</label><input id="pmon" type="month" value="${month}"></div></div>
+  return `<div class="head"><div><h1>Öğretmen ödemeleri · ${mName}</h1><p>Her öğretmen için ödeme şeklini seçin. <b>Yüzdeli</b>: öğrenciden alınan tutardan önce fatura (KDV) gideri düşülür, kalanın yüzdesi öğretmene ödenir. Aylık ödeyende o ay tahsil edilen, paket alanda ödenen tutarın o ay yapılan derslere düşen kısmı, yıllık peşinde aylık payı esas alınır. <b>Saatlik</b>: yapılan ders saati × saat ücreti. Ders sayısı yoklamadan gelir ya da elle girilir. Kesintileri TL olarak yazın.</p></div>
+   <div class="row" style="gap:10px;align-items:end"><div style="width:150px"><label for="kdv">Fatura (KDV) %</label><input id="kdv" type="number" min="0" max="50" step="1" value="${kdv_rate}"></div><div style="width:min(200px,100%)"><label for="pmon">Ay</label><input id="pmon" type="month" value="${month}"></div></div></div>
+   ${!kdv_rate && teachers.some(t => t.pay_type === 'yuzde' && t.rows.length) ? '<p class="err" style="margin:0 0 12px">Fatura (KDV) oranı girilmemiş; yüzdeli hesapta KDV düşülmüyor. Sağ üstteki kutuya muhasebecinizin söylediği oranı (ör. 10) yazın; fatura kesmiyorsanız 0 bırakın.</p>' : ''}
    <div class="kpis"><div class="kpi"><span>Öğretmen payları</span><b>${tl(tot('gross'))}</b></div><div class="kpi"><span>Kesintiler</span><b>${tl(tot('deduction_total'))}</b></div><div class="kpi"><span>Ödenecek net</span><b>${tl(tot('net'))}</b><em>${teachers.filter(t => t.payout).length} / ${teachers.length} öğretmen ödendi</em></div></div>
    <datalist id="dedTypes"><option value="SGK primi"></option><option value="Gelir vergisi"></option><option value="Damga vergisi"></option><option value="Avans"></option></datalist>
-   ${teachers.length ? `<div class="grid g2">${teachers.map(payCard).join('')}</div>` : '<div class="card"><p class="empty">Henüz öğretmen yok.</p></div>'}`;
+   ${teachers.length ? `<div class="grid">${teachers.map(payCard).join('')}</div>` : '<div class="card"><p class="empty">Henüz öğretmen yok.</p></div>'}`;
 }
 function payCard(t) {
-  const lk = !!t.payout, dis = lk ? 'disabled' : '';
-  return `<section class="card"><div class="row between"><h2 style="margin:0">${esc(t.name)}</h2><div class="row"><label for="dr${t.teacher_id}" style="margin:0">Varsayılan oran %</label><input id="dr${t.teacher_id}" class="pct" type="number" min="0" max="100" step="0.5" value="${t.default_rate}" data-rate-default="${t.teacher_id}" ${dis}></div></div>
-   ${!lk && !+t.default_rate && t.rows.length ? '<p class="err" style="margin:8px 0 0">Bu öğretmenin oranı girilmemiş (%0). Sağ üstteki “Varsayılan oran %” kutusuna anlaştığınız yüzdeyi yazın.</p>' : ''}
-   ${t.rows.length ? `<div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Öğrenci · ders</th><th class="n">Oran %</th><th class="n">Bu aya düşen</th><th class="n">Pay</th></tr></thead><tbody>${t.rows.map(r => `<tr><td>${esc(r.name)}<br><span class="mut">${esc(r.class_name)} · ${{ aylik: 'aylık', paket: 'paket', yillik: 'peşin' }[r.fee_type]} · ${esc(r.detail)}${r.custom ? ' · özel oran' : ''}</span></td><td class="n"><input class="pct" type="number" min="0" max="100" step="0.5" value="${r.rate}" data-rate-t="${t.teacher_id}" data-rate-s="${r.student_id}" aria-label="${esc(r.name)} oranı" ${dis}></td><td class="n">${tl(r.collected)}</td><td class="n">${tl(r.share)}</td></tr>`).join('')}
-   <tr><td data-l=""><b>Toplam pay</b></td><td data-l=""></td><td data-l=""></td><td class="n" data-l=""><b>${tl(t.gross)}</b></td></tr></tbody></table></div>` : '<p class="mut">Bu öğretmenin dersinde öğrenci yok.</p>'}
+  const lk = !!t.payout, dis = lk ? 'disabled' : '', id = t.teacher_id, man = t.lesson_src === 'manuel', yz = t.pay_type === 'yuzde';
+  const lc = (r, sid) => man ? `<input class="pct" type="number" min="0" max="200" step="1" value="${r.lessons ?? ''}" placeholder="–" data-lc="${r.class_id}" data-lcs="${sid}" aria-label="${esc(r.name)} ders sayısı" ${dis}>` : `${r.lessons ?? 0}`;
+  const settings = `<div class="paycfg">
+    <div><label for="pt${id}">Ödeme şekli</label><select id="pt${id}" data-pay="${id}" data-k="pay_type" ${dis}><option value="yuzde" ${yz ? 'selected' : ''}>Yüzdeli</option><option value="saatlik" ${yz ? '' : 'selected'}>Saatlik</option></select></div>
+    ${yz ? `<div><label for="dr${id}">Oran %</label><span class="row" style="gap:4px"><input id="dr${id}" class="pct" type="number" min="0" max="100" step="0.5" value="${t.default_rate}" data-rate-default="${id}" ${dis}>${[40, 50].map(v => `<button type="button" class="chip" data-act="rateQuick" data-id="${id}" data-v="${v}" aria-pressed="${+t.default_rate === v}" ${dis}>%${v}</button>`).join('')}</span></div>`
+      : `<div><label for="hr${id}">Saat ücreti (TL)</label><input id="hr${id}" inputmode="decimal" value="${t.hourly ? String(t.hourly / 100).replace('.', ',') : ''}" placeholder="ör. 500" data-pay="${id}" data-k="hourly" style="width:120px" ${dis}></div>`}
+    <div><label for="ls${id}">Ders sayısı</label><select id="ls${id}" data-pay="${id}" data-k="lesson_src" ${dis}><option value="yoklama" ${man ? '' : 'selected'}>Yoklamadan</option><option value="manuel" ${man ? 'selected' : ''}>Elle girilir</option></select></div></div>`;
+  const warn = lk || !t.rows.length ? '' : yz && !+t.default_rate ? 'Bu öğretmenin oranı girilmemiş (%0). Anlaştığınız yüzdeyi seçin ya da yazın.' : !yz && !t.hourly ? 'Saat ücreti girilmemiş. Anlaştığınız saat ücretini yazın.' : '';
+  const table = !t.rows.length ? '<p class="mut">Bu öğretmenin dersinde öğrenci yok.</p>' : yz
+    ? `<table class="stack"><thead><tr><th>Öğrenci · ders</th><th class="n">Ders</th><th class="n">Alınan</th><th class="n">KDV</th><th class="n">Oran %</th><th class="n">Pay</th></tr></thead><tbody>${t.rows.map(r => `<tr><td>${esc(r.name)}<br><span class="mut">${esc(r.class_name)} · ${{ aylik: 'aylık', paket: 'paket', yillik: 'peşin' }[r.fee_type]} · ${esc(r.detail)}${r.custom ? ' · özel oran' : ''}</span></td>
+       <td class="n" data-l="Ders">${lc(r, r.student_id)}</td><td class="n" data-l="Alınan">${tl(r.collected)}</td><td class="n" data-l="KDV">${r.kdv ? '− ' + tl(r.kdv) : '–'}</td>
+       <td class="n" data-l="Oran %"><input class="pct" type="number" min="0" max="100" step="0.5" value="${r.rate}" data-rate-t="${id}" data-rate-s="${r.student_id}" aria-label="${esc(r.name)} oranı" ${dis}></td><td class="n" data-l="Pay">${tl(r.share)}</td></tr>`).join('')}
+       <tr><td data-l=""><b>Toplam pay</b></td><td data-l=""></td><td data-l=""></td><td data-l=""></td><td data-l=""></td><td class="n" data-l=""><b>${tl(t.gross)}</b></td></tr></tbody></table>`
+    : `<table class="stack"><thead><tr><th>Ders · öğrenci</th><th class="n">Ders sayısı</th><th class="n">Süre</th><th class="n">Tutar</th></tr></thead><tbody>${t.rows.map(r => `<tr><td>${esc(r.class_name)}<br><span class="mut">${esc(r.name)}</span></td>
+       <td class="n" data-l="Ders sayısı">${lc(r, 0)}</td><td class="n" data-l="Süre">${String(+r.hours.toFixed(2)).replace('.', ',')} saat <span class="mut">(${r.minutes} dk)</span></td><td class="n" data-l="Tutar">${tl(r.share)}</td></tr>`).join('')}
+       <tr><td data-l=""><b>Toplam</b></td><td data-l=""></td><td data-l=""></td><td class="n" data-l=""><b>${tl(t.gross)}</b></td></tr></tbody></table>`;
+  return `<section class="card"><h2 style="margin:0 0 8px">${esc(t.name)}</h2>${settings}
+   ${warn ? `<p class="err" style="margin:8px 0 0">${warn}</p>` : ''}
+   ${man && t.rows.length && !lk ? '<p class="mut" style="margin:8px 0 0">Ders sayılarını bu ay için elle yazın; boş bırakılan 0 sayılır.</p>' : ''}
+   <div class="scroll" style="margin-top:10px">${table}</div>
    <h3 style="margin-top:16px">Kesintiler</h3>${t.deductions.map(d => `<div class="row between" style="padding:4px 0"><span>${esc(d.label)}</span><span class="row"><b class="nw">− ${tl(d.amount)}</b>${lk ? '' : `<button class="btn sm ghost" data-act="delDed" data-id="${d.id}" aria-label="Kesintiyi sil">Sil</button>`}</span></div>`).join('') || '<p class="mut">Kesinti yok.</p>'}
-   ${lk ? '' : `<form class="f2" data-form="ded" data-tid="${t.teacher_id}" style="margin-top:8px;align-items:end"><div><label for="dl${t.teacher_id}">Kesinti</label><input id="dl${t.teacher_id}" name="label" list="dedTypes" placeholder="SGK primi" required></div><div><label for="da${t.teacher_id}">Tutar (TL)</label><input id="da${t.teacher_id}" name="amount" inputmode="decimal" required></div><div><button class="btn ghost">Kesinti ekle</button></div></form>`}
+   ${lk ? '' : `<form class="f2" data-form="ded" data-tid="${id}" style="margin-top:8px;align-items:end"><div><label for="dl${id}">Kesinti</label><input id="dl${id}" name="label" list="dedTypes" placeholder="SGK primi" required></div><div><label for="da${id}">Tutar (TL)</label><input id="da${id}" name="amount" inputmode="decimal" required></div><div><button class="btn ghost">Kesinti ekle</button></div></form>`}
    <div class="row between" style="margin-top:14px;padding-top:12px;border-top:1.5px solid var(--line)"><div><span class="mut">Net ödenecek</span><br><b style="font-size:26px" class="nw">${tl(t.net)}</b></div>
-   ${lk ? `<div class="row"><span class="tag t-ok">${fd(t.payout.paid_on)} ödendi · ${tl(t.payout.net)}</span><button class="btn sm ghost" data-act="unpayout" data-id="${t.teacher_id}">Geri al</button></div>` : `<button class="btn" data-act="payout" data-id="${t.teacher_id}" ${t.net <= 0 ? 'disabled' : ''}>Ödendi olarak işaretle</button>`}</div>
-   ${lk && t.payout.net !== t.net ? `<p class="mut">Ödeme kaydından sonra tahsilat değişti; güncel hesap ${tl(t.net)}.</p>` : ''}</section>`;
+   ${lk ? `<div class="row"><span class="tag t-ok">${fd(t.payout.paid_on)} ödendi · ${tl(t.payout.net)}</span><button class="btn sm ghost" data-act="unpayout" data-id="${id}">Geri al</button></div>` : `<button class="btn" data-act="payout" data-id="${id}" ${t.net <= 0 ? 'disabled' : ''}>Ödendi olarak işaretle</button>`}</div>
+   ${lk && t.payout.net !== t.net ? `<p class="mut">Ödeme kaydından sonra tahsilat değişti; güncel hesap ${tl(t.net)}.</p>` : ''}${lk ? '<p class="mut" style="margin:6px 0 0">Bu ay ödendi olarak işaretli; ayarları değiştirmek için önce “Geri al” deyin.</p>' : ''}</section>`;
 }
 
 async function aMesajlar() {
@@ -782,6 +798,7 @@ const A = {
   delDisc: async b => { if (!sure(b)) return; try { await api('DELETE', `/api/discounts/${b.dataset.id}`); toast('İndirim silindi; ödenmemiş taksitlere yansıtmak için “uygula” deyin'); refresh(); } catch (e) { fail(e); } },
   applyDisc: async b => { try { const r = await api('POST', `/api/students/${b.dataset.id}/discounts/apply`); toast(`${r.updated} ödenmemiş taksit güncellendi`); refresh(); } catch (e) { fail(e); } },
   delDed: async b => { if (!sure(b)) return; try { await api('DELETE', `/api/deductions/${b.dataset.id}`); route(); } catch (e) { fail(e); } },
+  rateQuick: async b => { try { await api('PUT', `/api/teachers/${b.dataset.id}/rates`, { default_rate: b.dataset.v }); toast('Oran kaydedildi'); route(); } catch (e) { fail(e); } },
   payout: async b => { if (!sure(b)) return; try { await api('POST', '/api/payouts', { teacher_id: +b.dataset.id, month: PM }); toast('Ödeme kaydedildi'); route(); } catch (e) { fail(e); } },
   unpayout: async b => { if (!sure(b)) return; try { await api('DELETE', `/api/payouts/${b.dataset.id}/${PM}`); toast('Ödeme kaydı geri alındı'); route(); } catch (e) { fail(e); } },
 };
@@ -826,6 +843,9 @@ document.addEventListener('change', async e => {
   }
   if (t.dataset.bookfile && t.files[0]) { toast('Yükleniyor…'); try { await uploadPdf(t.dataset.bookfile, t.files[0]); toast('PDF yüklendi'); route(); } catch (err) { fail(err); } }
   if (t.id === 'pmon' && t.value) { PM = t.value; route(); }
+  if (t.id === 'kdv') { try { await api('PUT', '/api/settings', { kdv_rate: t.value || 0 }); toast('Fatura (KDV) oranı kaydedildi'); route(); } catch (err) { fail(err); } }
+  if (t.dataset.pay) { try { await api('PUT', `/api/teachers/${t.dataset.pay}/rates`, { [t.dataset.k]: t.value }); toast('Kaydedildi'); route(); } catch (err) { fail(err); } }
+  if (t.dataset.lc) { try { await api('PUT', '/api/lesson-counts', { month: PM, class_id: +t.dataset.lc, student_id: +t.dataset.lcs, n: t.value }); toast('Ders sayısı kaydedildi'); route(); } catch (err) { fail(err); } }
   if (t.dataset.rateDefault || t.dataset.rateT) {
     try {
       if (t.dataset.rateDefault) await api('PUT', `/api/teachers/${t.dataset.rateDefault}/rates`, { default_rate: t.value });
