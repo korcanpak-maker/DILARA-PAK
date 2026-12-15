@@ -249,13 +249,19 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (role === 'parent') return q(`select u.*, (select group_concat(name, ', ') from users where parent_id = u.id) children from users u where role = 'parent' order by name`).map(r => ({ ...pub(r), children: r.children }));
     return q(`select * from users where role = 'admin' order by name`).map(pub);
   });
+  // telefon başka hesapta kayıtlıysa kimde olduğunu söyle (yalnız yönetici görür): aynı kişiye ikinci hesap açılmaz
+  const ROLE_TR = { admin: 'yönetici', teacher: 'öğretmen', student: 'öğrenci', parent: 'veli' };
+  const phoneTaken = (ph, shown, exceptId = 0) => {
+    const o = q1('select name, role from users where phone = ? and id <> ?', ph, exceptId); if (!o) return;
+    throw bad(`${shown} numarası zaten “${o.name}” (${ROLE_TR[o.role]}) hesabında kayıtlı. Aynı numarayla ikinci hesap açılamaz. O kişi bu numarayla giriş yapabilir; şifresini bilmiyorsa ${{ admin: 'Öğretmenler sekmesindeki Yöneticiler bölümünden', teacher: 'Öğretmenler sekmesinden', student: 'öğrencinin sayfasından', parent: 'çocuğunun öğrenci sayfasından (Veli şifresini sıfırla)' }[o.role]} “Şifre sıfırla” deyin.`);
+  };
   function createUser({ role, name, phone, branch = '', parent_id = null }) {
     name = str(name, 80);
     if (!name) throw bad('Ad soyad gerekli.');
     let ph = null;
     if (role !== 'student') { ph = normPhone(phone); if (!ph) throw bad(`${name} için geçerli bir cep telefonu girin (5xx xxx xx xx).`); }
     else if (phone) { ph = normPhone(phone); if (!ph) throw bad('Öğrenci telefonu geçersiz.'); }
-    if (ph && q1('select 1 from users where phone = ?', ph)) throw bad(`${phone} numarası başka bir kullanıcıda kayıtlı.`);
+    if (ph) phoneTaken(ph, phone);
     const pw = tempPass();
     const id = Number(run('insert into users(role, name, phone, pass, branch, parent_id) values (?, ?, ?, ?, ?, ?)', role, name, ph, hashPass(pw), str(branch, 120), parent_id).lastInsertRowid);
     if (role === 'student') run('update users set code = ? where id = ?', 'DP' + (1000 + id), id);
@@ -270,7 +276,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       const ph = normPhone(body.parent_phone);
       if (!ph) throw bad('Veli telefonu geçersiz.');
       const ex = q1('select * from users where phone = ?', ph);
-      if (ex && ex.role !== 'parent') throw bad('Bu telefon bir veli dışında kayıtlı.');
+      if (ex && ex.role !== 'parent') throw bad(`Veli telefonu ${body.parent_phone} zaten “${ex.name}” (${ROLE_TR[ex.role]}) hesabında kayıtlı; veli için başka bir numara yazın.`);
       if (ex) parentId = ex.id;
       else { parent = createUser({ role: 'parent', name: body.parent_name || 'Veli', phone: ph }); parentId = parent.user.id; }
     }
@@ -287,7 +293,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       phone = body.phone ? normPhone(body.phone) : null;
       if (body.phone && !phone) throw bad('Telefon geçersiz.');
       if (!phone && u.role !== 'student') throw bad('Bu kullanıcı telefonla giriş yapar; telefon gerekli.');
-      if (phone && q1('select 1 from users where phone = ? and id <> ?', phone, u.id)) throw bad('Bu numara başka bir kullanıcıda kayıtlı.');
+      if (phone) phoneTaken(phone, body.phone, u.id);
     }
     const active = body.active !== undefined ? (body.active ? 1 : 0) : u.active;
     if (u.id === user.id && !active) throw bad('Kendi hesabınızı pasifleştiremezsiniz.');

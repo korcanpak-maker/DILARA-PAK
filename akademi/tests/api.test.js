@@ -523,3 +523,17 @@ test('öğretmen ödeme şekli: KDV düşülmüş yüzde, saatlik ve elle ders s
   assert.equal((await admin('PUT', '/api/lesson-counts', { month: m, class_id: Gr, student_id: sid2, n: 5 })).status, 400, 'ödenen ay kilitli');
   await admin('PUT', '/api/settings', { kdv_rate: 0 });
 });
+
+test('aynı telefon iki hesapta olamaz: hata kimde kayıtlı olduğunu söyler; ikinci yönetici eklenir', async () => {
+  const r = await admin('POST', '/api/users', { role: 'teacher', name: 'Dilara Pak', phone: '5320000090' });
+  assert.equal(r.status, 200);
+  const again = await admin('POST', '/api/users', { role: 'admin', name: 'Dilara Pak', phone: '0532 000 00 90' });
+  assert.equal(again.status, 400);
+  assert.match(again.data.error, /“Dilara Pak” \(öğretmen\) hesabında kayıtlı/);
+  const a2 = await admin('POST', '/api/users', { role: 'admin', name: 'Yeni Yönetici', phone: '5320000091' });
+  assert.equal(a2.status, 200);
+  assert.ok((await admin('GET', '/api/users?role=admin')).data.some(u => u.id === a2.data.user.id));
+  const login = await fetch(base + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-akademi': '1' }, body: JSON.stringify({ login: '0532 000 00 91', password: a2.data.password }) });
+  assert.equal(login.status, 200);
+  assert.equal((await teacher('POST', '/api/users', { role: 'admin', name: 'X', phone: '5320000092' })).status, 403);
+});

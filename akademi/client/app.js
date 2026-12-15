@@ -363,10 +363,13 @@ async function classDialog(id) {
 }
 
 async function aOgretmenler() {
-  const t = await api('GET', '/api/users?role=teacher');
+  const [t, ad] = await Promise.all([api('GET', '/api/users?role=teacher'), api('GET', '/api/users?role=admin')]);
   return `<div class="head"><div><h1>Öğretmenler</h1><p>Öğretmenler kendi derslerinin yoklamasını alır, ödev verir ve karne yazar.</p></div><button class="btn" data-act="newTeacher">Yeni öğretmen</button></div>
    <div class="card scroll">${t.length ? `<table class="stack"><thead><tr><th>Ad</th><th>Branş</th><th>Telefon</th><th class="n">Ders</th><th>Durum</th><th></th></tr></thead><tbody>${t.map(u => `<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.branch)}</td><td class="nw">${ph(u.phone)}</td><td class="n">${u.classes}</td><td>${u.active ? '<span class="tag t-ok">Aktif</span>' : '<span class="tag t-off">Pasif</span>'}</td>
-    <td><div class="row"><button class="btn sm ghost" data-act="editUser" data-id="${u.id}" data-role="teacher">Düzenle</button><button class="btn sm ghost" data-act="resetPw" data-id="${u.id}">Şifre sıfırla</button></div></td></tr>`).join('')}</tbody></table>` : '<p class="empty">Henüz öğretmen yok.</p>'}</div>`;
+    <td><div class="row"><button class="btn sm ghost" data-act="editUser" data-id="${u.id}" data-role="teacher">Düzenle</button><button class="btn sm ghost" data-act="resetPw" data-id="${u.id}">Şifre sıfırla</button></div></td></tr>`).join('')}</tbody></table>` : '<p class="empty">Henüz öğretmen yok.</p>'}</div>
+   <div class="head" style="margin-top:24px"><div><h2 style="margin:0">Yöneticiler</h2><p>Yöneticiler her şeyi görür ve yönetir. Her kişi kendi cep telefonuyla girer; bir numara yalnız bir hesapta olabilir.</p></div><button class="btn ghost" data-act="newAdmin">Yeni yönetici</button></div>
+   <div class="card scroll"><table class="stack"><thead><tr><th>Ad</th><th>Telefon</th><th>Durum</th><th></th></tr></thead><tbody>${ad.map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === ME.id ? ' <span class="mut">(siz)</span>' : ''}</td><td class="nw">${ph(u.phone)}</td><td>${u.active ? '<span class="tag t-ok">Aktif</span>' : '<span class="tag t-off">Pasif</span>'}</td>
+    <td><div class="row"><button class="btn sm ghost" data-act="editUser" data-id="${u.id}" data-role="admin">Düzenle</button>${u.id === ME.id ? '' : `<button class="btn sm ghost" data-act="resetPw" data-id="${u.id}">Şifre sıfırla</button>`}</div></td></tr>`).join('')}</tbody></table></div>`;
 }
 async function userDialog(role, id) {
   const u = id ? (await api('GET', `/api/users?role=${role}`)).find(x => x.id === +id) : { name: '', phone: '', branch: '', active: true };
@@ -725,6 +728,7 @@ const A = {
   student: b => studentDialog(b.dataset.id).catch(fail),
   newStudent: () => newStudentDialog().catch(fail),
   newTeacher: () => userDialog('teacher'),
+  newAdmin: () => userDialog('admin'),
   editUser: b => userDialog(b.dataset.role, b.dataset.id).catch(fail),
   resetPw: async b => {
     try {
