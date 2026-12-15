@@ -100,7 +100,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       .map(h => ({ id: h.id, title: h.title, type: h.type, level: h.level, deck: h.deck, target: h.target, due: h.due, teacher: h.teacher,
         done: !!h.done_at, done_at: h.done_at, file_name: h.file_name, activity_id: h.activity_id, result: h.result ? JSON.parse(h.result) : null, minutes: h.type === 'pratik' ? hwMinutes(h, sid) : undefined, piece: pieceOf(h.piece_id) }));
   }
-  function summary(sid, { money = false } = {}) {
+  function summary(sid, { money = false, admin = false } = {}) {
     const s = getUser(sid), p = s.parent_id ? getUser(s.parent_id) : null;
     const xp = xpOf(sid), days = practiceDays(sid);
     const att = q(`select a.date, a.status, c.name class from attendance a join classes c on c.id = a.class_id where a.student_id = ? order by a.date desc limit 20`, sid);
@@ -121,6 +121,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     };
     if (money) { out.installments = q('select i.*, c.name class_name from installments i left join classes c on c.id = i.class_id where i.student_id = ? order by i.due', sid); out.discounts = q('select * from student_discounts where student_id = ? order by id', sid); }
     if (!money) for (const c of out.classes) { delete c.fee; delete c.prepaid_paid; delete c.prepaid_due; }
+    if (admin) out.info = infoOf(sid);
     return out;
   }
 
@@ -244,8 +245,9 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       (select group_concat(distinct t.name) from classes c join class_students cs on cs.class_id = c.id join users t on t.id = c.teacher_id where cs.student_id = s.id and c.active = 1) teachers,
       (select coalesce(sum(amount), 0) from xp where student_id = s.id) xp,
       (select count(*) from installments where student_id = s.id and paid_on is null and due < ?) late,
-      (select group_concat(name, ', ') from student_discounts where student_id = s.id) discounts
-      from users s left join users p on p.id = s.parent_id where s.role = 'student' order by s.active desc, s.name`, today()).map(r => ({ ...pub(r), parent_name: r.parent_name, parent_phone: r.parent_phone, classes: r.classes, teachers: r.teachers, xp: r.xp, late: r.late, discounts: r.discounts }));
+      (select group_concat(name, ', ') from student_discounts where student_id = s.id) discounts,
+      (select json_extract(data, '$.teacher') from student_info where student_id = s.id) pref_teacher
+      from users s left join users p on p.id = s.parent_id where s.role = 'student' order by s.active desc, s.name`, today()).map(r => ({ ...pub(r), parent_name: r.parent_name, parent_phone: r.parent_phone, classes: r.classes, teachers: r.teachers, xp: r.xp, late: r.late, discounts: r.discounts, pref_teacher: r.pref_teacher }));
     if (role === 'teacher') return q(`select u.*, (select count(*) from classes where teacher_id = u.id and active = 1) classes from users u where role = 'teacher' or (role = 'admin' and teaches = 1) order by active desc, name`).map(r => ({ ...pub(r), classes: r.classes, default_rate: r.default_rate }));
     if (role === 'parent') return q(`select u.*, (select group_concat(name, ', ') from users where parent_id = u.id) children from users u where role = 'parent' order by name`).map(r => ({ ...pub(r), children: r.children }));
     return q(`select * from users where role = 'admin' order by name`).map(pub);
@@ -286,23 +288,73 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const st = createUser({ role, name: body.name, phone: body.phone, branch: body.branch, parent_id: parentId });
     return { ...st, parent };
   }));
+  const lowTR = s => String(s ?? '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
+  // ---- öğrencinin kayıt formu bilgileri (yalnız yönetici görür) ----
+  const INFO = { tc: 'T.C. kimlik no', gender: 'Cinsiyet', birth: 'Doğum tarihi', school: 'Okul', city: 'Şehir', address: 'Ev adresi', reg: 'Kayıt tarihi', blood: 'Kan grubu', health: 'Sağlık notu',
+    parent_tc: 'Veli T.C. kimlik no', parent_job: 'Veli mesleği', em_name: 'Acil durumda aranacak kişi', em_phone: 'Acil durum telefonu', em_rel: 'Yakınlığı', teacher: 'Öğretmeni', note: 'Not' };
+  const tcOk = t => { if (!/^[1-9]\d{10}$/.test(t)) return false; const d = [...t].map(Number), odd = d[0] + d[2] + d[4] + d[6] + d[8], even = d[1] + d[3] + d[5] + d[7]; return (odd * 7 - even + 100) % 10 === d[9] && d.slice(0, 10).reduce((a, x) => a + x, 0) % 10 === d[10]; };
+  const infoOf = sid => { const r = q1('select data from student_info where student_id = ?', sid); return r ? JSON.parse(r.data) : {}; };
+  const teacherByName = n => { const k = lowTR(n); return k ? q("select * from users where active = 1 and (role = 'teacher' or (role = 'admin' and teaches = 1))").find(t => lowTR(t.name) === k) : null; };
+  // gelen alanları temizler; uyarıları warn ile bildirir. teacher adı yazılırsa sistemdeki öğretmenle eşleşir (teacher_id)
+  function cleanInfo(src, warn = () => {}) {
+    const out = {};
+    for (const k of Object.keys(INFO)) if (src[k] != null && str(src[k], k === 'address' || k === 'note' || k === 'health' ? 300 : 80)) out[k] = str(src[k], k === 'address' || k === 'note' || k === 'health' ? 300 : 80);
+    for (const k of ['tc', 'parent_tc']) if (out[k]) { out[k] = out[k].replace(/\D/g, ''); if (!tcOk(out[k])) warn(`${INFO[k]} “${out[k]}” doğrulanamadı (yanlış okunmuş olabilir); yine de kaydedilir.`); }
+    if (out.em_phone) { const p = normPhone(out.em_phone); if (p) out.em_phone = p; else warn(`Acil durum telefonu “${out.em_phone}” geçersiz görünüyor; yazıldığı gibi kaydedilir.`); }
+    if (out.teacher) { const t = teacherByName(out.teacher); if (t) { out.teacher = t.name; out.teacher_id = t.id; } else warn(`Öğretmen “${out.teacher}” sistemde bulunamadı; önce Öğretmenler sekmesinden ekleyin. Ad not olarak kaydedilir.`); }
+    return out;
+  }
+  const saveInfo = (sid, info, merge = true) => { const d = merge ? { ...infoOf(sid), ...info } : info; run('insert into student_info(student_id, data) values (?, ?) on conflict(student_id) do update set data = excluded.data', sid, JSON.stringify(d)); return d; };
+  route('PUT', '/api/students/:id/info', ['admin'], ({ params, body }) => {
+    const sid = int(params.id); if (getUser(sid)?.role !== 'student') throw notFound();
+    const warns = []; const info = cleanInfo(body || {}, m => warns.push(m));
+    return { info: saveInfo(sid, info, false), warns };
+  });
   // toplu öğrenci ekleme: her satır "Öğrenci adı ; Veli adı ; Veli telefonu ; Branş ; Öğrenci telefonu" (noktalı virgül ya da sekme)
   // dry: true yalnız önizleme döner; kaydederken hatalı satırlar atlanır, gerisi tek işlemde eklenir
-  const lowTR = s => String(s).toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
+  // iki biçim: tablo satırları (noktalı virgül/sekme) ya da "Alan: değer" blokları (öğrenciler boş satırla ayrılır)
+  const BULK_KEYS = Object.fromEntries([
+    ...Object.entries(INFO).map(([k, l]) => [lowTR(l), k]),
+    ...[['öğrenci', 'name'], ['öğrenci adı', 'name'], ['öğrenci adı soyadı', 'name'], ['öğrencinin adı soyadı', 'name'], ['ad soyad', 'name'],
+      ['veli', 'parent_name'], ['veli adı', 'parent_name'], ['veli adı soyadı', 'parent_name'], ['veli telefonu', 'parent_phone'], ['veli tel', 'parent_phone'],
+      ['branş', 'branch'], ['branşlar', 'branch'], ['öğrenci telefonu', 'phone'], ['telefon', 'phone'],
+      ['tc', 'tc'], ['t.c.', 'tc'], ['tc kimlik no', 'tc'], ['t.c. kimlik numarası', 'tc'], ['doğum', 'birth'], ['adres', 'address'], ['kayıt', 'reg'], ['sağlık', 'health'],
+      ['veli tc', 'parent_tc'], ['veli t.c.', 'parent_tc'], ['meslek', 'parent_job'], ['acil kişi', 'em_name'], ['acil telefon', 'em_phone'], ['acil tel', 'em_phone'], ['yakınlık', 'em_rel'], ['öğretmen', 'teacher']]]);
+  function bulkRecords(text) {
+    const lines = String(text || '').split(/\r?\n/);
+    const isKV = l => { const m = /^\s*([^:;\t]{1,40}):\s*(.*)$/.exec(l); return m && BULK_KEYS[lowTR(m[1])] ? [BULK_KEYS[lowTR(m[1])], m[2].trim()] : null; };
+    if (!lines.some(l => isKV(l)?.[0] === 'name')) {
+      return lines.map((l, i) => [l.trim(), i + 1]).filter(([l]) => l && !l.startsWith('#')).map(([l, n]) => {
+        const c = l.split(/\t|;/).map(x => x.trim());
+        return { line: n, f: { name: c[0], parent_name: c[1], parent_phone: c[2], branch: c[3], phone: c[4], teacher: c[5] }, unknown: [] };
+      });
+    }
+    const out = []; let cur = null;
+    lines.forEach((raw, i) => {
+      const l = raw.trim();
+      if (!l) { cur = null; return; }
+      if (l.startsWith('#')) return;
+      const kv = isKV(l);
+      if (!cur || (kv && kv[0] === 'name' && cur.f.name)) { cur = { line: i + 1, f: {}, unknown: [] }; out.push(cur); }
+      if (kv) cur.f[kv[0]] = kv[1]; else cur.unknown.push(l.slice(0, 60));
+    });
+    return out;
+  }
   function bulkPlan(text) {
-    const s = settings(), brs = s.branches;
-    const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'));
-    if (!lines.length) throw bad('Her satıra bir öğrenci yazın.');
-    if (lines.length > 300) throw bad('Bir seferde en çok 300 öğrenci eklenebilir.');
+    const brs = settings().branches;
+    const recs = bulkRecords(text);
+    if (!recs.length) throw bad('Her satıra bir öğrenci yazın.');
+    if (recs.length > 300) throw bad('Bir seferde en çok 300 öğrenci eklenebilir.');
     const famNew = new Map(), seenStu = new Set(), seenPh = new Map();
-    return lines.map((line, i) => {
-      const c = line.split(/\t|;/).map(x => x.trim());
-      const r = { line: i + 1, name: str(c[0], 80), parent_name: str(c[1], 80), parent_phone: c[2] || '', branch: '', phone: c[4] || '', errors: [], warns: [] };
+    const allStu = q("select id, name, parent_id from users where role = 'student'");
+    return recs.map(({ line, f, unknown }) => {
+      const r = { line, name: str(f.name, 80), parent_name: str(f.parent_name, 80), parent_phone: str(f.parent_phone, 30), branch: '', phone: str(f.phone, 30), errors: [], warns: [] };
       const err = m => r.errors.push(m), warn = m => r.warns.push(m);
+      for (const u of unknown) warn(`Anlaşılmayan satır: “${u}”`);
       if (!r.name) err('Öğrenci adı yok.');
-      // branşlar: virgülle birden çok; ayarlardaki adla eşleşir
-      const want = String(c[3] || '').split(/,|\//).map(x => x.trim()).filter(Boolean);
+      const want = String(f.branch || '').split(/,|\//).map(x => x.trim()).filter(Boolean);
       r.branch = want.map(b => { const m = brs.find(x => lowTR(x) === lowTR(b)); if (!m) warn(`“${b}” branş listesinde yok; yine de yazılır.`); return m || str(b, 40); }).join(', ').slice(0, 120);
+      r.info = cleanInfo(f, warn);
       const pph = normPhone(r.parent_phone);
       if (!r.parent_phone) err('Veli telefonu yok.');
       else if (!pph) err(`Veli telefonu “${r.parent_phone}” geçersiz (5xx xxx xx xx olmalı).`);
@@ -312,7 +364,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
         if (ex && ex.role !== 'parent') err(`Veli telefonu zaten “${ex.name}” (${ROLE_TR[ex.role]}) hesabında kayıtlı.`);
         else if (ex) { r.parent_id = ex.id; r.parent = `kayıtlı veli: ${ex.name}`; if (r.parent_name && lowTR(r.parent_name) !== lowTR(ex.name)) warn(`Bu numara “${ex.name}” adıyla kayıtlı; o veliye bağlanır.`); }
         else if (famNew.has(pph)) r.parent = `yeni veli: ${famNew.get(pph)} (kardeş)`;
-        else { if (!r.parent_name) r.parent_name = 'Veli'; famNew.set(pph, r.parent_name); r.parent = `yeni veli: ${r.parent_name}`; r.new_parent = true; }
+        else { if (!r.parent_name) r.parent_name = 'Veli'; famNew.set(pph, r.parent_name); r.parent = `yeni veli: ${r.parent_name}`; }
       }
       if (r.phone) {
         const sp = normPhone(r.phone);
@@ -322,22 +374,24 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       }
       if (r.name && pph) {
         const key = lowTR(r.name) + '|' + pph;
-        if (seenStu.has(key)) { r.skip = 'Listede iki kez yazılmış.'; }
-        else if (r.parent_id && q('select name from users where role = ? and parent_id = ?', 'student', r.parent_id).some(x => lowTR(x.name) === lowTR(r.name))) r.skip = 'Bu öğrenci zaten kayıtlı.';
+        const old = r.parent_id && allStu.find(x => x.parent_id === r.parent_id && lowTR(x.name) === lowTR(r.name));
+        if (seenStu.has(key)) r.skip = 'Listede iki kez yazılmış.';
+        else if (old) { r.student_id = old.id; r.skip = Object.keys(r.info).length ? 'Zaten kayıtlı; kayıt bilgileri güncellenecek.' : 'Bu öğrenci zaten kayıtlı.'; }
         seenStu.add(key);
       }
-      if (!r.skip && r.name && q('select name from users where role = ?', 'student').some(x => lowTR(x.name) === lowTR(r.name)) && !r.errors.length) warn('Aynı adda bir öğrenci daha var; farklı kişiyse sorun değil.');
-      r.status = r.errors.length ? 'hata' : r.skip ? 'atla' : 'ekle';
+      if (!r.skip && r.name && !r.errors.length && allStu.some(x => lowTR(x.name) === lowTR(r.name))) warn('Aynı adda bir öğrenci daha var; farklı kişiyse sorun değil.');
+      r.status = r.errors.length ? 'hata' : r.student_id && Object.keys(r.info).length && r.skip !== 'Listede iki kez yazılmış.' ? 'guncelle' : r.skip ? 'atla' : 'ekle';
       return r;
     });
   }
   route('POST', '/api/students/bulk', ['admin'], ({ body }) => {
     const plan = bulkPlan(body.text);
     const count = st => plan.filter(r => r.status === st).length;
-    const summary = { ekle: count('ekle'), atla: count('atla'), hata: count('hata') };
+    const summary = { ekle: count('ekle'), guncelle: count('guncelle'), atla: count('atla'), hata: count('hata') };
     if (body.dry !== false) return { rows: plan, summary };
-    if (!summary.ekle) throw bad('Eklenecek öğrenci yok.');
+    if (!summary.ekle && !summary.guncelle) throw bad('Eklenecek öğrenci yok.');
     return tx(db, () => {
+      for (const r of plan.filter(r => r.status === 'guncelle')) saveInfo(r.student_id, r.info);
       const fams = new Map();
       for (const r of plan.filter(r => r.status === 'ekle')) {
         let f = fams.get(r.parent_phone);
@@ -347,6 +401,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
           fams.set(r.parent_phone, f);
         }
         const st = createUser({ role: 'student', name: r.name, phone: r.phone, branch: r.branch, parent_id: f.parent.id });
+        if (Object.keys(r.info).length) saveInfo(st.user.id, r.info, false);
         f.students.push({ ...st.user, password: st.password });
       }
       return { summary, families: [...fams.values()] };
@@ -511,7 +566,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   });
   route('GET', '/api/students/:id', ['admin', 'teacher', 'parent'], ({ user, params }) => {
     const sid = int(params.id); mustSee(user, sid);
-    return summary(sid, { money: user.role !== 'teacher' });
+    return summary(sid, { money: user.role !== 'teacher', admin: user.role === 'admin' });
   });
 
   // ----- taksitler -----
