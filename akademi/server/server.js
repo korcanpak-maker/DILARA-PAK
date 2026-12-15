@@ -789,6 +789,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     return { used: cy.used, paid_lessons: paid, left: paid - cy.used, next: next ? { due: next.due, amount: next.amount, id: next.id } : null, later };
   }
   const attCnt = (e, from, d) => q1(`select count(*) c from attendance where class_id = ? and student_id = ? and status in ('G', 'Y', 'X') and date >= ? and date < ?`, e.class_id, e.student_id, from, d).c;
+  // bir tarihin düştüğü hesap dönemi (elle girilen ders sayıları dönem adıyla, ör. 16 Kasım–15 Aralık = 2026-12, saklanır)
+  const periodOf = d => { const m = d.slice(0, 7); return payDay() > 1 && +d.slice(8, 10) >= payDay() ? addMonths(m + '-01', 1).slice(0, 7) : m; };
   const manCnt = (cid, sid, fromMonth, toMonth) => q1('select coalesce(sum(n), 0) c from lesson_counts where class_id = ? and student_id = ? and month >= ? and month < ?', cid, sid, fromMonth, toMonth).c;
   const lessonsIn = (e, month, src) => src === 'manuel' ? (q1('select n from lesson_counts where class_id = ? and student_id = ? and month = ?', e.class_id, e.student_id, month)?.n ?? null)
     : attCnt(e, ...span(month));
@@ -810,12 +812,12 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const from = e.start || '';
     if (e.fee_type === 'dongu') {
       // her ödeme kendi derslerini kapsar; hocanın payı ödenmiş paketlerin yapılan dersleri kadardır
-      const { ranges } = cycleOf(e), k = d => (e.done_before || 0) + (src === 'manuel' ? manCnt(e.class_id, e.student_id, from.slice(0, 7), d.slice(0, 7)) : attCnt(e, from, d));
+      const { ranges } = cycleOf(e), k = d => (e.done_before || 0) + (src === 'manuel' ? manCnt(e.class_id, e.student_id, from ? periodOf(from) : '', periodOf(d)) : attCnt(e, from, d));
       const earned = d => { const kd = k(d); return ranges.reduce((a, r) => r.paid_on && r.paid_on < d ? a + r.amount * Math.min(r.c, Math.max(0, kd - r.s)) / r.c : a, 0); };
       return { collected: Math.round(earned(me)) - Math.round(earned(ms)), detail: `${k(me) - k(ms)} ders · her ${e.lessons} derste bir ödeme ${k(me) > k(ms) ? ` (öğrencinin ${k(ms) + 1}–${k(me)}. dersleri)` : ''}` };
     }
     if (e.fee_type === 'paket') {
-      const n = Math.max(1, e.lessons || 1), cnt = d => Math.min(n, (e.done_before || 0) + (src === 'manuel' ? manCnt(e.class_id, e.student_id, from.slice(0, 7), d.slice(0, 7)) : attCnt(e, from, d)));
+      const n = Math.max(1, e.lessons || 1), cnt = d => Math.min(n, (e.done_before || 0) + (src === 'manuel' ? manCnt(e.class_id, e.student_id, from ? periodOf(from) : '', periodOf(d)) : attCnt(e, from, d)));
       const before = cnt(ms), upto = cnt(me);
       return { collected: Math.round(pEnd * upto / n) - Math.round(paidBy(ms) * before / n), detail: `${upto - before} ders · toplam ${upto}/${n}` };
     }

@@ -737,3 +737,21 @@ test('her 4 derste bir ödeme: eski ödeme ve kalan ders girilir, sıradaki öde
   const left = (await admin('GET', `/api/students/${s}`)).data.installments.filter(i => i.class_id === c);
   assert.deepEqual(left.map(i => i.paid_on), ['2026-11-24']);
 });
+
+test('her 4 derste bir ödeme, elle girilen ders sayısı ve 16’sı başlangıçlı dönem: her ders kendi paketinin tutarından sayılır', async () => {
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Elle Hoca', phone: '5330001101', branch: 'Piyano' })).data.user.id;
+  const s = (await admin('POST', '/api/users', { role: 'student', name: 'Gülce Deneme', parent_phone: '5330001102' })).data.user.id;
+  const day = (new Date('2026-11-03T12:00:00Z').getUTCDay() + 6) % 7 + 1;
+  const c = (await admin('POST', '/api/classes', { name: 'Piyano · Gülce', branch: 'Piyano', teacher_id: t, day, time: '10:00', student_ids: [s] })).data.id;
+  await admin('PUT', `/api/teachers/${t}/rates`, { pay_type: 'yuzde', default_rate: 40, lesson_src: 'manuel' });
+  await admin('PUT', `/api/classes/${c}/students/${s}`, { fee_type: 'dongu', lessons: 4, fee: '8000', payments: [{ date: '2026-11-01', amount: '8000', method: 'Havale/EFT' }, { date: '2026-12-01', amount: '8800', method: 'Kredi kartı (POS)' }], remaining: 2 });
+  await admin('PUT', '/api/settings', { pay_day: 16 });
+  await admin('PUT', '/api/lesson-counts', { class_id: c, student_id: s, month: '2026-11', n: 2 });
+  await admin('PUT', '/api/lesson-counts', { class_id: c, student_id: s, month: '2026-12', n: 4 });
+  const row = async m => (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(x => x.teacher_id === t).rows.find(x => x.class_id === c);
+  assert.equal((await row('2026-11')).collected, 400000, '3.11 ve 10.11: 2 × 2.000');
+  const dec = await row('2026-12');
+  assert.equal(dec.collected, 840000, '17.11, 24.11 (2 × 2.000) + 1.12, 8.12 (2 × 2.200)');
+  assert.equal(dec.share, 336000);
+  await admin('PUT', '/api/settings', { pay_day: 1 });
+});
