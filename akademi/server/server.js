@@ -64,7 +64,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   };
 
   // ---------- kullanıcılar ----------
-  const pub = u => u && ({ id: u.id, role: u.role, name: u.name, phone: u.phone, code: u.code, branch: u.branch, parent_id: u.parent_id, active: !!u.active, must_change: !!u.must_change });
+  const pub = u => u && ({ id: u.id, role: u.role, name: u.name, phone: u.phone, code: u.code, branch: u.branch, parent_id: u.parent_id, active: !!u.active, must_change: !!u.must_change, teaches: !!u.teaches });
+  const canTeach = u => !!u && u.active && (u.role === 'teacher' || (u.role === 'admin' && !!u.teaches));
   const getUser = id => q1('select * from users where id = ?', id);
   const teacherStudents = tid => q('select distinct cs.student_id id from class_students cs join classes c on c.id = cs.class_id where c.teacher_id = ? and c.active = 1', tid).map(r => r.id);
   function canSee(u, sid) {
@@ -245,32 +246,39 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       (select count(*) from installments where student_id = s.id and paid_on is null and due < ?) late,
       (select group_concat(name, ', ') from student_discounts where student_id = s.id) discounts
       from users s left join users p on p.id = s.parent_id where s.role = 'student' order by s.active desc, s.name`, today()).map(r => ({ ...pub(r), parent_name: r.parent_name, parent_phone: r.parent_phone, classes: r.classes, teachers: r.teachers, xp: r.xp, late: r.late, discounts: r.discounts }));
-    if (role === 'teacher') return q(`select u.*, (select count(*) from classes where teacher_id = u.id and active = 1) classes from users u where role = 'teacher' order by active desc, name`).map(r => ({ ...pub(r), classes: r.classes, default_rate: r.default_rate }));
+    if (role === 'teacher') return q(`select u.*, (select count(*) from classes where teacher_id = u.id and active = 1) classes from users u where role = 'teacher' or (role = 'admin' and teaches = 1) order by active desc, name`).map(r => ({ ...pub(r), classes: r.classes, default_rate: r.default_rate }));
     if (role === 'parent') return q(`select u.*, (select group_concat(name, ', ') from users where parent_id = u.id) children from users u where role = 'parent' order by name`).map(r => ({ ...pub(r), children: r.children }));
     return q(`select * from users where role = 'admin' order by name`).map(pub);
   });
-  function createUser({ role, name, phone, branch = '', parent_id = null }) {
+  // telefon başka hesapta kayıtlıysa kimde olduğunu söyle (yalnız yönetici görür): aynı kişiye ikinci hesap açılmaz
+  const ROLE_TR = { admin: 'yönetici', teacher: 'öğretmen', student: 'öğrenci', parent: 'veli' };
+  const phoneTaken = (ph, shown, exceptId = 0) => {
+    const o = q1('select name, role from users where phone = ? and id <> ?', ph, exceptId); if (!o) return;
+    throw bad(`${shown} numarası zaten “${o.name}” (${ROLE_TR[o.role]}) hesabında kayıtlı. Aynı numarayla ikinci hesap açılamaz. O kişi bu numarayla giriş yapabilir; şifresini bilmiyorsa ${{ admin: 'Öğretmenler sekmesindeki Yöneticiler bölümünden', teacher: 'Öğretmenler sekmesinden', student: 'öğrencinin sayfasından', parent: 'çocuğunun öğrenci sayfasından (Veli şifresini sıfırla)' }[o.role]} “Şifre sıfırla” deyin.`);
+  };
+  function createUser({ role, name, phone, branch = '', parent_id = null, teaches = false }) {
     name = str(name, 80);
     if (!name) throw bad('Ad soyad gerekli.');
     let ph = null;
     if (role !== 'student') { ph = normPhone(phone); if (!ph) throw bad(`${name} için geçerli bir cep telefonu girin (5xx xxx xx xx).`); }
     else if (phone) { ph = normPhone(phone); if (!ph) throw bad('Öğrenci telefonu geçersiz.'); }
-    if (ph && q1('select 1 from users where phone = ?', ph)) throw bad(`${phone} numarası başka bir kullanıcıda kayıtlı.`);
+    if (ph) phoneTaken(ph, phone);
     const pw = tempPass();
     const id = Number(run('insert into users(role, name, phone, pass, branch, parent_id) values (?, ?, ?, ?, ?, ?)', role, name, ph, hashPass(pw), str(branch, 120), parent_id).lastInsertRowid);
     if (role === 'student') run('update users set code = ? where id = ?', 'DP' + (1000 + id), id);
+    if (role === 'admin' && teaches) run('update users set teaches = 1 where id = ?', id);
     return { user: pub(getUser(id)), password: pw };
   }
   route('POST', '/api/users', ['admin'], ({ body }) => tx(db, () => {
     const role = body.role;
     if (!['admin', 'teacher', 'student', 'parent'].includes(role)) throw bad('Rol geçersiz.');
-    if (role !== 'student') return createUser({ role, name: body.name, phone: body.phone, branch: body.branch });
+    if (role !== 'student') return createUser({ role, name: body.name, phone: body.phone, branch: body.branch, teaches: body.teaches === true });
     let parent = null, parentId = int(body.parent_id) || null;
     if (!parentId && body.parent_phone) {
       const ph = normPhone(body.parent_phone);
       if (!ph) throw bad('Veli telefonu geçersiz.');
       const ex = q1('select * from users where phone = ?', ph);
-      if (ex && ex.role !== 'parent') throw bad('Bu telefon bir veli dışında kayıtlı.');
+      if (ex && ex.role !== 'parent') throw bad(`Veli telefonu ${body.parent_phone} zaten “${ex.name}” (${ROLE_TR[ex.role]}) hesabında kayıtlı; veli için başka bir numara yazın.`);
       if (ex) parentId = ex.id;
       else { parent = createUser({ role: 'parent', name: body.parent_name || 'Veli', phone: ph }); parentId = parent.user.id; }
     }
@@ -287,7 +295,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       phone = body.phone ? normPhone(body.phone) : null;
       if (body.phone && !phone) throw bad('Telefon geçersiz.');
       if (!phone && u.role !== 'student') throw bad('Bu kullanıcı telefonla giriş yapar; telefon gerekli.');
-      if (phone && q1('select 1 from users where phone = ? and id <> ?', phone, u.id)) throw bad('Bu numara başka bir kullanıcıda kayıtlı.');
+      if (phone) phoneTaken(phone, body.phone, u.id);
     }
     const active = body.active !== undefined ? (body.active ? 1 : 0) : u.active;
     if (u.id === user.id && !active) throw bad('Kendi hesabınızı pasifleştiremezsiniz.');
@@ -297,6 +305,12 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       if (parent_id && getUser(parent_id)?.role !== 'parent') throw bad('Veli bulunamadı.');
     }
     run('update users set name = ?, phone = ?, branch = ?, active = ?, parent_id = ? where id = ?', name, phone, body.branch !== undefined ? str(body.branch, 120) : u.branch, active, parent_id, u.id);
+    // yönetici "ders de veriyor" işareti; öğretmeni yönetici yapma (dersleri, ödevleri ve hakedişi korunur)
+    if (u.role === 'admin' && body.teaches !== undefined) {
+      if (!body.teaches && q1('select 1 from classes where teacher_id = ? and active = 1', u.id)) throw bad('Bu yöneticinin verdiği dersler var; önce dersleri başka öğretmene verin.');
+      run('update users set teaches = ? where id = ?', body.teaches ? 1 : 0, u.id);
+    }
+    if (u.role === 'teacher' && body.make_admin === true) run("update users set role = 'admin', teaches = 1 where id = ?", u.id);
     if (!active) run('delete from sessions where user_id = ?', u.id);
     return pub(getUser(u.id));
   });
@@ -321,7 +335,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (!name) throw bad('Ders adı gerekli.');
     if (!(day >= 1 && day <= 7)) throw bad('Gün geçersiz.');
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw bad('Saat SS:DD biçiminde olmalı.');
-    if (getUser(tid)?.role !== 'teacher') throw bad('Öğretmen seçin.');
+    if (!canTeach(getUser(tid))) throw bad('Öğretmen seçin.');
     const extra = [];
     for (const x of Array.isArray(body.extra) ? body.extra.slice(0, 6) : []) {
       const d = int(x?.day), t = str(x?.time, 5);
@@ -396,7 +410,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   route('GET', '/api/lessons', STAFF, ({ user, query }) => {
     const date = isDate(query.date) ? query.date : today();
     return { date, lessons: onDay(q(`select c.*, u.name teacher from classes c left join users u on u.id = c.teacher_id where c.active = 1
-      ${user.role === 'teacher' ? 'and c.teacher_id = ' + user.id : ''}`), weekday(date)).map(c => ({
+      ${user.role === 'teacher' || query.mine === '1' ? 'and c.teacher_id = ' + user.id : ''}`), weekday(date)).map(c => ({
         ...c, marks: Object.fromEntries(q('select student_id, status from attendance where class_id = ? and date = ?', c.id, date).map(r => [r.student_id, r.status])),
         students: q('select u.id, u.name from class_students cs join users u on u.id = cs.student_id where cs.class_id = ? and u.active = 1 order by u.name', c.id) })) };
   });
