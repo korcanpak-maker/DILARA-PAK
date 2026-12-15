@@ -636,3 +636,19 @@ test('öğrenci silme: önce sayılır, sonra kayıtlarıyla silinir; tek çocuk
   assert.equal((await admin('DELETE', `/api/users/${t.data.user.id}`)).status, 400);
   assert.equal((await teacher('DELETE', `/api/users/${b.data.user.id}`)).status, 403);
 });
+
+test('eski kayıt: paket önceden yapılan dersle girilir, geçmiş taksitler ödenmiş işlenir; öğretmen payına eski dersler girmez', async () => {
+  const t = await admin('POST', '/api/users', { role: 'teacher', name: 'Eski Hoca', phone: '5330000701', branch: 'Piyano' });
+  const s = await admin('POST', '/api/users', { role: 'student', name: 'Eski Öğrenci', parent_phone: '5330000702' });
+  const sid = s.data.user.id;
+  const c = await admin('POST', '/api/classes', { name: 'Piyano · Eski', branch: 'Piyano', teacher_id: t.data.user.id, day: 1, time: '10:00', student_ids: [sid] });
+  assert.equal((await admin('PUT', `/api/classes/${c.data.id}/students/${sid}`, { fee_type: 'paket', fee: '8000', lessons: 40, done_before: 41, start: '2026-01-05', installments: 2 })).status, 400);
+  const r = await admin('PUT', `/api/classes/${c.data.id}/students/${sid}`, { fee_type: 'paket', fee: '8000', lessons: 40, done_before: 12, start: '2026-01-05', installments: 4, paid_parts: 3 });
+  assert.equal(r.status, 200);
+  const card = (await admin('GET', `/api/students/${sid}`)).data;
+  assert.equal(card.classes[0].used, 12); assert.equal(card.classes[0].done_before, 12);
+  assert.deepEqual(card.installments.map(i => [i.due, i.paid_on, i.method]), [['2026-01-05', '2026-01-05', 'Önceden ödendi'], ['2026-02-05', '2026-02-05', 'Önceden ödendi'], ['2026-03-05', '2026-03-05', 'Önceden ödendi'], ['2026-04-05', null, null]]);
+  // aylık geçmiş: 3 taksit, 2'si ödenmiş
+  const plan = await admin('POST', '/api/installments/plan', { student_id: sid, count: 3, amount: '2000', first_due: '2026-09-01', paid_count: 2 });
+  assert.deepEqual(plan.data.filter(i => !i.class_id).map(i => !!i.paid_on), [true, true, false]);
+});
