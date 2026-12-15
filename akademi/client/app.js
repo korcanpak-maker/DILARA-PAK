@@ -251,6 +251,8 @@ const PAYM = ['Nakit', 'Havale/EFT', 'Kredi kartı (POS)', 'Diğer'];
 const payRow = () => `<div class="row payrow" style="gap:6px;margin-bottom:6px;flex-wrap:nowrap"><input type="date" aria-label="Ödeme tarihi" value="${TODAY}" max="${TODAY}" data-pd data-fprev style="max-width:160px"><input aria-label="Tutar (TL)" inputmode="decimal" placeholder="paket ücreti" data-pa style="max-width:130px"><select aria-label="Nasıl ödendi" data-pm style="max-width:160px">${PAYM.map(m => `<option>${m}</option>`).join('')}</select><button type="button" class="btn sm ghost" data-act="payRowDel" aria-label="Satırı sil">×</button></div>`;
 const payRows = f => [...f.querySelectorAll('.payrow')].map(r => ({ date: r.querySelector('[data-pd]').value, amount: r.querySelector('[data-pa]').value, method: r.querySelector('[data-pm]').value })).filter(x => x.date);
 const feeBody = d => {
+  // ödeme girildiyse kaç dersin kaldığı mutlaka sorulur: boş bırakılınca dersler yapılmamış sayılıp sıradaki ödeme ileri kayıyordu
+  if (d.fee_type === 'dongu' && (d._payments || []).length && (d.remaining ?? '') === '') throw new Error('“Bu ödemelerden kalan ders” kutusunu doldurun (ödenen derslerin hepsi yapıldıysa 0 yazın).');
   if (d.fee_type === 'dongu') return { fee_type: 'dongu', fee: d.fee, lessons: d.lessons, start: d.start, payments: d._payments || [], remaining: d.remaining ?? '' };
   const pay = d.fee_type === 'aylik' ? 'none' : d.pay;
   const inst = { none: [0, 0], odendi: [1, 1], odenmedi: [1, 0], taksit: [+d.installments || 1, +d.paid_parts || 0] }[pay] || [0, 0];
