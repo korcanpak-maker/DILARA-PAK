@@ -170,8 +170,9 @@ async function route() {
 addEventListener('hashchange', () => { closeModal(); route(); });
 
 // ================= YÖNETİCİ =================
+let OM = '';
 async function aGenel() {
-  const o = await api('GET', '/api/overview');
+  const o = await api('GET', '/api/overview' + (OM ? '?month=' + OM : '')), P = o.pay, cur = P.month === o.today.slice(0, 7), ptot = P.collected.s + P.pending.s + (cur ? o.late.s : 0) || 1;
   const tot = o.collected + o.pending.s + o.late.s || 1, br = Object.entries(o.branches).sort((a, b) => b[1] - a[1]), bmax = Math.max(1, ...br.map(b => b[1]));
   return `<div class="head"><div><h1>Bugün ${o.lessons.length} ders, ${o.late.n} geciken taksit</h1><p>${DAYS[new Date(o.today + 'T12:00').getDay() || 7]}, ${fd(o.today)}</p></div>
    ${o.late.n ? '<button class="btn red" data-act="remindAll">Gecikenlere hatırlatma hazırla</button>' : ''}</div>
@@ -180,7 +181,9 @@ async function aGenel() {
    <div class="kpi ${o.late.n ? 'warn' : ''}"><span>Geciken</span><b>${tl(o.late.s)}</b><em>${o.late.n} taksit</em></div>
    <div class="kpi"><span>Ödev tamamlama (30 gün)</span><b>${o.homework.total ? '%' + Math.round(o.homework.done / o.homework.total * 100) : '–'}</b><em>${o.homework.done} / ${o.homework.total} teslim</em></div></div>
   <div class="grid g2"><section class="card"><h2>Bugünün programı</h2>${o.lessons.length ? `<ul class="sched">${o.lessons.map(l => `<li><time>${l.time}</time><div><b>${esc(l.name)}</b><small>${[l.teacher, l.room, l.n + ' öğrenci'].filter(Boolean).map(esc).join(' · ')}</small></div>${l.taken ? '<span class="tag t-ok">Yoklama alındı</span>' : ''}</li>`).join('')}</ul>` : '<p class="empty">Bugün ders yok. Dersleri “Ders programı” sekmesinden ekleyin.</p>'}</section>
-   <div class="grid"><section class="card"><h2>Bu ayın ödemeleri</h2><div class="bars">${[['Tahsil edildi', o.collected, 'var(--ok)'], ['Vadesi gelecek', o.pending.s, 'var(--yel)'], ['Gecikmiş (tümü)', o.late.s, 'var(--red)']].map(([l, v, c]) => `<div class="bar"><span>${l}</span><i style="width:${Math.max(1, v / tot * 100)}%;background:${c}"></i><b>${tl(v)}</b></div>`).join('')}</div></section>
+   <div class="grid"><section class="card"><div class="row between"><h2 style="margin:0">${cur ? 'Bu ayın ödemeleri' : 'Ödemeler'}</h2><input type="month" id="omon" aria-label="Ay" value="${P.month}" max="${o.today.slice(0, 7)}" style="max-width:170px"></div>
+    <div class="bars" style="margin-top:10px">${[['Tahsil edildi', P.collected.s, 'var(--ok)'], [cur ? 'Vadesi gelecek' : 'Ödenmeden kalan', P.pending.s, 'var(--yel)'], ...(cur ? [['Gecikmiş (tümü)', o.late.s, 'var(--red)']] : [])].map(([l, v, c]) => `<div class="bar"><span>${l}</span><i style="width:${Math.max(1, v / ptot * 100)}%;background:${c}"></i><b>${tl(v)}</b></div>`).join('')}</div>
+    <details style="margin-top:10px" ${cur ? '' : 'open'}><summary style="cursor:pointer;font-weight:600">${P.collected.n} ödeme alındı</summary>${P.list.length ? `<table class="stack" style="margin-top:6px"><tbody>${P.list.map(i => `<tr><td class="nw">${fd(i.paid_on)}</td><td><button class="link" data-act="student" data-id="${i.student_id}">${esc(i.student)}</button>${i.class_name ? `<br><span class="mut">${esc(i.class_name)}</span>` : ''}</td><td class="mut">${esc(i.method || '')}</td><td class="n">${tl(i.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Bu ay ödeme yok.</p>'}</details></section>
    <section class="card"><h2>Branşlara göre öğrenci</h2>${br.length ? `<div class="bars">${br.map(([b, n]) => `<div class="bar"><span>${esc(b)}</span><i style="width:${n / bmax * 100}%"></i><b>${n}</b></div>`).join('')}</div>` : '<p class="empty">Henüz öğrenci yok.</p>'}</section></div></div>`;
 }
 
@@ -961,6 +964,7 @@ document.addEventListener('change', async e => {
   if (e.target.id === 'stf') { stuT = e.target.value; filterStu(); return; }
   const t = e.target;
   if (t.id === 'yd') { LS.date = t.value || TODAY; route(); }
+  if (t.id === 'omon') { OM = t.value; route(); }
   if (t.dataset.lbranch !== undefined) t.form.querySelector('[name=lteacher]').innerHTML = teacherOpts(t.value);
   if (t.id === 'asc') $('#asnew').hidden = t.value !== 'new';
   if (t.dataset.renew !== undefined && t.checked) { const f = t.closest('.fee'); f.querySelector('[name=start]').value = TODAY; f.querySelector('[name=pay]').value = 'odendi'; f.querySelector('[name=done_before]').value = 0; feeShow(f); }

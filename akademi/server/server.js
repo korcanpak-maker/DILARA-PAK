@@ -216,8 +216,10 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   });
 
   // ----- yönetici -----
-  route('GET', '/api/overview', ['admin'], () => {
+  route('GET', '/api/overview', ['admin'], ({ query }) => {
     const t = today(), month = t.slice(0, 7), wd = weekday(t);
+    // ödemeler kartı: seçilen ay (geçmiş aylar da görülebilir); geçmiş ayda “bekleyen” = o ay vadesi gelip ödenmemiş
+    const pm = isMonth(query.month) && query.month <= month ? query.month : month;
     const students = q(`select branch from users where role = 'student' and active = 1`);
     const branches = {};
     for (const s of students) for (const b of s.branch.split(',').map(x => x.trim()).filter(Boolean)) branches[b] = (branches[b] || 0) + 1;
@@ -226,6 +228,11 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       today: t,
       students: students.length,
       teachers: q1(`select count(*) n from users where role = 'teacher' and active = 1`).n,
+      pay: { month: pm,
+        collected: q1(`select coalesce(sum(amount), 0) s, count(*) n from installments where paid_on like ?`, pm + '%'),
+        pending: q1(`select coalesce(sum(i.amount), 0) s, count(*) n from installments i join users u on u.id = i.student_id where i.paid_on is null and i.due like ? and u.active = 1 ${pm === month ? 'and i.due >= ?' : ''}`, pm + '%', ...(pm === month ? [t] : [])),
+        list: q(`select i.id, i.student_id, i.amount, i.paid_on, i.due, i.method, s.name student, c.name class_name from installments i join users s on s.id = i.student_id left join classes c on c.id = i.class_id
+          where i.paid_on like ? order by i.paid_on desc, i.id desc`, pm + '%') },
       collected: q1(`select coalesce(sum(amount), 0) s from installments where paid_on like ?`, month + '%').s,
       pending: q1(`select coalesce(sum(amount), 0) s, count(*) n from installments where paid_on is null and due >= ? and due like ?`, t, month + '%'),
       late: q1(`select coalesce(sum(amount), 0) s, count(*) n from installments i join users u on u.id = i.student_id where i.paid_on is null and i.due < ? and u.active = 1`, t),
