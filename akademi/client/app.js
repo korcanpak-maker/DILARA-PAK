@@ -189,8 +189,8 @@ async function aOgrenciler() {
   STU = await api('GET', '/api/users?role=student');
   return `<div class="head"><div><h1>Öğrenciler</h1><p>${STU.filter(s => s.active).length} aktif öğrenci. Satıra tıklayınca ayrıntı, taksit planı ve şifre işlemleri açılır.</p></div>
    <div class="row"><div style="width:min(280px,100%)"><label for="sq">Ara</label><input id="sq" type="search" value="${esc(stuQ)}" placeholder="Ad, veli, öğretmen, kod"></div><button class="btn ghost" data-act="bulkStudents" style="align-self:flex-end">Toplu ekle</button><button class="btn" data-act="newStudent" style="align-self:flex-end">Yeni öğrenci</button></div></div>
-   <div class="card scroll">${STU.length ? `<table class="stack"><thead><tr><th>Öğrenci</th><th>Branş</th><th>Dersler · öğretmen</th><th>Veli</th><th class="n">XP</th><th>Durum</th></tr></thead><tbody id="stuRows">${STU.map(s => `<tr data-s="${esc((s.name + ' ' + s.branch + ' ' + (s.parent_name || '') + ' ' + (s.teachers || '') + ' ' + s.code).toLocaleLowerCase('tr'))}" ${stuQ && !(s.name + ' ' + s.branch + ' ' + (s.parent_name || '') + ' ' + (s.teachers || '') + ' ' + s.code).toLocaleLowerCase('tr').includes(stuQ) ? 'hidden' : ''}>
-     <td><button class="link" data-act="student" data-id="${s.id}">${esc(s.name)}</button><br><span class="mut">${esc(s.code)}</span></td><td>${esc(s.branch)}</td><td>${esc(s.classes || '–')}${s.teachers ? `<br><span class="mut">${esc(s.teachers)}</span>` : ''}</td>
+   <div class="card scroll">${STU.length ? `<table class="stack"><thead><tr><th>Öğrenci</th><th>Branş</th><th>Dersler · öğretmen</th><th>Veli</th><th class="n">XP</th><th>Durum</th></tr></thead><tbody id="stuRows">${STU.map(s => `<tr data-s="${esc((s.name + ' ' + s.branch + ' ' + (s.parent_name || '') + ' ' + (s.teachers || s.pref_teacher || '') + ' ' + s.code).toLocaleLowerCase('tr'))}" ${stuQ && !(s.name + ' ' + s.branch + ' ' + (s.parent_name || '') + ' ' + (s.teachers || '') + ' ' + s.code).toLocaleLowerCase('tr').includes(stuQ) ? 'hidden' : ''}>
+     <td><button class="link" data-act="student" data-id="${s.id}">${esc(s.name)}</button><br><span class="mut">${esc(s.code)}</span></td><td>${esc(s.branch)}</td><td>${esc(s.classes || '–')}${s.teachers ? `<br><span class="mut">${esc(s.teachers)}</span>` : s.pref_teacher ? `<br><span class="mut">${esc(s.pref_teacher)} · ders saati girilmedi</span>` : ''}</td>
      <td>${esc(s.parent_name || '–')}<br><span class="mut nw">${ph(s.parent_phone)}</span></td><td class="n">${s.xp}</td>
      <td>${!s.active ? '<span class="tag t-off">Pasif</span>' : s.late ? `<span class="tag t-late">${s.late} geciken taksit</span>` : '<span class="tag t-ok">Aktif</span>'}${s.discounts ? `<br><span class="mut">${esc(s.discounts)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Henüz öğrenci yok. “Yeni öğrenci” ile başlayın; veli hesabı da birlikte açılır.</p>'}</div>`;
 }
@@ -252,25 +252,29 @@ async function newStudentDialog() {
 let BULK = '';
 function bulkDialog() {
   modal(mhead('Toplu öğrenci ekle') + `<form class="form" data-form="bulk">
-   <p class="mut" style="margin:0">Her satıra bir öğrenci yazın; bölümleri noktalı virgülle ayırın (Excel’den yapıştırırsanız sütunlar da olur):<br><code>Öğrenci adı ; Veli adı ; Veli telefonu ; Branş ; Öğrenci telefonu</code><br>Branş ve öğrenci telefonu boş kalabilir. Kardeşler için aynı veli telefonunu yazın; tek veli hesabı açılır. Branşlar: ${SET.branches.map(esc).join(', ')}.</p>
+   <p class="mut" style="margin:0"><b>Kısa yol:</b> her satıra bir öğrenci, bölümler noktalı virgülle (Excel’den yapıştırırsanız sütunlar da olur): <code>Öğrenci adı ; Veli adı ; Veli telefonu ; Branş ; Öğrenci telefonu ; Öğretmen</code><br>
+   <b>Ayrıntılı:</b> kayıt formundaki gibi her bilgi ayrı satırda, öğrenciler arasında bir boş satır: <code>Öğrenci:</code> <code>Veli:</code> <code>Veli telefonu:</code> <code>Branş:</code> <code>Öğretmen:</code> <code>T.C.:</code> <code>Doğum tarihi:</code> <code>Okul:</code> <code>Ev adresi:</code> <code>Veli T.C.:</code> <code>Veli mesleği:</code> <code>Acil kişi:</code> <code>Acil telefon:</code> <code>Yakınlık:</code> <code>Kayıt tarihi:</code> …<br>
+   Kardeşler için aynı veli telefonunu yazın; tek veli hesabı açılır. Zaten kayıtlı öğrencinin kayıt bilgileri güncellenir. Branşlar: ${SET.branches.map(esc).join(', ')}.</p>
    <div><label for="bk1">Öğrenciler</label><textarea id="bk1" name="text" rows="9" required placeholder="Tan Pak ; Korcan Pak ; 0532 111 22 33 ; Piyano&#10;Ada Pak ; Korcan Pak ; 0532 111 22 33 ; Resim">${esc(BULK)}</textarea></div>
    <p class="err" id="ferr"></p><div class="row"><button class="btn">Önizle</button></div><div id="bulkOut"></div></form>`, { wide: true });
 }
 function bulkPreview(r) {
-  const st = { ekle: '<span class="tag t-ok">Eklenecek</span>', atla: '<span class="tag t-off">Atlanacak</span>', hata: '<span class="tag t-late">Hatalı</span>' };
-  const { ekle, atla, hata } = r.summary;
-  return `<p><b>${ekle} öğrenci eklenecek</b>${atla ? ` · ${atla} atlanacak` : ''}${hata ? ` · <span class="err" style="display:inline">${hata} satır hatalı (kaydedilmez; düzeltip yeniden önizleyin)</span>` : ''}</p>
-   <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Öğrenci</th><th>Branş</th><th>Veli</th><th>Durum</th></tr></thead><tbody>${r.rows.map(x => `<tr><td>${x.line}</td><td>${esc(x.name || '–')}${x.phone ? `<br><span class="mut nw">${ph(x.phone)}</span>` : ''}</td><td>${esc(x.branch || '–')}</td>
+  const st = { ekle: '<span class="tag t-ok">Eklenecek</span>', guncelle: '<span class="tag t-ok">Bilgileri güncellenecek</span>', atla: '<span class="tag t-off">Atlanacak</span>', hata: '<span class="tag t-late">Hatalı</span>' };
+  const { ekle, guncelle, atla, hata } = r.summary;
+  const det = i => [i.birth && 'doğum ' + i.birth, i.school, i.teacher && 'öğretmen: ' + i.teacher, i.em_name && 'acil: ' + i.em_name].filter(Boolean).join(' · ');
+  return `<p><b>${ekle} öğrenci eklenecek</b>${guncelle ? ` · ${guncelle} öğrencinin bilgileri güncellenecek` : ''}${atla ? ` · ${atla} atlanacak` : ''}${hata ? ` · <span class="err" style="display:inline">${hata} satır hatalı (kaydedilmez; düzeltip yeniden önizleyin)</span>` : ''}</p>
+   <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Öğrenci</th><th>Branş</th><th>Veli</th><th>Durum</th></tr></thead><tbody>${r.rows.map(x => `<tr><td>${x.line}</td><td>${esc(x.name || '–')}${x.phone ? `<br><span class="mut nw">${ph(x.phone)}</span>` : ''}${det(x.info || {}) ? `<br><small class="mut">${esc(det(x.info))}</small>` : ''}</td><td>${esc(x.branch || '–')}</td>
     <td>${esc(x.parent || x.parent_name || '–')}<br><span class="mut nw">${/^5\d{9}$/.test(x.parent_phone) ? ph(x.parent_phone) : esc(x.parent_phone)}</span></td>
     <td>${st[x.status]}${[...x.errors, ...(x.skip ? [x.skip] : []), ...x.warns].map(m => `<br><small class="${x.errors.includes(m) ? 'err' : 'mut'}" style="display:inline">${esc(m)}</small>`).join('')}</td></tr>`).join('')}</tbody></table></div>
-   ${ekle ? `<div class="row" style="margin-top:10px"><button type="button" class="btn" data-act="bulkSave">${ekle} öğrenciyi kaydet ve şifreleri oluştur</button></div>` : ''}`;
+   ${ekle || guncelle ? `<div class="row" style="margin-top:10px"><button type="button" class="btn" data-act="bulkSave">${ekle ? `${ekle} öğrenciyi kaydet ve şifreleri oluştur` : 'Bilgileri güncelle'}</button></div>` : ''}`;
 }
 function bulkCreds(r) {
   const fams = r.families.map(f => {
     const items = [...(f.password ? [{ label: `Veli girişi (${f.parent.name})`, login: ph(f.parent.phone), password: f.password }] : []), ...f.students.map(s => ({ label: `Öğrenci girişi (${s.name})`, login: s.code, password: s.password }))];
     return { f, items, text: credText(items) };
   });
-  modal(mhead(`${r.summary.ekle} öğrenci eklendi`) + `<p class="mut">Güvenlik için bu şifreler bir daha gösterilmez. Her aileye kendi bilgilerini WhatsApp’tan gönderin ya da hepsini kopyalayıp saklayın.</p>
+  if (!r.families.length) { toast(`${r.summary.guncelle} öğrencinin bilgileri güncellendi`); closeModal(); return route(); }
+  modal(mhead(`${r.summary.ekle} öğrenci eklendi${r.summary.guncelle ? `, ${r.summary.guncelle} güncellendi` : ''}`) + `<p class="mut">Güvenlik için bu şifreler bir daha gösterilmez. Her aileye kendi bilgilerini WhatsApp’tan gönderin ya da hepsini kopyalayıp saklayın.</p>
    ${fams.map(({ f, items, text }) => `<div class="card" style="margin:8px 0"><b>${esc(f.parent.name)}</b> <span class="mut">${ph(f.parent.phone)}${f.password ? '' : ' · kayıtlı veli (şifresi değişmedi)'}</span>
     <div class="cred">${items.map(i => `<div>${esc(i.label)}: <code>${esc(i.login)}</code> · şifre <code>${esc(i.password)}</code></div>`).join('')}</div>
     <a class="btn wa" href="${waUrl(f.parent.phone, text)}" target="_blank" rel="noopener" data-act="credSent" data-uid="${f.parent.id}">WhatsApp’tan gönder</a></div>`).join('')}
@@ -300,7 +304,7 @@ async function studentDialog(id) {
   if (SD.id !== st.id) SD = { id: st.id, tab: 'ozet' };
   const paid = inst.filter(i => i.paid_on), late = inst.filter(i => !i.paid_on && i.due < TODAY), nextI = inst.find(i => !i.paid_on && i.due >= TODAY);
   const last = s.grades.find(g => g.term === s.term) || s.grades[0];
-  const T = [['ozet', 'Özet'], ['dersler', admin ? 'Dersler · ders ekle' : 'Dersler'], ...(admin ? [['tahsilat', 'Tahsilatlar']] : []), ['karne', 'Karne'], ['odev', 'Ödevler'], ...(s.parent ? [['mesaj', 'Mesaj']] : [])];
+  const T = [['ozet', 'Özet'], ...(admin ? [['kayit', 'Kayıt bilgileri']] : []), ['dersler', admin ? 'Dersler · ders ekle' : 'Dersler'], ...(admin ? [['tahsilat', 'Tahsilatlar']] : []), ['karne', 'Karne'], ['odev', 'Ödevler'], ...(s.parent ? [['mesaj', 'Mesaj']] : [])];
   if (!T.some(t => t[0] === SD.tab)) SD.tab = 'ozet';
   const P = {
     ozet: `<div class="kpis"><div class="kpi"><span>Devam</span><b>${s.attendanceRate == null ? '–' : '%' + s.attendanceRate}</b><em>son ${s.attendance.length} ders</em></div><div class="kpi"><span>Ödevler</span><b>${s.homework.filter(h => h.done).length} / ${s.homework.length}</b></div><div class="kpi"><span>Bu hafta pratik</span><b>${s.week} dk</b></div><div class="kpi"><span>Seviye</span><b>${s.level}</b><em>${s.xp} XP</em></div></div>
@@ -325,11 +329,23 @@ async function studentDialog(id) {
    <div><label for="gnote">Yorum</label><textarea id="gnote">${esc(myGrade?.note || '')}</textarea></div><button class="btn ghost">Karneyi kaydet</button></form>
    ${s.grades.filter(g => g !== myGrade).map(g => `<p class="mut" style="margin-top:10px"><b>${esc(g.teacher)}</b> (${esc(g.term)}): ${Object.entries(g.data).map(([k, v]) => `${esc(k)} ${v}`).join(', ')}. ${esc(g.note)}</p>`).join('')}</section>`,
     odev: `<section><h3>Ödevler</h3>${hwListRO(s.homework, st.id)}</section>`,
+    kayit: admin ? infoForm(st.id, s.info || {}) : '',
     mesaj: `${s.parent ? `<section><h3>Veliye WhatsApp mesajı</h3><form class="form" data-form="msgParent" data-uid="${s.parent.id}" data-phone="${s.parent.phone}" data-name="${esc(s.parent.name)}"><textarea name="text" aria-label="Mesaj">Sayın ${esc(s.parent.name)}, </textarea><button class="btn wa">WhatsApp mesajı hazırla</button></form></section>` : ''}`,
   };
   modal(mhead(esc(st.name)) + `<p class="mut">${esc(st.code)} · ${esc(st.branch || 'branş yok')}${s.parent ? ` · Veli: ${esc(s.parent.name)} ${ph(s.parent.phone)}` : ''}</p>
    <div class="mtabs" role="tablist">${T.map(([k, l]) => `<button role="tab" data-act="stab" data-k="${k}" aria-selected="${k === SD.tab}">${l}</button>`).join('')}</div>
    ${T.map(([k]) => `<div class="pane" data-pane="${k}" ${k === SD.tab ? '' : 'hidden'}>${P[k]}</div>`).join('')}`, { wide: true });
+  // kayıt formunda yazan öğretmen, “Ders ekle”de hazır seçili gelsin
+  const pt = $('#ast'); if (pt && s.info?.teacher_id && [...pt.options].some(o => +o.value === s.info.teacher_id)) pt.value = s.info.teacher_id;
+}
+const INFO_F = [['tc', 'T.C. kimlik no'], ['gender', 'Cinsiyet'], ['birth', 'Doğum tarihi'], ['school', 'Okul'], ['city', 'Şehir'], ['reg', 'Kayıt tarihi'], ['blood', 'Kan grubu'], ['address', 'Ev adresi', 1], ['health', 'Sağlık notu', 1],
+  ['parent_tc', 'Veli T.C. kimlik no'], ['parent_job', 'Veli mesleği'], ['em_name', 'Acil durumda aranacak kişi'], ['em_phone', 'Acil durum telefonu'], ['em_rel', 'Yakınlığı'], ['teacher', 'Öğretmeni'], ['note', 'Not', 1]];
+function infoForm(sid, info) {
+  const v = k => k === 'em_phone' && /^5\d{9}$/.test(info[k] || '') ? ph(info[k]) : info[k] || '';
+  return `<section><h3>Kayıt formu bilgileri</h3><p class="mut" style="margin-top:0">Yalnız yöneticiler görür.${info.teacher && !info.teacher_id ? ' <span class="tag t-late">Öğretmen sistemde bulunamadı</span>' : ''}${info.em_phone && /^5\d{9}$/.test(info.em_phone) ? ` <a class="btn sm wa" href="${waUrl(info.em_phone, '')}" target="_blank" rel="noopener">Acil kişiye yaz</a>` : ''}</p>
+   <form class="form" data-form="info" data-sid="${sid}"><div class="f2">${INFO_F.map(([k, l, wide]) => `<div ${wide ? 'style="grid-column:1/-1"' : ''}><label for="in_${k}">${l}</label>${wide ? `<textarea id="in_${k}" name="${k}" rows="2">${esc(v(k))}</textarea>` : `<input id="in_${k}" name="${k}" value="${esc(v(k))}" ${k === 'teacher' ? 'list="tlist"' : ''}>`}</div>`).join('')}</div>
+   <datalist id="tlist">${TEACH.filter(t => t.active).map(t => `<option value="${esc(t.name)}">`).join('')}</datalist>
+   <p class="err" id="ferr"></p><button class="btn">Kaydet</button></form></section>`;
 }
 const discText = d => d.kind === 'percent' ? '%' + String(d.value).replace('.', ',') : tl(Math.round(d.value * 100)) + ' / taksit';
 function discHtml(s) {
@@ -918,6 +934,11 @@ const FORMS = {
     toast('Şifreniz değiştirildi');
     if (ME.must_change) { ME.must_change = false; return route(); }
     f.reset();
+  },
+  async info(f, d) {
+    const r = await api('PUT', `/api/students/${f.dataset.sid}/info`, d);
+    toast(r.warns.length ? 'Kaydedildi. ' + r.warns.join(' ') : 'Kaydedildi', !!r.warns.length);
+    SD.tab = 'kayit'; studentDialog(f.dataset.sid).catch(fail);
   },
   async bulk(f, d) {
     BULK = d.text;

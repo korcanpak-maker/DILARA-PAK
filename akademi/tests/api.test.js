@@ -565,7 +565,7 @@ test('toplu öğrenci ekleme: önizleme, kardeşler tek veli, hatalı satır atl
   const text = 'Ece Bulk ; Ayşe Bulk ; 0533 700 00 01 ; piyano\nCan Bulk ; Ayşe Bulk ; 5337000001 ; Resim, Keman\n# açıklama satırı\nHatalı Bulk ; X ; 123 ; Piyano\nDeniz Bulk\tMert Bulk\t5337000002\t\t5337000003';
   const dry = await admin('POST', '/api/students/bulk', { text, dry: true });
   assert.equal(dry.status, 200);
-  assert.deepEqual(dry.data.summary, { ekle: 3, atla: 0, hata: 1 });
+  assert.deepEqual(dry.data.summary, { ekle: 3, guncelle: 0, atla: 0, hata: 1 });
   assert.equal(dry.data.rows[0].branch, 'Piyano');
   assert.match(dry.data.rows[1].parent, /kardeş/);
   assert.equal((await admin('GET', '/api/users?role=parent')).data.filter(p => p.phone === '5337000001').length, 0, 'önizleme kayıt yapmaz');
@@ -580,7 +580,34 @@ test('toplu öğrenci ekleme: önizleme, kardeşler tek veli, hatalı satır atl
   assert.equal(stu.find(s => s.name === 'Deniz Bulk').phone, '5337000003');
   assert.equal(stu.find(s => s.name === 'Ece Bulk').parent_name, 'Ayşe Bulk');
   const again = await admin('POST', '/api/students/bulk', { text: 'Ece Bulk ; Ayşe Bulk ; 5337000001 ; Piyano\nYeni Kardeş ; Ayşe ; 5337000001', dry: true });
-  assert.deepEqual(again.data.summary, { ekle: 1, atla: 1, hata: 0 });
+  assert.deepEqual(again.data.summary, { ekle: 1, guncelle: 0, atla: 1, hata: 0 });
   assert.match(again.data.rows[1].parent, /kayıtlı veli/);
   assert.equal((await teacher('POST', '/api/students/bulk', { text: 'A ; B ; 5337000009' })).status, 403);
+});
+
+test('kayıt formu bilgileri: "Alan: değer" blokları, T.C. doğrulama, öğretmen eşleşmesi, yalnız yönetici görür', async () => {
+  const t = await admin('POST', '/api/users', { role: 'teacher', name: 'Tutku Form', phone: '5330000501', branch: 'Piyano' });
+  const text = `Öğrenci: Form Bir\nT.C.: 64954066796\nDoğum tarihi: 03.01.2019\nOkul: Deneme Koleji\nBranş: Piyano\nVeli: Veli Form\nVeli telefonu: 0533 000 05 02\nVeli T.C.: 12345678901\nAcil kişi: Baba Form\nAcil telefon: 0532 000 05 03\nYakınlık: Babası\nÖğretmen: tutku form\n\nÖğrenci: Form İki\nVeli telefonu: 5330000502\nÖğretmen: Olmayan Hoca\nbozuk satır`;
+  const dry = await admin('POST', '/api/students/bulk', { text, dry: true });
+  assert.equal(dry.status, 200);
+  assert.deepEqual(dry.data.summary, { ekle: 2, guncelle: 0, atla: 0, hata: 0 });
+  const [a, b] = dry.data.rows;
+  assert.equal(a.info.teacher_id, t.data.user.id);
+  assert.equal(a.info.em_phone, '5320000503');
+  assert.ok(a.warns.some(w => /Veli T.C. kimlik no/.test(w)) && !a.warns.some(w => /^T.C. kimlik no/.test(w)));
+  assert.match(b.parent, /kardeş/);
+  assert.ok(b.warns.some(w => /Olmayan Hoca/.test(w)) && b.warns.some(w => /bozuk satır/.test(w)));
+  await admin('POST', '/api/students/bulk', { text, dry: false });
+  const sid = (await admin('GET', '/api/users?role=student')).data.find(s => s.name === 'Form Bir');
+  assert.equal(sid.pref_teacher, 'Tutku Form');
+  const card = await admin('GET', `/api/students/${sid.id}`);
+  assert.equal(card.data.info.school, 'Deneme Koleji');
+  assert.equal((await teacher('GET', `/api/students/${sid.id}`)).data?.info, undefined);
+  // aynı öğrenci tekrar gelirse bilgileri güncellenir
+  const upd = await admin('POST', '/api/students/bulk', { text: 'Öğrenci: Form Bir\nVeli telefonu: 5330000502\nOkul: Yeni Okul', dry: false });
+  assert.equal(upd.data.summary.guncelle, 1);
+  const card2 = await admin('GET', `/api/students/${sid.id}`);
+  assert.equal(card2.data.info.school, 'Yeni Okul'); assert.equal(card2.data.info.birth, '03.01.2019');
+  const put = await admin('PUT', `/api/students/${sid.id}/info`, { school: 'Elle', tc: '' });
+  assert.equal(put.data.info.school, 'Elle'); assert.equal(put.data.info.birth, undefined);
 });
