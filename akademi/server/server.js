@@ -812,7 +812,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       // her ödeme kendi derslerini kapsar; hocanın payı ödenmiş paketlerin yapılan dersleri kadardır
       const { ranges } = cycleOf(e), k = d => (e.done_before || 0) + (src === 'manuel' ? manCnt(e.class_id, e.student_id, from.slice(0, 7), d.slice(0, 7)) : attCnt(e, from, d));
       const earned = d => { const kd = k(d); return ranges.reduce((a, r) => r.paid_on && r.paid_on < d ? a + r.amount * Math.min(r.c, Math.max(0, kd - r.s)) / r.c : a, 0); };
-      return { collected: Math.round(earned(me)) - Math.round(earned(ms)), detail: `${k(me) - k(ms)} ders · her ${e.lessons} derste bir ödeme` };
+      return { collected: Math.round(earned(me)) - Math.round(earned(ms)), detail: `${k(me) - k(ms)} ders · her ${e.lessons} derste bir ödeme ${k(me) > k(ms) ? ` (öğrencinin ${k(ms) + 1}–${k(me)}. dersleri)` : ''}` };
     }
     if (e.fee_type === 'paket') {
       const n = Math.max(1, e.lessons || 1), cnt = d => Math.min(n, (e.done_before || 0) + (src === 'manuel' ? manCnt(e.class_id, e.student_id, from.slice(0, 7), d.slice(0, 7)) : attCnt(e, from, d)));
