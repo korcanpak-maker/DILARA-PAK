@@ -116,6 +116,8 @@ export function openDb(dir) {
   if (!cols('classes').includes('slots')) db.exec("alter table classes add column slots text not null default ''");
   // tekrarlı paket (her N derste bir ödeme): taksitin kapsadığı ders sayısı
   if (!cols('installments').includes('lessons')) db.exec('alter table installments add column lessons integer');
+  // hocaya sistemden önce ödenmiş dersler (tekrarlı pakette ilk t_paid ders hakedişe girmez); t_cut: elle sayımda sayımın başladığı dönem
+  if (!cols('class_students').includes('t_paid')) db.exec('alter table class_students add column t_paid integer not null default 0; alter table class_students add column t_cut text');
   if (!cols('class_students').includes('inst_from')) db.exec('alter table class_students add column inst_from integer not null default 0');
   // ödev türlerine "etkinlik" eklendi: tablo kısıtı yenilenir, eski ödevler aynen taşınır
   if (!/etkinlik/.test(db.prepare("select sql from sqlite_master where name = 'homework'").get().sql)) db.exec(`begin;

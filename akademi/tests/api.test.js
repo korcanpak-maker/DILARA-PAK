@@ -719,6 +719,15 @@ test('her 4 derste bir ödeme: eski ödeme ve kalan ders girilir, sıradaki öde
   const plus = (d, k) => new Date(Date.parse(d + 'T12:00:00Z') + k * 864e5).toISOString().slice(0, 10);
   assert.equal(cl.cycle.later[0], plus(exp, 28), 'ondan sonraki ödeme 4 hafta sonra');
   assert.equal(card.installments.filter(i => i.class_id === c).length, 2, 'yalnız bir sonraki ödeme planlanır');
+  // sonradan düzeltme: kalan ders boş bırakılıp kaydedildiyse, ödeme eklemeden yalnız “kalan 0” girilir; plan öne çekilir
+  const s2 = (await admin('POST', '/api/users', { role: 'student', name: 'Döngü İki', parent_phone: '5330001003' })).data.user.id;
+  const c3 = (await admin('POST', '/api/classes', { name: 'Piyano · Döngü 2', branch: 'Piyano', teacher_id: t, day, time: '12:00', student_ids: [s2] })).data.id;
+  await admin('PUT', `/api/classes/${c3}/students/${s2}`, { fee_type: 'dongu', lessons: 4, fee: '8000', payments: [{ date: '2026-11-24' }] });
+  assert.equal((await admin('GET', `/api/students/${s2}`)).data.classes[0].cycle.used, 0);
+  await admin('PUT', `/api/classes/${c3}/students/${s2}`, { fee_type: 'dongu', lessons: 4, fee: '8000', payments: [], remaining: 0 });
+  const y2 = (await admin('GET', `/api/students/${s2}`)).data;
+  assert.equal(y2.classes[0].cycle.used, 4); assert.equal(y2.classes[0].cycle.next.due, exp);
+  assert.equal(y2.installments.length, 2);
   await admin('PUT', '/api/settings', { pay_day: 16 });
   const row = (await admin('GET', '/api/payroll?month=2026-12')).data.teachers.find(x => x.teacher_id === t).rows.find(x => x.class_id === c);
   assert.equal(row.collected, 800000);
@@ -727,4 +736,35 @@ test('her 4 derste bir ödeme: eski ödeme ve kalan ders girilir, sıradaki öde
   await admin('DELETE', `/api/classes/${c}/students/${s}`);
   const left = (await admin('GET', `/api/students/${s}`)).data.installments.filter(i => i.class_id === c);
   assert.deepEqual(left.map(i => i.paid_on), ['2026-11-24']);
+});
+
+test('her 4 derste bir ödeme, elle girilen ders sayısı ve 16’sı başlangıçlı dönem: her ders kendi paketinin tutarından sayılır', async () => {
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Elle Hoca', phone: '5330001101', branch: 'Piyano' })).data.user.id;
+  const s = (await admin('POST', '/api/users', { role: 'student', name: 'Gülce Deneme', parent_phone: '5330001102' })).data.user.id;
+  const day = (new Date('2026-11-03T12:00:00Z').getUTCDay() + 6) % 7 + 1;
+  const c = (await admin('POST', '/api/classes', { name: 'Piyano · Gülce', branch: 'Piyano', teacher_id: t, day, time: '10:00', student_ids: [s] })).data.id;
+  await admin('PUT', `/api/teachers/${t}/rates`, { pay_type: 'yuzde', default_rate: 40, lesson_src: 'manuel' });
+  await admin('PUT', `/api/classes/${c}/students/${s}`, { fee_type: 'dongu', lessons: 4, fee: '8000', payments: [{ date: '2026-11-01', amount: '8000', method: 'Havale/EFT' }, { date: '2026-12-01', amount: '8800', method: 'Kredi kartı (POS)' }], remaining: 2 });
+  await admin('PUT', '/api/settings', { pay_day: 16 });
+  await admin('PUT', '/api/lesson-counts', { class_id: c, student_id: s, month: '2026-11', n: 2 });
+  await admin('PUT', '/api/lesson-counts', { class_id: c, student_id: s, month: '2026-12', n: 4 });
+  const row = async m => (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(x => x.teacher_id === t).rows.find(x => x.class_id === c);
+  assert.equal((await row('2026-11')).collected, 400000, '3.11 ve 10.11: 2 × 2.000');
+  const dec = await row('2026-12');
+  assert.equal(dec.collected, 800000, '17.11, 24.11, 1.12, 8.12: 4 × 2.000; kartla alınan 800 TL fark hocaya girmez');
+  assert.equal(dec.share, 320000);
+  // eski öğrenci: geçmiş ayların ders sayısı girilmez; “hocaya ödenmiş 2 ders” yazılır, bu dönem 4 ders girilir
+  const s2 = (await admin('POST', '/api/users', { role: 'student', name: 'Gülce İki', parent_phone: '5330001103' })).data.user.id;
+  const c2 = (await admin('POST', '/api/classes', { name: 'Piyano · Gülce 2', branch: 'Piyano', teacher_id: t, day, time: '11:00', student_ids: [s2] })).data.id;
+  await admin('PUT', `/api/classes/${c2}/students/${s2}`, { fee_type: 'dongu', lessons: 4, fee: '8000', payments: [{ date: '2026-11-01', amount: '8000' }, { date: '2026-12-01', amount: '8800', method: 'Kredi kartı (POS)' }], remaining: 2, teacher_paid: 2 });
+  const now = (await admin('GET', '/api/payroll')).data.month;
+  await admin('PUT', '/api/lesson-counts', { class_id: c2, student_id: s2, month: now, n: 4 });
+  const r2 = (await admin('GET', `/api/payroll?month=${now}`)).data.teachers.find(x => x.teacher_id === t).rows.find(x => x.class_id === c2);
+  assert.equal(r2.collected, 800000, '3.–6. dersler; 1.–2. dersler hocaya önceden ödenmiş');
+  // ödenen taksit kartla fazla tutarla işaretlense de hocanın payı paket ücretinden
+  const inst = (await admin('GET', `/api/students/${s2}`)).data.installments.find(i => !i.paid_on);
+  await admin('PUT', `/api/installments/${inst.id}`, { paid_on: '2026-12-01', amount: '8800', method: 'Kredi kartı (POS)' });
+  const i2 = (await admin('GET', `/api/students/${s2}`)).data.installments.find(i => i.id === inst.id);
+  assert.deepEqual([i2.amount, i2.gross], [880000, 800000]);
+  await admin('PUT', '/api/settings', { pay_day: 1 });
 });
