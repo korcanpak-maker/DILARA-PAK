@@ -676,3 +676,25 @@ test('hesap dönemi 16’sından 15’ine: dersler ve ödemeler döneme göre sa
   assert.equal(await row('2026-11'), 100000); assert.equal(await row('2026-10'), 0);
   await admin('PUT', '/api/settings', { pay_day: 1 });
 });
+
+test('basit ücret: 4 derslik paket, ödeme tarihi ve yapılmış ders; hocaya o dönemde yüzdeyle ödenir', async () => {
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Paket Hoca', phone: '5330000901', branch: 'Piyano' })).data.user.id;
+  const s = (await admin('POST', '/api/users', { role: 'student', name: 'Paket Öğrenci', parent_phone: '5330000902' })).data.user.id;
+  const day = (new Date('2026-11-24T12:00:00Z').getUTCDay() + 6) % 7 + 1;
+  const c = (await admin('POST', '/api/classes', { name: 'Piyano · Paket', branch: 'Piyano', teacher_id: t, day, time: '10:00', student_ids: [s] })).data.id;
+  await admin('PUT', `/api/teachers/${t}/rates`, { pay_type: 'yuzde', default_rate: 50 });
+  const r = await admin('PUT', `/api/classes/${c}/students/${s}`, { fee_type: 'paket', fee: '8000', lessons: 4, start: '2026-11-24', installments: 1, paid_parts: 1, paid_on: '2026-11-24', method: 'Nakit', past_lessons: 4 });
+  assert.equal(r.status, 200);
+  const card = (await admin('GET', `/api/students/${s}`)).data;
+  assert.equal(card.classes[0].used, 4); assert.equal(card.classes[0].done_before, 0);
+  assert.deepEqual(card.installments.map(i => [i.paid_on, i.method]), [['2026-11-24', 'Nakit']]);
+  await admin('PUT', '/api/settings', { pay_day: 16 });
+  const row = (await admin('GET', '/api/payroll?month=2026-12')).data.teachers.find(x => x.teacher_id === t).rows[0];
+  assert.equal(row.collected, 800000, '24.11, 1.12, 8.12, 15.12 hepsi 16 Kasım–15 Aralık döneminde');
+  // ders günü ilk derse uymasa da 4 dersin hepsi hocaya sayılır
+  const c2 = (await admin('POST', '/api/classes', { name: 'Piyano · Paket 2', branch: 'Piyano', teacher_id: t, day: day % 7 + 1, time: '11:00', student_ids: [s] })).data.id;
+  await admin('PUT', `/api/classes/${c2}/students/${s}`, { fee_type: 'paket', fee: '8000', lessons: 4, start: '2026-11-24', installments: 1, paid_parts: 1, paid_on: '2026-11-24', past_lessons: 4 });
+  const rows = (await admin('GET', '/api/payroll?month=2026-12')).data.teachers.find(x => x.teacher_id === t).rows;
+  assert.equal(rows.find(x => x.class_id === c2).collected, 800000);
+  await admin('PUT', '/api/settings', { pay_day: 1 });
+});

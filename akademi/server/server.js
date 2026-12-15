@@ -201,7 +201,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   });
   route('GET', '/api/me', ANY, ({ user }) => {
     const s = settings();
-    return { user: pub(user), settings: { school: s.school, branches: s.branches, criteria: s.criteria, term: s.term, payment_info: s.payment_info, discount_types: s.discount_types, logo_v: s.logo_v }, today: today() };
+    return { user: pub(user), settings: { school: s.school, branches: s.branches, criteria: s.criteria, term: s.term, payment_info: s.payment_info, discount_types: s.discount_types, logo_v: s.logo_v, ...(user.role === 'admin' ? { kdv_rate: num(s.kdv_rate) || 0 } : {}) }, today: today() };
   });
   route('POST', '/api/me/password', ANY, async ({ user, body, req }) => {
     if (!(await checkPass(body.old, user.pass))) throw bad('Mevcut şifre hatalı.');
@@ -248,7 +248,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       (select group_concat(name, ', ') from student_discounts where student_id = s.id) discounts,
       (select json_extract(data, '$.teacher') from student_info where student_id = s.id) pref_teacher
       from users s left join users p on p.id = s.parent_id where s.role = 'student' order by s.active desc, s.name`, today()).map(r => ({ ...pub(r), parent_name: r.parent_name, parent_phone: r.parent_phone, classes: r.classes, teachers: r.teachers, xp: r.xp, late: r.late, discounts: r.discounts, pref_teacher: r.pref_teacher }));
-    if (role === 'teacher') return q(`select u.*, (select count(*) from classes where teacher_id = u.id and active = 1) classes from users u where role = 'teacher' or (role = 'admin' and teaches = 1) order by active desc, name`).map(r => ({ ...pub(r), classes: r.classes, default_rate: r.default_rate }));
+    if (role === 'teacher') return q(`select u.*, (select count(*) from classes where teacher_id = u.id and active = 1) classes from users u where role = 'teacher' or (role = 'admin' and teaches = 1) order by active desc, name`).map(r => ({ ...pub(r), classes: r.classes, default_rate: r.default_rate, pay_type: r.pay_type }));
     if (role === 'parent') return q(`select u.*, (select group_concat(name, ', ') from users where parent_id = u.id) children from users u where role = 'parent' order by name`).map(r => ({ ...pub(r), children: r.children }));
     return q(`select * from users where role = 'admin' order by name`).map(pub);
   });
@@ -525,6 +525,18 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (type === 'paket' && doneBefore > lessons) throw bad('Önceden yapılan ders sayısı paketteki ders sayısından fazla olamaz.');
     // geçmiş ödemeler: ilk kaç taksitin alındığı (vade gününde ödenmiş sayılır)
     const paidParts = Math.max(0, Math.min(parts, int(body.paid_parts) || 0));
+    const paidOn = isDate(body.paid_on) && body.paid_on <= today() ? body.paid_on : null, method = str(body.method, 30) || 'Önceden ödendi';
+    // bu paketten yapılmış dersler: başlangıçtan itibaren ders günlerine “geldi” yoklaması olarak işlenir (öğretmen o dönemde ödenir);
+    // bugüne kadar ders günü yetmezse kalanı “sistemden önce yapılmış” sayılır
+    const pastN = type === 'paket' ? Math.max(0, Math.min(lessons, int(body.past_lessons) || 0)) : 0;
+    const pastDates = [];
+    if (pastN) {
+      const cls = q1('select * from classes where id = ?', cid), days = new Set(slotsOf(cls).map(x => x.day));
+      for (let d = start; d <= today() && pastDates.length < pastN; d = addDays(d, 1)) if (days.has(weekday(d))) pastDates.push(d);
+      // ders günü ilk ders tarihine uymuyorsa (gün sonradan değişti vb.) eksik dersler ilk ders tarihinden haftalık sayılır; hepsi hocaya ödenir
+      for (let d = start; d <= today() && pastDates.length < pastN; d = addDays(d, 7)) if (!pastDates.includes(d)) pastDates.push(d);
+      pastDates.sort();
+    }
     const old = q1('select * from class_students where class_id = ? and student_id = ?', cid, sid);
     // yeni dönem (yenileme ya da peşin türe geçiş): eski dönemin ödemeleri bu döneme sayılmaz. Yenilemesiz düzenlemede
     // dönemin taksitleri varken yeniden taksit açılmaz (eski başlangıçla geçmiş vadeli, mükerrer taksit oluşmasın)
@@ -532,7 +544,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     if (parts && type !== 'aylik' && !renew && q1('select 1 from installments where class_id = ? and student_id = ? and id >= ?', cid, sid, old.inst_from || 0))
       throw bad('Bu dönemin taksitleri zaten var. Paket ya da peşin dönem yenileniyorsa “Yeni dönem başlat” kutusunu işaretleyin.');
     tx(db, () => {
-      run('update class_students set fee_type = ?, fee = ?, lessons = ?, months = ?, start = ?, done_before = ? where class_id = ? and student_id = ?', type, fee, lessons, months, start, doneBefore, cid, sid);
+      run('update class_students set fee_type = ?, fee = ?, lessons = ?, months = ?, start = ?, done_before = ? where class_id = ? and student_id = ?', type, fee, lessons, months, start, Math.min(lessons || 0, (body.done_before !== undefined ? doneBefore : renew ? 0 : old.done_before || 0) + pastN - pastDates.length), cid, sid);
+      for (const d of pastDates) run("insert or ignore into attendance(class_id, student_id, date, status) values (?, ?, ?, 'G')", cid, sid, d);
       if (renew && !parts) run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
       if (parts) {
         run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
@@ -541,8 +554,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
         const tot = applyDiscounts(fee, discountsOf(sid)), eachD = Math.floor(tot.discount / parts);
         for (let k = 0; k < parts; k++) {
           const last = k === parts - 1, g = last ? fee - each * (parts - 1) : each, discount = last ? tot.discount - eachD * (parts - 1) : eachD, amount = g - discount;
-          const due = addMonths(start, k), paid = k < paidParts ? (due <= today() ? due : today()) : null;
-          run('insert into installments(student_id, no, amount, gross, discount, due, class_id, paid_on, method) values (?, ?, ?, ?, ?, ?, ?, ?, ?)', sid, no0 + k + 1, amount, g, discount, due, cid, paid, paid ? 'Önceden ödendi' : null);
+          const due = addMonths(start, k), paid = k < paidParts ? (paidOn && k === 0 ? paidOn : due <= today() ? due : today()) : null;
+          run('insert into installments(student_id, no, amount, gross, discount, due, class_id, paid_on, method) values (?, ?, ?, ?, ?, ?, ?, ?, ?)', sid, no0 + k + 1, amount, g, discount, due, cid, paid, paid ? method : null);
         }
       }
     });
@@ -724,7 +737,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
         where c.teacher_id = ? and c.active = 1 order by u.name, c.name`, t.id);
       let rows;
       if (type === 'yuzde') rows = ens.map(e => {
-        const rate = rates[e.id] ?? t.default_rate, b = monthBase(e, month, src), tax = kdvOf(Math.max(0, b.collected), kdv), net = b.collected - tax;
+        const rate = rates[e.id] ?? t.default_rate, b = monthBase(e, month, src);
+        const tax = kdvOf(Math.max(0, b.collected), kdv), net = b.collected - tax;
         return { student_id: e.id, name: e.name, class_id: e.class_id, class_name: e.class_name, fee_type: e.fee_type, fee: e.fee, rate, custom: e.id in rates,
           lessons: lessonsIn(e, month, src), ...b, kdv: tax, base: net, share: Math.round(net * rate / 100) };
       });
