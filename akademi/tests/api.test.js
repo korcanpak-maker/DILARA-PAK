@@ -537,3 +537,26 @@ test('aynı telefon iki hesapta olamaz: hata kimde kayıtlı olduğunu söyler; 
   assert.equal(login.status, 200);
   assert.equal((await teacher('POST', '/api/users', { role: 'admin', name: 'X', phone: '5320000092' })).status, 403);
 });
+
+test('hem yönetici hem öğretmen: ders verir, kendi yoklamasını alır; öğretmen yönetici yapılabilir', async () => {
+  const day = new Date(today() + 'T12:00:00Z').getUTCDay() || 7;
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Elif Öğretmen', phone: '5320000095', branch: 'Keman' })).data;
+  const sid = (await admin('POST', '/api/users', { role: 'student', name: 'Ece Kaya', branch: 'Keman', parent_name: 'Ali Kaya', parent_phone: '5320000096' })).data.user.id;
+  const C = (await admin('POST', '/api/classes', { name: 'Keman · Ece', branch: 'Keman', teacher_id: t.user.id, day, time: '18:00', student_ids: [sid] })).data.id;
+  assert.equal((await admin('PUT', `/api/users/${t.user.id}`, { make_admin: true })).status, 200);
+  const login = await fetch(base + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-akademi': '1' }, body: JSON.stringify({ login: '5320000095', password: t.password }) });
+  const ck = login.headers.get('set-cookie').split(';')[0], me = await login.json();
+  assert.deepEqual([me.user.role, me.user.teaches], ['admin', true]);
+  const as = async (m, p, b) => { const r = await fetch(base + p, { method: m, headers: { 'content-type': 'application/json', 'x-akademi': '1', cookie: ck }, body: b ? JSON.stringify(b) : undefined }); return { status: r.status, data: await r.json() }; };
+  assert.equal((await as('POST', '/api/me/password', { old: t.password, new: 'elif12345' })).status, 200);
+  const mine = (await as('GET', `/api/lessons?date=${today()}&mine=1`)).data.lessons;
+  assert.deepEqual(mine.map(l => l.id), [C], 'yalnız kendi dersi');
+  assert.ok((await as('GET', `/api/lessons?date=${today()}`)).data.lessons.length > 1, 'yönetici olarak hepsini görür');
+  assert.ok((await admin('GET', '/api/users?role=teacher')).data.some(u => u.id === t.user.id && u.role === 'admin'), 'öğretmen listesinde kalır');
+  // ders vermeyen yönetici derse atanamaz; ders veren atanabilir
+  const plain = (await admin('POST', '/api/users', { role: 'admin', name: 'Sade Yönetici', phone: '5320000097' })).data.user.id;
+  assert.equal((await admin('POST', '/api/classes', { name: 'X', branch: 'Keman', teacher_id: plain, day, time: '19:00', student_ids: [] })).status, 400);
+  await admin('PUT', `/api/users/${plain}`, { teaches: true });
+  assert.equal((await admin('POST', '/api/classes', { name: 'X', branch: 'Keman', teacher_id: plain, day, time: '19:00', student_ids: [] })).status, 200);
+  assert.equal((await admin('PUT', `/api/users/${t.user.id}`, { teaches: false })).status, 400, 'dersi varken kaldırılamaz');
+});

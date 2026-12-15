@@ -151,7 +151,8 @@ const TABS = {
   student: [['yol', 'Seviye yolu'], ['kartlar', 'Hafıza kartları'], ['odevlerim', 'Ödevlerim'], ['etkinliklerim', 'Etkinlikler'], ['pratik', 'Pratik günlüğü'], ['hesap', 'Hesabım']],
   parent: [['durum', 'Durum'], ['odemeler', 'Ödemeler'], ['mesajlar', 'Mesajlar'], ['hesap', 'Hesabım']],
 };
-const tab = () => { const h = location.hash.slice(1), t = TABS[ME.role]; return t.some(x => x[0] === h) ? h : t[0][0]; };
+const tabsOf = () => ME.role === 'admin' && ME.teaches ? [TABS.admin[0], ['yoklama', 'Yoklama'], ...TABS.admin.slice(1)] : TABS[ME.role];
+const tab = () => { const h = location.hash.slice(1), t = tabsOf(); return t.some(x => x[0] === h) ? h : t[0][0]; };
 async function route() {
   if (!ME) return boot();
   $('#school').textContent = SET.school; document.title = SET.school; loadLogo(SET.logo_v);
@@ -160,7 +161,7 @@ async function route() {
   if (ME.must_change) return vChangePw();
   const t = tab();
   $('.sub').hidden = false;
-  $('#sub').innerHTML = TABS[ME.role].map(([k, l]) => `<button role="tab" data-act="tab" data-t="${k}" aria-selected="${k === t}">${l}</button>`).join('');
+  $('#sub').innerHTML = tabsOf().map(([k, l]) => `<button role="tab" data-act="tab" data-t="${k}" aria-selected="${k === t}">${l}</button>`).join('');
   $('#sub [aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   $('#app').innerHTML = '<p class="mut">Yükleniyor…</p>';
   try { $('#app').innerHTML = await VIEWS[ME.role][t](); } catch (e) { $('#app').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -365,10 +366,10 @@ async function classDialog(id) {
 async function aOgretmenler() {
   const [t, ad] = await Promise.all([api('GET', '/api/users?role=teacher'), api('GET', '/api/users?role=admin')]);
   return `<div class="head"><div><h1>Öğretmenler</h1><p>Öğretmenler kendi derslerinin yoklamasını alır, ödev verir ve karne yazar.</p></div><button class="btn" data-act="newTeacher">Yeni öğretmen</button></div>
-   <div class="card scroll">${t.length ? `<table class="stack"><thead><tr><th>Ad</th><th>Branş</th><th>Telefon</th><th class="n">Ders</th><th>Durum</th><th></th></tr></thead><tbody>${t.map(u => `<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.branch)}</td><td class="nw">${ph(u.phone)}</td><td class="n">${u.classes}</td><td>${u.active ? '<span class="tag t-ok">Aktif</span>' : '<span class="tag t-off">Pasif</span>'}</td>
-    <td><div class="row"><button class="btn sm ghost" data-act="editUser" data-id="${u.id}" data-role="teacher">Düzenle</button><button class="btn sm ghost" data-act="resetPw" data-id="${u.id}">Şifre sıfırla</button></div></td></tr>`).join('')}</tbody></table>` : '<p class="empty">Henüz öğretmen yok.</p>'}</div>
+   <div class="card scroll">${t.length ? `<table class="stack"><thead><tr><th>Ad</th><th>Branş</th><th>Telefon</th><th class="n">Ders</th><th>Durum</th><th></th></tr></thead><tbody>${t.map(u => `<tr><td><b>${esc(u.name)}</b>${u.role === 'admin' ? ' <span class="tag">yönetici</span>' : ''}</td><td>${esc(u.branch)}</td><td class="nw">${ph(u.phone)}</td><td class="n">${u.classes}</td><td>${u.active ? '<span class="tag t-ok">Aktif</span>' : '<span class="tag t-off">Pasif</span>'}</td>
+    <td><div class="row"><button class="btn sm ghost" data-act="editUser" data-id="${u.id}" data-role="${u.role}">Düzenle</button>${u.id === ME.id ? '' : `<button class="btn sm ghost" data-act="resetPw" data-id="${u.id}">Şifre sıfırla</button>`}${u.role === 'teacher' ? `<button class="btn sm ghost" data-act="makeAdmin" data-id="${u.id}" data-name="${esc(u.name)}">Yönetici yap</button>` : ''}</div></td></tr>`).join('')}</tbody></table>` : '<p class="empty">Henüz öğretmen yok.</p>'}</div>
    <div class="head" style="margin-top:24px"><div><h2 style="margin:0">Yöneticiler</h2><p>Yöneticiler her şeyi görür ve yönetir. Her kişi kendi cep telefonuyla girer; bir numara yalnız bir hesapta olabilir.</p></div><button class="btn ghost" data-act="newAdmin">Yeni yönetici</button></div>
-   <div class="card scroll"><table class="stack"><thead><tr><th>Ad</th><th>Telefon</th><th>Durum</th><th></th></tr></thead><tbody>${ad.map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === ME.id ? ' <span class="mut">(siz)</span>' : ''}</td><td class="nw">${ph(u.phone)}</td><td>${u.active ? '<span class="tag t-ok">Aktif</span>' : '<span class="tag t-off">Pasif</span>'}</td>
+   <div class="card scroll"><table class="stack"><thead><tr><th>Ad</th><th>Telefon</th><th>Durum</th><th></th></tr></thead><tbody>${ad.map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === ME.id ? ' <span class="mut">(siz)</span>' : ''}</td><td class="nw">${ph(u.phone)}${u.teaches ? ' <span class="tag">ders de veriyor</span>' : ''}</td><td>${u.active ? '<span class="tag t-ok">Aktif</span>' : '<span class="tag t-off">Pasif</span>'}</td>
     <td><div class="row"><button class="btn sm ghost" data-act="editUser" data-id="${u.id}" data-role="admin">Düzenle</button>${u.id === ME.id ? '' : `<button class="btn sm ghost" data-act="resetPw" data-id="${u.id}">Şifre sıfırla</button>`}</div></td></tr>`).join('')}</tbody></table></div>`;
 }
 async function userDialog(role, id) {
@@ -376,7 +377,8 @@ async function userDialog(role, id) {
   modal(mhead(id ? 'Düzenle' : 'Yeni ' + ROLE_TR[role].toLocaleLowerCase('tr')) + `<form class="form" data-form="user" data-role="${role}" data-id="${id || ''}">
    <div><label for="u1">Ad soyad</label><input id="u1" name="name" value="${esc(u.name)}" required></div>
    <div><label for="u2">Cep telefonu (giriş için)</label><input id="u2" name="phone" value="${ph(u.phone)}" inputmode="tel" placeholder="05xx xxx xx xx" required></div>
-   ${role === 'teacher' ? `<div><label for="u3">Branş</label><input id="u3" name="branch" value="${esc(u.branch)}" placeholder="Piyano, Solfej"></div>` : ''}
+   ${role === 'teacher' || role === 'admin' ? `<div><label for="u3">Branş${role === 'admin' ? ' (ders veriyorsa)' : ''}</label><input id="u3" name="branch" value="${esc(u.branch)}" placeholder="Piyano, Solfej"></div>` : ''}
+   ${role === 'admin' ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="teaches" ${u.teaches ? 'checked' : ''}> Ders de veriyor (derslere öğretmen olarak atanır, Yoklama sekmesi açılır)</label>` : ''}
    ${id ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}> Aktif</label>` : ''}
    <p class="err" id="ferr"></p><button class="btn">${id ? 'Kaydet' : 'Ekle ve şifre oluştur'}</button></form>`);
 }
@@ -452,14 +454,14 @@ const pwCard = () => `<form class="card form" data-form="pw"><h2>Şifremi deği�
 let LS = { date: '', sel: null, data: null, marks: {} };
 async function tYoklama() {
   LS.date = LS.date || TODAY;
-  LS.data = await api('GET', `/api/lessons?date=${LS.date}`);
+  LS.data = await api('GET', `/api/lessons?date=${LS.date}${ME.role === 'admin' ? '&mine=1' : ''}`);
   const ls = LS.data.lessons;
   if (!ls.some(l => l.id === LS.sel)) LS.sel = ls[0]?.id ?? null;
   const L = ls.find(l => l.id === LS.sel);
   if (L) LS.marks = Object.fromEntries(L.students.map(s => [s.id, L.marks[s.id] || 'G']));
   return `<div class="head"><div><h1>${LS.date === TODAY ? 'Bugünkü derslerim' : DAYS[new Date(LS.date + 'T12:00').getDay() || 7] + ' dersleri'}</h1><p>${esc(ME.name)} · ${fd(LS.date)}</p></div>
    <div style="width:min(220px,100%)"><label for="yd">Tarih</label><input id="yd" type="date" value="${LS.date}" max="${TODAY}"></div></div>
-   ${ls.length ? `<div class="grid g2"><section class="lessons" aria-label="Dersler">${ls.map(l => `<button class="lesson" data-act="lesson" data-id="${l.id}" aria-pressed="${l.id === LS.sel}"><time>${l.time}</time><span><b>${esc(l.name)}</b><br><span class="mut">${[l.room, l.students.length + ' öğrenci'].filter(Boolean).map(esc).join(' · ')}${Object.keys(l.marks).length ? ' · yoklama alındı' : ''}${ME.role === 'admin' ? ' · ' + esc(l.teacher || '') : ''}</span></span></button>`).join('')}</section>
+   ${ls.length ? `<div class="grid g2"><section class="lessons" aria-label="Dersler">${ls.map(l => `<button class="lesson" data-act="lesson" data-id="${l.id}" aria-pressed="${l.id === LS.sel}"><time>${l.time}</time><span><b>${esc(l.name)}</b><br><span class="mut">${[l.room, l.students.length + ' öğrenci'].filter(Boolean).map(esc).join(' · ')}${Object.keys(l.marks).length ? ' · yoklama alındı' : ''}</span></span></button>`).join('')}</section>
    <section class="card" id="roster">${rosterHtml(L)}</section></div>` : '<div class="card"><p class="empty">Bu gün için dersiniz yok.</p></div>'}`;
 }
 function rosterHtml(L) {
@@ -703,7 +705,7 @@ async function pMesajlar() {
 }
 
 const VIEWS = {
-  admin: { genel: aGenel, ogrenciler: aOgrenciler, dersler: aDersler, taksitler: aTaksitler, hakedis: aHakedis, odevler: tOdevler, etkinlikler: etkLibrary, kitaplik: aKitaplik, ogretmenler: aOgretmenler, mesajlar: aMesajlar, ayarlar: aAyarlar },
+  admin: { genel: aGenel, yoklama: tYoklama, ogrenciler: aOgrenciler, dersler: aDersler, taksitler: aTaksitler, hakedis: aHakedis, odevler: tOdevler, etkinlikler: etkLibrary, kitaplik: aKitaplik, ogretmenler: aOgretmenler, mesajlar: aMesajlar, ayarlar: aAyarlar },
   teacher: { yoklama: tYoklama, ogrencilerim: tOgrencilerim, odevler: tOdevler, etkinlikler: etkLibrary, kitaplik: aKitaplik, hesap },
   student: { yol: sYol, kartlar: sKartlar, odevlerim: sOdevlerim, etkinliklerim: studentLib, pratik: sPratik, hesap },
   parent: { durum: pDurum, odemeler: pOdemeler, mesajlar: pMesajlar, hesap },
@@ -729,6 +731,10 @@ const A = {
   newStudent: () => newStudentDialog().catch(fail),
   newTeacher: () => userDialog('teacher'),
   newAdmin: () => userDialog('admin'),
+  makeAdmin: async b => {
+    if (!confirm(`${b.dataset.name} yönetici yapılsın mı? Dersleri ve ödevleri kendisinde kalır; ayrıca her şeyi görüp yönetebilir. Öğretmen ödemeleri listesinde artık görünmez.`)) return;
+    try { await api('PUT', `/api/users/${b.dataset.id}`, { make_admin: true }); toast('Artık hem yönetici hem öğretmen'); route(); } catch (e) { fail(e); }
+  },
   editUser: b => userDialog(b.dataset.role, b.dataset.id).catch(fail),
   resetPw: async b => {
     try {
@@ -895,8 +901,13 @@ const FORMS = {
   },
   async user(f, d) {
     const role = f.dataset.role, id = f.dataset.id;
-    if (id) { await api('PUT', `/api/users/${id}`, { name: d.name, phone: d.phone, branch: d.branch, active: f.querySelector('[name=active]').checked }); toast('Kaydedildi'); closeModal(); return route(); }
-    const r = await api('POST', '/api/users', { role, name: d.name, phone: d.phone, branch: d.branch });
+    const tch = f.querySelector('[name=teaches]'), teaches = tch ? { teaches: tch.checked } : {};
+    if (id) {
+      await api('PUT', `/api/users/${id}`, { name: d.name, phone: d.phone, branch: d.branch, active: f.querySelector('[name=active]').checked, ...teaches });
+      if (+id === ME.id && tch) ME.teaches = tch.checked;
+      toast('Kaydedildi'); closeModal(); return route();
+    }
+    const r = await api('POST', '/api/users', { role, name: d.name, phone: d.phone, branch: d.branch, ...teaches });
     showCreds(`${ROLE_TR[role]} eklendi`, [{ label: r.user.name, login: ph(r.user.phone), password: r.password }], r.user);
   },
   async plan(f, d) { await api('POST', '/api/installments/plan', { student_id: +f.dataset.sid, count: +d.count, amount: d.amount, first_due: d.first_due, apply_discounts: !f.querySelector('[name=apply]') || d.apply === 'on' }); toast('Taksitler eklendi'); refresh(); },

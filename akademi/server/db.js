@@ -93,6 +93,8 @@ export function openDb(dir) {
   const cols = t => db.prepare(`pragma table_info(${t})`).all().map(c => c.name);
   if (!cols('users').includes('default_rate')) db.exec('alter table users add column default_rate real not null default 0');
   // öğretmen ödeme şekli: yüzdeli ya da saatlik; ders sayısı yoklamadan ya da elle
+  // ders de veren yönetici (ör. okul sahibi): derslere öğretmen olarak atanır, kendi yoklamasını alır
+  if (!cols('users').includes('teaches')) db.exec('alter table users add column teaches integer not null default 0');
   if (!cols('users').includes('pay_type')) db.exec(`alter table users add column pay_type text not null default 'yuzde';
     alter table users add column hourly integer not null default 0; alter table users add column lesson_src text not null default 'yoklama'`);
   if (!cols('installments').includes('gross')) db.exec('alter table installments add column gross integer; alter table installments add column discount integer not null default 0; update installments set gross = amount');
