@@ -188,7 +188,7 @@ let STU = [], stuQ = '';
 async function aOgrenciler() {
   STU = await api('GET', '/api/users?role=student');
   return `<div class="head"><div><h1>Öğrenciler</h1><p>${STU.filter(s => s.active).length} aktif öğrenci. Satıra tıklayınca ayrıntı, taksit planı ve şifre işlemleri açılır.</p></div>
-   <div class="row"><div style="width:min(280px,100%)"><label for="sq">Ara</label><input id="sq" type="search" value="${esc(stuQ)}" placeholder="Ad, veli, öğretmen, kod"></div><button class="btn" data-act="newStudent" style="align-self:flex-end">Yeni öğrenci</button></div></div>
+   <div class="row"><div style="width:min(280px,100%)"><label for="sq">Ara</label><input id="sq" type="search" value="${esc(stuQ)}" placeholder="Ad, veli, öğretmen, kod"></div><button class="btn ghost" data-act="bulkStudents" style="align-self:flex-end">Toplu ekle</button><button class="btn" data-act="newStudent" style="align-self:flex-end">Yeni öğrenci</button></div></div>
    <div class="card scroll">${STU.length ? `<table class="stack"><thead><tr><th>Öğrenci</th><th>Branş</th><th>Dersler · öğretmen</th><th>Veli</th><th class="n">XP</th><th>Durum</th></tr></thead><tbody id="stuRows">${STU.map(s => `<tr data-s="${esc((s.name + ' ' + s.branch + ' ' + (s.parent_name || '') + ' ' + (s.teachers || '') + ' ' + s.code).toLocaleLowerCase('tr'))}" ${stuQ && !(s.name + ' ' + s.branch + ' ' + (s.parent_name || '') + ' ' + (s.teachers || '') + ' ' + s.code).toLocaleLowerCase('tr').includes(stuQ) ? 'hidden' : ''}>
      <td><button class="link" data-act="student" data-id="${s.id}">${esc(s.name)}</button><br><span class="mut">${esc(s.code)}</span></td><td>${esc(s.branch)}</td><td>${esc(s.classes || '–')}${s.teachers ? `<br><span class="mut">${esc(s.teachers)}</span>` : ''}</td>
      <td>${esc(s.parent_name || '–')}<br><span class="mut nw">${ph(s.parent_phone)}</span></td><td class="n">${s.xp}</td>
@@ -247,6 +247,35 @@ async function newStudentDialog() {
     <div><label for="ns4">Yeni veli adı</label><input id="ns4" name="parent_name"></div><div><label for="ns5">Yeni veli telefonu</label><input id="ns5" name="parent_phone" inputmode="tel" placeholder="05xx xxx xx xx"></div></div></fieldset>
    <fieldset><legend>Öğretmeni, ders saati ve ücreti (isteğe bağlı)</legend><p class="mut" style="margin:0 0 8px">Öğretmen seçerseniz öğrenciye birebir ders açılır. Gruba eklemek ya da ikinci branşın öğretmenini seçmek için kayıttan sonra öğrenci kartını kullanın.</p>${lessonFields('nl')}${feeFields('nf')}</fieldset>
    <p class="err" id="ferr"></p><button class="btn">Kaydet ve şifreleri oluştur</button></form>`);
+}
+// ---- toplu öğrenci ekleme ----
+let BULK = '';
+function bulkDialog() {
+  modal(mhead('Toplu öğrenci ekle') + `<form class="form" data-form="bulk">
+   <p class="mut" style="margin:0">Her satıra bir öğrenci yazın; bölümleri noktalı virgülle ayırın (Excel’den yapıştırırsanız sütunlar da olur):<br><code>Öğrenci adı ; Veli adı ; Veli telefonu ; Branş ; Öğrenci telefonu</code><br>Branş ve öğrenci telefonu boş kalabilir. Kardeşler için aynı veli telefonunu yazın; tek veli hesabı açılır. Branşlar: ${SET.branches.map(esc).join(', ')}.</p>
+   <div><label for="bk1">Öğrenciler</label><textarea id="bk1" name="text" rows="9" required placeholder="Tan Pak ; Korcan Pak ; 0532 111 22 33 ; Piyano&#10;Ada Pak ; Korcan Pak ; 0532 111 22 33 ; Resim">${esc(BULK)}</textarea></div>
+   <p class="err" id="ferr"></p><div class="row"><button class="btn">Önizle</button></div><div id="bulkOut"></div></form>`, { wide: true });
+}
+function bulkPreview(r) {
+  const st = { ekle: '<span class="tag t-ok">Eklenecek</span>', atla: '<span class="tag t-off">Atlanacak</span>', hata: '<span class="tag t-late">Hatalı</span>' };
+  const { ekle, atla, hata } = r.summary;
+  return `<p><b>${ekle} öğrenci eklenecek</b>${atla ? ` · ${atla} atlanacak` : ''}${hata ? ` · <span class="err" style="display:inline">${hata} satır hatalı (kaydedilmez; düzeltip yeniden önizleyin)</span>` : ''}</p>
+   <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Öğrenci</th><th>Branş</th><th>Veli</th><th>Durum</th></tr></thead><tbody>${r.rows.map(x => `<tr><td>${x.line}</td><td>${esc(x.name || '–')}${x.phone ? `<br><span class="mut nw">${ph(x.phone)}</span>` : ''}</td><td>${esc(x.branch || '–')}</td>
+    <td>${esc(x.parent || x.parent_name || '–')}<br><span class="mut nw">${/^5\d{9}$/.test(x.parent_phone) ? ph(x.parent_phone) : esc(x.parent_phone)}</span></td>
+    <td>${st[x.status]}${[...x.errors, ...(x.skip ? [x.skip] : []), ...x.warns].map(m => `<br><small class="${x.errors.includes(m) ? 'err' : 'mut'}" style="display:inline">${esc(m)}</small>`).join('')}</td></tr>`).join('')}</tbody></table></div>
+   ${ekle ? `<div class="row" style="margin-top:10px"><button type="button" class="btn" data-act="bulkSave">${ekle} öğrenciyi kaydet ve şifreleri oluştur</button></div>` : ''}`;
+}
+function bulkCreds(r) {
+  const fams = r.families.map(f => {
+    const items = [...(f.password ? [{ label: `Veli girişi (${f.parent.name})`, login: ph(f.parent.phone), password: f.password }] : []), ...f.students.map(s => ({ label: `Öğrenci girişi (${s.name})`, login: s.code, password: s.password }))];
+    return { f, items, text: credText(items) };
+  });
+  modal(mhead(`${r.summary.ekle} öğrenci eklendi`) + `<p class="mut">Güvenlik için bu şifreler bir daha gösterilmez. Her aileye kendi bilgilerini WhatsApp’tan gönderin ya da hepsini kopyalayıp saklayın.</p>
+   ${fams.map(({ f, items, text }) => `<div class="card" style="margin:8px 0"><b>${esc(f.parent.name)}</b> <span class="mut">${ph(f.parent.phone)}${f.password ? '' : ' · kayıtlı veli (şifresi değişmedi)'}</span>
+    <div class="cred">${items.map(i => `<div>${esc(i.label)}: <code>${esc(i.login)}</code> · şifre <code>${esc(i.password)}</code></div>`).join('')}</div>
+    <a class="btn wa" href="${waUrl(f.parent.phone, text)}" target="_blank" rel="noopener" data-act="credSent" data-uid="${f.parent.id}">WhatsApp’tan gönder</a></div>`).join('')}
+   <textarea id="wa0" hidden>${esc(fams.map(x => x.text.split('\n').filter(l => !/hoş geldiniz|Adres:|İlk girişte/.test(l)).join('\n')).join('\n\n'))}</textarea>
+   <div class="row"><button class="btn ghost" data-act="waCopy" data-i="0">Tüm şifreleri kopyala</button><button class="btn ghost" data-act="close">Tamam</button></div>`, { wide: true, close: route });
 }
 function credText(items) {
   return `${SET.school} sistemine hoş geldiniz.\nAdres: ${location.origin}\n` + items.map(i => `${i.label}: ${i.login} · şifre ${i.password}`).join('\n') + '\nİlk girişte kendi şifrenizi belirlemeniz istenecek.';
@@ -729,6 +758,12 @@ const A = {
   credSent: b => { logMsg({ user_id: +b.dataset.uid || null, kind: 'sifre' }, 'Giriş bilgileri gönderildi.'); return 'native'; },
   student: b => studentDialog(b.dataset.id).catch(fail),
   newStudent: () => newStudentDialog().catch(fail),
+  bulkStudents: () => bulkDialog(),
+  bulkSave: async b => {
+    b.disabled = true;
+    try { const r = await api('POST', '/api/students/bulk', { text: BULK, dry: false }); BULK = ''; bulkCreds(r); }
+    catch (e) { b.disabled = false; fail(e); }
+  },
   newTeacher: () => userDialog('teacher'),
   newAdmin: () => userDialog('admin'),
   makeAdmin: async b => {
@@ -827,6 +862,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'sq') { stuQ = t.value.toLocaleLowerCase('tr').trim(); document.querySelectorAll('#stuRows tr').forEach(r => { r.hidden = !r.dataset.s.includes(stuQ); }); }
   if (t.id === 'lq') { LQ = t.value; filterBooks(); }
+  if (t.id === 'bk1' && $('#bulkOut')?.innerHTML) $('#bulkOut').innerHTML = '<p class="mut">Liste değişti; kaydetmeden önce yeniden önizleyin.</p>';
   if (t.id === 'cq') { const v = t.value.toLocaleLowerCase('tr').trim(); document.querySelectorAll('#cstu label').forEach(l => { l.hidden = !l.dataset.s.includes(v); }); }
 });
 document.addEventListener('change', async e => {
@@ -882,6 +918,11 @@ const FORMS = {
     toast('Şifreniz değiştirildi');
     if (ME.must_change) { ME.must_change = false; return route(); }
     f.reset();
+  },
+  async bulk(f, d) {
+    BULK = d.text;
+    const r = await api('POST', '/api/students/bulk', { text: d.text, dry: true });
+    $('#bulkOut').innerHTML = bulkPreview(r);
   },
   async newStudent(f, d) {
     const branch = [...f.querySelectorAll('[name=branch]:checked')].map(c => c.value).join(', ');
