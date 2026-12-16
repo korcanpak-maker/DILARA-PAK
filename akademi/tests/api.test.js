@@ -698,8 +698,9 @@ test('basit ücret: 4 derslik paket, ödeme tarihi ve yapılmış ders; hocaya o
   // ders günü ilk derse uymasa da 4 dersin hepsi hocaya sayılır
   const c2 = (await admin('POST', '/api/classes', { name: 'Piyano · Paket 2', branch: 'Piyano', teacher_id: t, day: day % 7 + 1, time: '11:00', student_ids: [s] })).data.id;
   await admin('PUT', `/api/classes/${c2}/students/${s}`, { fee_type: 'paket', fee: '8000', lessons: 4, start: '2026-11-24', installments: 1, paid_parts: 1, paid_on: '2026-11-24', past_lessons: 4 });
-  const rows = (await admin('GET', '/api/payroll?month=2026-12')).data.teachers.find(x => x.teacher_id === t).rows;
-  assert.equal(rows.find(x => x.class_id === c2).collected, 800000);
+  // (çarşamba dersi: 16 Aralık ve sonrası yeni döneme düşer; iki dönemin toplamı 4 dersin tamamıdır)
+  const got = async m => (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(x => x.teacher_id === t).rows.find(x => x.class_id === c2)?.collected || 0;
+  assert.equal(await got('2026-12') + await got('2027-01'), 800000);
   await admin('PUT', '/api/settings', { pay_day: 1 });
 });
 
@@ -793,4 +794,33 @@ test('gizlilik: öğretmen ve öğrenci ödeme tarihi/tutarını, öğretmen öd
   assert.deepEqual([pm.payment_info, pm.discount_types], ['IBAN: TR00 0000', undefined]);
   assert.ok(Array.isArray(am.discount_types)); assert.equal(am.payment_info, 'IBAN: TR00 0000');
   await admin('PUT', '/api/settings', { payment_info: '' });
+});
+
+test('geçmiş tarihe tek yoklama: programdaki gün olmasa da girilir, düzeltilir, silinir; kartta yalnız şu anki dersler', async () => {
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Telafi Hoca', phone: '5330008001', branch: 'Piyano' })).data;
+  const s = (await admin('POST', '/api/users', { role: 'student', name: 'Telafi Öğrenci', branch: 'Piyano', parent_phone: '5330008002' })).data.user.id;
+  const wd = d => (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1, past = addDays(today(), -10), odd = addDays(past, 1);
+  const c = (await admin('POST', '/api/classes', { name: 'Piyano · Telafi', branch: 'Piyano', teacher_id: t.user.id, day: wd(past), time: '10:00', student_ids: [s] })).data.id;
+  const one = (k, b) => k('POST', '/api/attendance/one', { class_id: c, student_id: s, ...b });
+  assert.equal((await one(admin, { date: odd, status: 'G' })).status, 200, 'programda olmayan güne (telafi) girilir');
+  assert.equal((await one(admin, { date: past, status: 'X' })).status, 200);
+  assert.equal((await one(admin, { date: addDays(today(), 2), status: 'G' })).status, 400, 'ileri tarih olmaz');
+  assert.equal((await one(admin, { date: past, status: 'Z' })).status, 400);
+  let att = (await admin('GET', `/api/students/${s}`)).data.attendance;
+  assert.deepEqual(att.map(a => [a.date, a.status, a.class_id]), [[odd, 'G', c], [past, 'X', c]]);
+  assert.equal((await one(admin, { date: past, status: 'M' })).status, 200, 'düzeltilir');
+  assert.equal((await one(admin, { date: odd, status: '' })).status, 200, 'silinir');
+  att = (await admin('GET', `/api/students/${s}`)).data.attendance;
+  assert.deepEqual(att.map(a => [a.date, a.status]), [[past, 'M']]);
+  // dersin öğretmeni girer; başka öğretmen giremez
+  const tc = client(); await tc('POST', '/api/login', { login: '5330008001', password: t.password }); await tc('POST', '/api/me/password', { old: t.password, new: 'telafi123' });
+  assert.equal((await one(tc, { date: odd, status: 'Y' })).status, 200);
+  assert.equal((await one(teacher, { date: odd, status: 'G' })).status, 403);
+  assert.equal((await admin('POST', '/api/attendance/one', { class_id: c, student_id: S.otherStudent.user.id, date: odd, status: 'G' })).status, 400, 'derste olmayan öğrenci');
+  // öğrenci dersten çıkarılınca o dersin yoklaması kartta görünmez
+  const c2 = (await admin('POST', '/api/classes', { name: 'Piyano · Eski', branch: 'Piyano', teacher_id: t.user.id, day: wd(past), time: '11:00', student_ids: [s] })).data.id;
+  await admin('POST', '/api/attendance/one', { class_id: c2, student_id: s, date: past, status: 'G' });
+  assert.equal((await admin('GET', `/api/students/${s}`)).data.attendance.filter(a => a.date === past).length, 2);
+  await admin('DELETE', `/api/classes/${c2}/students/${s}`);
+  assert.equal((await admin('GET', `/api/students/${s}`)).data.attendance.filter(a => a.date === past).length, 1);
 });

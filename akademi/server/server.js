@@ -103,7 +103,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
   function summary(sid, { money = false, admin = false } = {}) {
     const s = getUser(sid), p = s.parent_id ? getUser(s.parent_id) : null;
     const xp = xpOf(sid), days = practiceDays(sid);
-    const att = q(`select a.date, a.status, c.name class from attendance a join classes c on c.id = a.class_id where a.student_id = ? order by a.date desc limit 20`, sid);
+    // kartta yalnız öğrencinin şu an kayıtlı olduğu derslerin yoklaması görünür (çıkarıldığı ya da kaldırılan derslerinki karışıklık yaratır)
+    const att = q(`select a.date, a.status, a.class_id, c.name class from attendance a join classes c on c.id = a.class_id and c.active = 1 join class_students cs on cs.class_id = a.class_id and cs.student_id = a.student_id where a.student_id = ? order by a.date desc, c.name limit 20`, sid);
     const set = settings();
     const out = {
       student: pub(s), parent: p ? { id: p.id, name: p.name, phone: p.phone } : null,
@@ -654,6 +655,22 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     });
     for (const sid of ids) topUp(c.id, sid);
     return { ok: true, absent };
+  });
+
+  // tek öğrencinin tek gününe yoklama: geçmiş bir tarih elle seçilir (programdaki gün olmasa da), yanlış kayıt silinir
+  route('POST', '/api/attendance/one', STAFF, ({ user, body }) => {
+    const c = q1('select * from classes where id = ?', int(body.class_id)), sid = int(body.student_id);
+    if (!c) throw notFound();
+    if (user.role === 'teacher' && c.teacher_id !== user.id) throw deny();
+    if (!q1('select 1 from class_students where class_id = ? and student_id = ?', c.id, sid)) throw bad('Öğrenci bu derste kayıtlı değil.');
+    if (!isDate(body.date)) throw bad('Tarih seçin.');
+    if (body.date > today()) throw bad('İleri bir tarih için yoklama girilemez.');
+    const st = body.status || '';
+    if (st && !['G', 'Y', 'X', 'M'].includes(st)) throw bad('Durum geçersiz.');
+    if (st) run('insert into attendance values (?, ?, ?, ?) on conflict(class_id, student_id, date) do update set status = excluded.status', c.id, sid, body.date, st);
+    else run('delete from attendance where class_id = ? and student_id = ? and date = ?', c.id, sid, body.date);
+    topUp(c.id, sid);
+    return { ok: true };
   });
 
   // ----- öğrenciler (öğretmen/yönetici görünümü) -----

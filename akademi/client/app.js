@@ -373,6 +373,7 @@ async function studentDialog(id) {
   if (SD.id !== st.id) SD = { id: st.id, tab: 'ozet' };
   const paid = inst.filter(i => i.paid_on), late = inst.filter(i => !i.paid_on && i.due < TODAY), nextI = inst.find(i => !i.paid_on && i.due >= TODAY);
   const last = s.grades.find(g => g.term === s.term) || s.grades[0];
+  const attCls = s.classes.filter(c => admin || c.teacher_id === ME.id);
   const T = [['ozet', 'Özet'], ...(admin ? [['kayit', 'Kayıt bilgileri']] : []), ['dersler', admin ? 'Dersler · ders ekle' : 'Dersler'], ...(admin ? [['tahsilat', 'Tahsilatlar']] : []), ['karne', 'Karne'], ['odev', 'Ödevler'], ...(s.parent ? [['mesaj', 'Mesaj']] : [])];
   if (!T.some(t => t[0] === SD.tab)) SD.tab = 'ozet';
   const P = {
@@ -382,7 +383,16 @@ async function studentDialog(id) {
       ${admin ? `<section><h3>Ödeme durumu</h3><div>Ödenen: <b>${tl(paid.reduce((a, i) => a + i.amount, 0))}</b> (${paid.length} taksit)</div>
        <div style="margin-top:4px">${late.length ? `<span class="tag t-late">${late.length} geciken taksit · ${tl(late.reduce((a, i) => a + i.amount, 0))}</span>` : '<span class="tag t-ok">Gecikme yok</span>'}</div>
        <div class="mut" style="margin-top:4px">${nextI ? `Sıradaki: ${fd(nextI.due)} · ${tl(nextI.amount)}` : inst.length ? 'Bekleyen taksit yok' : 'Taksit planı yok'}</div>${(s.discounts || []).length ? `<div class="mut">İndirim: ${s.discounts.map(d => esc(d.name)).join(', ')}</div>` : ''}</section>` : ''}
-      <section><h3>Son yoklamalar</h3>${s.attendance.length ? `<div class="dots">${s.attendance.slice(0, 12).reverse().map(a => `<span class="dotw" title="${fd(a.date)} · ${esc(a.class)}"><span class="dot ${a.status}">${{ G: '✓', Y: 'G', M: 'M', X: '–' }[a.status]}</span>${fd(a.date).slice(0, 5)}</span>`).join('')}</div>` : '<p class="mut">Henüz yoklama yok.</p>'}</section>
+      <section><h3>Son yoklamalar</h3>${s.attendance.length ? `<div class="dots">${s.attendance.slice(0, 12).reverse().map(a => attCls.some(c => c.id === a.class_id)
+        ? `<button type="button" class="dotw" data-act="attPick" data-c="${a.class_id}" data-d="${a.date}" data-s="${a.status}" title="${fd(a.date)} · ${esc(a.class)} · düzeltmek için tıklayın"><span class="dot ${a.status}">${{ G: '✓', Y: 'G', M: 'M', X: '–' }[a.status]}</span>${fd(a.date).slice(0, 5)}</button>`
+        : `<span class="dotw" title="${fd(a.date)} · ${esc(a.class)}"><span class="dot ${a.status}">${{ G: '✓', Y: 'G', M: 'M', X: '–' }[a.status]}</span>${fd(a.date).slice(0, 5)}</span>`).join('')}</div>` : '<p class="mut">Henüz yoklama yok.</p>'}
+       ${attCls.length ? `<button class="btn sm ghost" data-act="toggle" data-id="attBox" style="margin-top:8px">Geçmiş tarihe yoklama gir · düzelt</button>
+       <form class="form" data-form="attOne" data-sid="${st.id}" id="attBox" hidden style="margin-top:10px"><div class="f2">
+        ${attCls.length > 1 ? `<div><label for="ao1">Ders</label><select id="ao1" name="class_id">${attCls.map(c => `<option value="${c.id}">${when(c)} · ${esc(c.name)}</option>`).join('')}</select></div>` : `<input type="hidden" name="class_id" value="${attCls[0].id}">`}
+        <div><label for="ao2">Tarih</label><input id="ao2" name="date" type="date" max="${TODAY}" value="${TODAY}" required></div>
+        <div><label for="ao3">Durum</label><select id="ao3" name="status"><option value="G">Geldi</option><option value="Y">Geç geldi</option><option value="M">Mazeretli gelmedi</option><option value="X">Mazeretsiz gelmedi</option><option value="">Bu günün kaydını sil</option></select></div></div>
+        <small class="mut">Programdaki gün olmasa da (telafi dersi gibi) istediğiniz geçmiş tarihi seçebilirsiniz. Yukarıdaki bir yuvarlağa tıklarsanız o gün buraya gelir.</small>
+        <p class="err"></p><div class="row"><button class="btn sm">Kaydet</button></div></form>` : ''}</section>
       <section><h3>Karne</h3>${last ? `<p style="margin:0"><b>${esc(last.teacher)}</b> (${esc(last.term)}): ${Object.entries(last.data).map(([k, v]) => `${esc(k)} ${v}`).join(', ')}</p>` : '<p class="mut">Henüz karne yok.</p>'}</section></div>
      ${admin ? `<section><button class="btn sm ghost" data-act="toggle" data-id="editBox">Bilgileri düzenle · şifre sıfırla</button><div id="editBox" hidden style="margin-top:10px"><form class="form" data-form="editStudent" data-id="${st.id}"><div class="f2"><div><label for="es1">Ad soyad</label><input id="es1" name="name" value="${esc(st.name)}" required></div><div><label for="es2">Öğrenci telefonu</label><input id="es2" name="phone" value="${ph(st.phone)}" inputmode="tel"></div>
     <div><label for="es3">Veli</label><select id="es3" name="parent_id"><option value="">Veli yok</option>${parents.map(p => `<option value="${p.id}" ${p.id === st.parent_id ? 'selected' : ''}>${esc(p.name)} · ${ph(p.phone)}</option>`).join('')}</select></div></div>
@@ -889,6 +899,7 @@ const A = {
   editClass: b => classDialog(b.dataset.id).catch(fail),
   delClass: async b => { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Emin misiniz? Tekrar basın'; return; } try { await api('DELETE', `/api/classes/${b.dataset.id}`); closeModal(); toast('Ders programdan kaldırıldı'); route(); } catch (e) { fail(e); } },
   lesson: b => { LS.sel = +b.dataset.id; route(); },
+  attPick: b => { const f = $('#attBox'); if (!f) return; f.hidden = false; f.querySelector('[name=class_id]').value = b.dataset.c; f.querySelector('[name=date]').value = b.dataset.d; f.querySelector('[name=status]').value = b.dataset.s; f.querySelector('[name=date]').focus(); },
   mark: b => { LS.marks[b.dataset.s] = b.dataset.v; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
   saveAtt: async () => {
     try {
@@ -1085,6 +1096,11 @@ const FORMS = {
     const r = await api('PUT', '/api/grades', { student_id: +f.dataset.sid, data, note: f.querySelector('#gnote').value });
     toast('Karne kaydedildi');
     if (r.notify?.wa) waDialog('Veliye haber ver', [{ name: r.notify.parent, phone: new URL(r.notify.wa).pathname.slice(3), user_id: r.notify.parent_id, text: r.notify.text, kind: 'karne' }]);
+  },
+  async attOne(f, d) {
+    await api('POST', '/api/attendance/one', { class_id: +d.class_id, student_id: +f.dataset.sid, date: d.date, status: d.status });
+    toast(d.status ? `${fd(d.date)} yoklaması kaydedildi` : `${fd(d.date)} kaydı silindi`);
+    closeModal(); studentDialog(f.dataset.sid).catch(fail);
   },
   async msgParent(f, d) { waDialog('Veliye mesaj', [{ name: f.dataset.name, phone: f.dataset.phone, user_id: +f.dataset.uid, text: d.text, kind: 'genel' }]); },
   async hw(f, d) {

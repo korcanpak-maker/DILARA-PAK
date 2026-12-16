@@ -160,6 +160,7 @@ input.pct{width:6em!important;min-height:38px!important;padding:6px 8px!importan
 .lesson time{font-weight:800;font-size:18px}
 .dots{display:flex;flex-wrap:wrap;gap:8px 6px}
 .dotw{display:grid;justify-items:center;gap:2px;font-size:10.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+button.dotw{background:none;border:0;padding:0;font:inherit;font-size:10.5px;color:var(--mute);cursor:pointer}button.dotw:hover .dot,button.dotw:focus-visible .dot{outline:2px solid var(--ink,#141722);outline-offset:2px}
 .dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff}
 .dot.G{background:var(--ok)}.dot.Y{background:var(--yel);color:#141722}.dot.X{background:var(--red)}.dot.M{background:#6b7280}
 .week{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
