@@ -519,7 +519,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     return { ok: true };
   });
   // tekrarlı paket kaydı: N ders = ücret. Eski ödemeler (her biri bir paket) ve bunlardan kalan ders girilir;
-  // yapılmış dersler her paketin ödeme tarihinden itibaren ders günlerine “geldi” olarak işlenir (hocaya o dönemde ödenir)
+  // yapılmış dersler son dersten geriye doğru ders günlerine “geldi” olarak işlenir (hocaya o dönemde ödenir)
   function setCycle(cid, sid, body) {
     const n = int(body.lessons), fee = kurus(body.fee);
     if (!(n >= 1 && n <= 100)) throw bad('Kaç derste bir ödeme alındığını yazın.');
@@ -530,6 +530,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     const remaining = body.remaining === '' || body.remaining == null ? null : int(body.remaining);
     if (remaining !== null && !(remaining >= 0)) throw bad('Kalan ders sayısı geçersiz.');
     const tPaid = body.teacher_paid === '' || body.teacher_paid == null ? null : int(body.teacher_paid);
+    const lastLesson = isDate(body.last_lesson) ? body.last_lesson : null;
+    if (lastLesson && lastLesson > today()) throw bad('Son ders tarihi ileri bir tarih olamaz.');
     if (tPaid !== null && !(tPaid >= 0 && tPaid <= 500)) throw bad('Hocaya ödenmiş ders sayısı geçersiz.');
     const old = q1('select * from class_students where class_id = ? and student_id = ?', cid, sid), conv = old.fee_type !== 'dongu';
     let start = isDate(body.start) ? body.start : conv ? today() : old.start || today();
@@ -545,19 +547,21 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
       for (const p of pays) run('insert into installments(student_id, no, amount, gross, discount, due, class_id, paid_on, method, lessons) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', sid, ++no, p.amount, fee, Math.max(0, fee - p.amount), p.date, cid, p.date, p.method, n);
       if (tPaid !== null) run('update class_students set t_paid = ?, t_cut = ? where class_id = ? and student_id = ?', tPaid, tPaid ? periodOf(today()) : null, cid, sid);
       if (remaining !== null) {
+        // yapılmış dersler son dersten geriye doğru ders günlerine “geldi” olarak işlenir: ödeme paketin ortasında alınmış olsa da
+        // (ör. 27.10 dersi 3.11'de ödendi) tarihler karttakiyle aynı çıkar. Son ders tarihi verilmezse bugün ya da önceki son ders günüdür
         const cs = q1('select * from class_students where class_id = ? and student_id = ?', cid, sid), cy = cycleOf(cs);
-        let need = Math.max(0, cy.covered - remaining) - cy.used;
-        const cls = q1('select * from classes where id = ?', cid), days = new Set(slotsOf(cls).map(x => x.day)), taken = new Set(cy.dates);
-        const put = d => { run("insert or ignore into attendance(class_id, student_id, date, status) values (?, ?, ?, 'G')", cid, sid, d); taken.add(d); need--; };
-        for (const r of cy.ranges) {
-          if (need <= 0) break;
-          const from = r.paid_on || r.due, next = cy.ranges.find(x => x.s > r.s), until = next ? (next.paid_on || next.due) : null;
-          let k = cy.dates.filter(d => d >= from && (!until || d < until)).length;
-          for (let d = from; d <= today() && k < r.c && need > 0; d = addDays(d, 1)) if ((!until || d < until) && days.has(weekday(d)) && !taken.has(d)) { put(d); k++; }
-          // ders günü ödeme tarihine uymuyorsa eksikler ödeme tarihinden haftalık sayılır
-          for (let d = from; d <= today() && k < r.c && need > 0; d = addDays(d, 7)) if (!taken.has(d)) { put(d); k++; }
+        let need = Math.max(0, cy.covered - remaining) - cy.used, first = null;
+        const cls = q1('select * from classes where id = ?', cid), days = new Set(slotsOf(cls).map(x => x.day));
+        const had = new Map(q('select date, status from attendance where class_id = ? and student_id = ?', cid, sid).map(r => [r.date, r.status]));
+        const floor = addDays(today(), -1100);
+        for (let d = lastLesson || today(); need > 0 && d >= floor; d = addDays(d, -1)) {
+          if (!days.has(weekday(d))) continue;
+          const st = had.get(d);
+          if (!st) { run("insert into attendance(class_id, student_id, date, status) values (?, ?, ?, 'G')", cid, sid, d); need--; first = d; }
+          else if (st !== 'M' && d < cs.start) { need--; first = d; } // başlangıçtan önceki gerçek yoklama da sayılır
         }
-        // tarihe yerleşemeyen dersler (ör. ileri tarih) tarihsiz yapılmış sayılır; hocaya ödenmez
+        if (first && first < cs.start) run('update class_students set start = ? where class_id = ? and student_id = ?', first, cid, sid);
+        // tarihe yerleşemeyen dersler tarihsiz yapılmış sayılır; hocaya ödenmez
         if (need > 0) run('update class_students set done_before = ? where class_id = ? and student_id = ?', need, cid, sid);
       }
     });
@@ -597,13 +601,41 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     // yeni dönem (yenileme ya da peşin türe geçiş): eski dönemin ödemeleri bu döneme sayılmaz. Yenilemesiz düzenlemede
     // dönemin taksitleri varken yeniden taksit açılmaz (eski başlangıçla geçmiş vadeli, mükerrer taksit oluşmasın)
     const renew = type !== 'aylik' && (body.renew === true || old.fee_type !== type);
-    if (parts && type !== 'aylik' && !renew && q1('select 1 from installments where class_id = ? and student_id = ? and id >= ?', cid, sid, old.inst_from || 0))
+    // alınan ödemeler satır satır (tarih, tutar, nasıl); kalan tutar istenen sayıda aylık taksite bölünür
+    const newPay = type !== 'aylik' && Array.isArray(body.payments);
+    const pays = newPay ? body.payments.slice(0, 60).map(p => ({ date: p?.date, amount: p?.amount === '' || p?.amount == null ? null : kurus(p.amount), method: str(p?.method, 30) || 'Nakit' })) : [];
+    for (const p of pays) { if (!isDate(p.date) || p.date > today()) throw bad('Ödeme tarihi geçersiz ya da ileri bir tarih.'); if (p.amount !== null && !(p.amount > 0)) throw bad('Ödeme tutarı geçersiz.'); }
+    pays.sort((a, b) => a.date < b.date ? -1 : 1);
+    const restParts = !newPay || body.rest_parts === '' || body.rest_parts == null ? null : int(body.rest_parts);
+    if (restParts !== null && !(restParts >= 0 && restParts <= 24)) throw bad('Taksit sayısı 0 ile 24 arasında olmalı.');
+    const restDue = isDate(body.rest_due) ? body.rest_due : today();
+    const makes = newPay ? pays.length > 0 || restParts !== null : parts > 0;
+    if (makes && type !== 'aylik' && !renew && q1('select 1 from installments where class_id = ? and student_id = ? and id >= ?', cid, sid, old.inst_from || 0))
       throw bad('Bu dönemin taksitleri zaten var. Paket ya da peşin dönem yenileniyorsa “Yeni dönem başlat” kutusunu işaretleyin.');
     tx(db, () => {
       run('update class_students set fee_type = ?, fee = ?, lessons = ?, months = ?, start = ?, done_before = ? where class_id = ? and student_id = ?', type, fee, lessons, months, start, Math.min(lessons || 0, (body.done_before !== undefined ? doneBefore : renew ? 0 : old.done_before || 0) + pastN - pastDates.length), cid, sid);
       for (const d of pastDates) run("insert or ignore into attendance(class_id, student_id, date, status) values (?, ?, ?, 'G')", cid, sid, d);
-      if (renew && !parts) run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
-      if (parts) {
+      if (renew && !makes) run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
+      if (newPay && makes) {
+        run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
+        const tot = applyDiscounts(fee, discountsOf(sid)), net = fee - tot.discount, TL = k => (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL';
+        let no = q1('select coalesce(max(no), 0) m from installments where student_id = ?', sid).m, paid = 0;
+        for (const p of pays) {
+          const a = p.amount ?? net - paid; // tutar boşsa kalanın tamamı ödendi
+          if (!(a > 0)) throw bad('Tutarı boş bırakılan ödeme için ödenecek tutar kalmadı; tutarı yazın.');
+          run('insert into installments(student_id, no, amount, gross, discount, due, class_id, paid_on, method) values (?, ?, ?, ?, 0, ?, ?, ?, ?)', sid, ++no, a, a, p.date, cid, p.date, p.method);
+          paid += a;
+        }
+        const rest = net - paid;
+        if (rest > 0) {
+          if (!(restParts >= 1)) throw bad(`Kalan ${TL(rest)} için kaç taksitte ödeneceğini yazın.`);
+          const each = Math.floor(rest / restParts), eachD = Math.floor(tot.discount / restParts);
+          for (let k = 0; k < restParts; k++) {
+            const last = k === restParts - 1, amount = last ? rest - each * (restParts - 1) : each, discount = last ? tot.discount - eachD * (restParts - 1) : eachD;
+            run('insert into installments(student_id, no, amount, gross, discount, due, class_id) values (?, ?, ?, ?, ?, ?, ?)', sid, ++no, amount, amount + discount, discount, addMonths(restDue, k), cid);
+          }
+        }
+      } else if (parts) {
         run('update class_students set inst_from = (select coalesce(max(id), 0) + 1 from installments) where class_id = ? and student_id = ?', cid, sid);
         // indirim peşin toplamdan bir kez düşülür, sonra taksitlere bölünür (sabit TL indirim her parçada tekrarlanmaz)
         const no0 = q1('select coalesce(max(no), 0) m from installments where student_id = ?', sid).m, each = Math.floor(fee / parts);
@@ -838,7 +870,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     // bu ayın payı = ay sonundaki birikim − ay başındaki birikim. Böylece taksitle ödenen peşin ücretin tamamı zamanla hakedişe girer,
     // ödenmiş aylar değişmez. Yenilenince eski dönemin ödemeleri sayılmaz (inst_from: yeni dönemin ilk taksiti).
     const [ms, me] = span(month);
-    const paidBy = d => q1('select coalesce(sum(amount), 0) s from installments where class_id = ? and student_id = ? and paid_on is not null and paid_on < ? and id >= ?', e.class_id, e.student_id, d, e.inst_from || 0).s;
+    // peşin/pakette ödenen toplam liste fiyatını aşarsa (kartla alınan fark) fazlası hocanın payına girmez
+    const paidBy = d => { const v = q1('select coalesce(sum(amount), 0) s from installments where class_id = ? and student_id = ? and paid_on is not null and paid_on < ? and id >= ?', e.class_id, e.student_id, d, e.inst_from || 0).s; return e.fee_type !== 'dongu' && e.fee > 0 ? Math.min(v, e.fee) : v; };
     const pEnd = paidBy(me);
     if (!pEnd) return { collected: 0, detail: 'peşin ödeme henüz alınmadı' };
     const from = e.start || '';

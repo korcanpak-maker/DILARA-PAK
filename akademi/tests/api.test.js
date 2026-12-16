@@ -824,3 +824,35 @@ test('geçmiş tarihe tek yoklama: programdaki gün olmasa da girilir, düzeltil
   await admin('DELETE', `/api/classes/${c2}/students/${s}`);
   assert.equal((await admin('GET', `/api/students/${s}`)).data.attendance.filter(a => a.date === past).length, 1);
 });
+
+test('ödeme paketin ortasında alınmışsa yapılmış dersler son dersten geriye işlenir (Jan kartı); paket ödemeleri satır satır ve kalan taksitle', async () => {
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Jan Hoca', phone: '5330007001', branch: 'Piyano' })).data.user.id;
+  const s = (await admin('POST', '/api/users', { role: 'student', name: 'Jan Öğrenci', branch: 'Piyano', parent_phone: '5330007002' })).data.user.id;
+  const c = (await admin('POST', '/api/classes', { name: 'Piyano · Jan', branch: 'Piyano', teacher_id: t, day: 2, time: '17:00', student_ids: [s] })).data.id;
+  // karttaki gibi: 3.11 8000 havale (27.10, 3.11, 10.11, 17.11 dersleri), 2.12 8000 havale (24.11, 1.12, 8.12, 15.12)
+  const r = await admin('PUT', `/api/classes/${c}/students/${s}`, { fee_type: 'dongu', lessons: 4, fee: '8000', payments: [{ date: '2026-11-03', amount: '8000', method: 'Havale/EFT' }, { date: '2026-12-02', amount: '8000', method: 'Havale/EFT' }], remaining: 0, last_lesson: '2026-12-15' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const card = (await admin('GET', `/api/students/${s}`)).data;
+  assert.deepEqual(card.attendance.map(a => a.date).sort(), ['2026-10-27', '2026-11-03', '2026-11-10', '2026-11-17', '2026-11-24', '2026-12-01', '2026-12-08', '2026-12-15']);
+  const cy = card.classes.find(x => x.id === c).cycle;
+  assert.deepEqual([cy.used, cy.left], [8, 0]);
+  assert.equal(cy.next.due, '2026-12-22', 'sıradaki ödeme bir sonraki salı');
+  assert.equal((await admin('PUT', `/api/classes/${c}/students/${s}`, { fee_type: 'dongu', lessons: 4, fee: '8000', remaining: 0, last_lesson: addDays(today(), 3) })).status, 400);
+
+  // 20 derslik paket (yarı dönem): 40.000 TL, 10.000 alındı, kalan 3 taksit
+  const s2 = (await admin('POST', '/api/users', { role: 'student', name: 'Paket Yirmi', branch: 'Piyano', parent_phone: '5330007003' })).data.user.id;
+  const c2 = (await admin('POST', '/api/classes', { name: 'Piyano · Yirmi', branch: 'Piyano', teacher_id: t, day: 3, time: '17:00', student_ids: [s2] })).data.id;
+  const body = { fee_type: 'paket', lessons: 20, fee: '40000', start: '2026-10-07', payments: [{ date: '2026-10-07', amount: '10000', method: 'Nakit' }], rest_parts: 3, rest_due: '2026-11-07', past_lessons: 0 };
+  assert.equal((await admin('PUT', `/api/classes/${c2}/students/${s2}`, { ...body, rest_parts: 0 })).status, 400, 'kalan için taksit sayısı istenir');
+  assert.equal((await admin('PUT', `/api/classes/${c2}/students/${s2}`, body)).status, 200);
+  let inst = (await admin('GET', `/api/students/${s2}`)).data.installments.filter(i => i.class_id === c2);
+  assert.deepEqual(inst.map(i => [i.amount, i.due, i.paid_on, i.method]), [[1000000, '2026-10-07', '2026-10-07', 'Nakit'], [1000000, '2026-11-07', null, null], [1000000, '2026-12-07', null, null], [1000000, '2027-01-07', null, null]]);
+  assert.equal((await admin('PUT', `/api/classes/${c2}/students/${s2}`, body)).status, 400, 'taksitler varken yeniden açılmaz');
+  assert.equal((await admin('PUT', `/api/classes/${c2}/students/${s2}`, { fee_type: 'paket', lessons: 20, fee: '40000', start: '2026-10-07', payments: [] })).status, 200, 'ödeme eklemeden düzenlenir');
+  // tamamı ödendi: tutar boş = kalanın tamamı; kartla fazla alınırsa hocaya liste fiyatından
+  const s3 = (await admin('POST', '/api/users', { role: 'student', name: 'Paket Peşin', branch: 'Piyano', parent_phone: '5330007004' })).data.user.id;
+  const c3 = (await admin('POST', '/api/classes', { name: 'Piyano · Peşin', branch: 'Piyano', teacher_id: t, day: 3, time: '18:00', student_ids: [s3] })).data.id;
+  assert.equal((await admin('PUT', `/api/classes/${c3}/students/${s3}`, { fee_type: 'paket', lessons: 20, fee: '40000', start: today(), payments: [{ date: today(), amount: '', method: 'Nakit' }], rest_parts: 1 })).status, 200);
+  inst = (await admin('GET', `/api/students/${s3}`)).data.installments.filter(i => i.class_id === c3);
+  assert.deepEqual(inst.map(i => [i.amount, !!i.paid_on]), [[4000000, true]]);
+});
