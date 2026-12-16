@@ -471,6 +471,10 @@ test('etkinlikler: hazırlama, ödev verme, çözme, boyama resmi ve izinler', a
   const pic = mine.result.pics[0];
   assert.equal((await teacher('GET', `/api/media/${pic}`)).status, 200);
   assert.equal((await other('GET', `/api/media/${pic}`)).status, 401);
+  // dersine girmediği öğrencinin boyamasını başka öğretmen açamaz
+  const yt = (await admin('POST', '/api/users', { role: 'teacher', name: 'Yabancı Hoca', phone: '5320000099', branch: 'Resim' })).data, ytc = client();
+  await ytc('POST', '/api/login', { login: '5320000099', password: yt.password }); await ytc('POST', '/api/me/password', { old: yt.password, new: 'yabanci1' });
+  assert.equal((await ytc('GET', `/api/media/${pic}`)).status, 403);
   // ödev olarak verilmiş etkinlik silinemez; ödev silinince boyama dosyası da gider
   assert.equal((await teacher('DELETE', `/api/activities/${a.data.id}`)).status, 400);
   assert.equal((await admin('DELETE', `/api/homework/${hw.data.id}`)).status, 200);
@@ -694,8 +698,9 @@ test('basit ücret: 4 derslik paket, ödeme tarihi ve yapılmış ders; hocaya o
   // ders günü ilk derse uymasa da 4 dersin hepsi hocaya sayılır
   const c2 = (await admin('POST', '/api/classes', { name: 'Piyano · Paket 2', branch: 'Piyano', teacher_id: t, day: day % 7 + 1, time: '11:00', student_ids: [s] })).data.id;
   await admin('PUT', `/api/classes/${c2}/students/${s}`, { fee_type: 'paket', fee: '8000', lessons: 4, start: '2026-11-24', installments: 1, paid_parts: 1, paid_on: '2026-11-24', past_lessons: 4 });
-  const rows = (await admin('GET', '/api/payroll?month=2026-12')).data.teachers.find(x => x.teacher_id === t).rows;
-  assert.equal(rows.find(x => x.class_id === c2).collected, 800000);
+  // (çarşamba dersi: 16 Aralık ve sonrası yeni döneme düşer; iki dönemin toplamı 4 dersin tamamıdır)
+  const got = async m => (await admin('GET', `/api/payroll?month=${m}`)).data.teachers.find(x => x.teacher_id === t).rows.find(x => x.class_id === c2)?.collected || 0;
+  assert.equal(await got('2026-12') + await got('2027-01'), 800000);
   await admin('PUT', '/api/settings', { pay_day: 1 });
 });
 
@@ -767,4 +772,87 @@ test('her 4 derste bir ödeme, elle girilen ders sayısı ve 16’sı başlangı
   const i2 = (await admin('GET', `/api/students/${s2}`)).data.installments.find(i => i.id === inst.id);
   assert.deepEqual([i2.amount, i2.gross], [880000, 800000]);
   await admin('PUT', '/api/settings', { pay_day: 1 });
+});
+
+test('gizlilik: öğretmen ve öğrenci ödeme tarihi/tutarını, öğretmen ödeme bilgisi ve indirimleri görmez', async () => {
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Gizli Hoca', phone: '5330009001', branch: 'Piyano' })).data;
+  const s = (await admin('POST', '/api/users', { role: 'student', name: 'Gizli Öğrenci', branch: 'Piyano', parent_name: 'Gizli Veli', parent_phone: '5330009002' })).data;
+  const day = new Date(today() + 'T12:00:00Z').getUTCDay() || 7;
+  const c = (await admin('POST', '/api/classes', { name: 'Piyano · Gizli', branch: 'Piyano', teacher_id: t.user.id, day, time: '09:00', student_ids: [s.user.id] })).data.id;
+  await admin('PUT', '/api/settings', { payment_info: 'IBAN: TR00 0000' });
+  assert.equal((await admin('PUT', `/api/classes/${c}/students/${s.user.id}`, { fee_type: 'dongu', lessons: 4, fee: '8000', payments: [{ date: addDays(today(), -14), amount: '8000', method: 'Nakit' }], remaining: 1 })).status, 200);
+  const login = async (who, pw, np) => { const k = client(); await k('POST', '/api/login', { login: who, password: pw }); await k('POST', '/api/me/password', { old: pw, new: np }); return k; };
+  const tc = await login('5330009001', t.password, 'gizlihoca1'), sc = await login(s.user.code, s.password, 'gizliogr1'), pc = await login('5330009002', s.parent.password, 'gizliveli1');
+  const tcy = (await tc('GET', `/api/students/${s.user.id}`)).data.classes.find(x => x.id === c).cycle;
+  assert.deepEqual(Object.keys(tcy).sort(), ['left', 'paid_lessons', 'used'], 'öğretmen yalnız ders sayısını görür');
+  const scy = (await sc('GET', '/api/student')).data.classes.find(x => x.id === c).cycle;
+  assert.equal(scy.next, undefined); assert.equal(scy.later, undefined);
+  const pcy = (await pc('GET', `/api/students/${s.user.id}`)).data.classes.find(x => x.id === c).cycle;
+  assert.equal(pcy.next.amount, 800000, 'veli sıradaki ödemeyi görür');
+  const tm = (await tc('GET', '/api/me')).data.settings, pm = (await pc('GET', '/api/me')).data.settings, am = (await admin('GET', '/api/me')).data.settings;
+  assert.deepEqual([tm.payment_info, tm.discount_types, tm.kdv_rate], [undefined, undefined, undefined]);
+  assert.deepEqual([pm.payment_info, pm.discount_types], ['IBAN: TR00 0000', undefined]);
+  assert.ok(Array.isArray(am.discount_types)); assert.equal(am.payment_info, 'IBAN: TR00 0000');
+  await admin('PUT', '/api/settings', { payment_info: '' });
+});
+
+test('geçmiş tarihe tek yoklama: programdaki gün olmasa da girilir, düzeltilir, silinir; kartta yalnız şu anki dersler', async () => {
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Telafi Hoca', phone: '5330008001', branch: 'Piyano' })).data;
+  const s = (await admin('POST', '/api/users', { role: 'student', name: 'Telafi Öğrenci', branch: 'Piyano', parent_phone: '5330008002' })).data.user.id;
+  const wd = d => (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1, past = addDays(today(), -10), odd = addDays(past, 1);
+  const c = (await admin('POST', '/api/classes', { name: 'Piyano · Telafi', branch: 'Piyano', teacher_id: t.user.id, day: wd(past), time: '10:00', student_ids: [s] })).data.id;
+  const one = (k, b) => k('POST', '/api/attendance/one', { class_id: c, student_id: s, ...b });
+  assert.equal((await one(admin, { date: odd, status: 'G' })).status, 200, 'programda olmayan güne (telafi) girilir');
+  assert.equal((await one(admin, { date: past, status: 'X' })).status, 200);
+  assert.equal((await one(admin, { date: addDays(today(), 2), status: 'G' })).status, 400, 'ileri tarih olmaz');
+  assert.equal((await one(admin, { date: past, status: 'Z' })).status, 400);
+  let att = (await admin('GET', `/api/students/${s}`)).data.attendance;
+  assert.deepEqual(att.map(a => [a.date, a.status, a.class_id]), [[odd, 'G', c], [past, 'X', c]]);
+  assert.equal((await one(admin, { date: past, status: 'M' })).status, 200, 'düzeltilir');
+  assert.equal((await one(admin, { date: odd, status: '' })).status, 200, 'silinir');
+  att = (await admin('GET', `/api/students/${s}`)).data.attendance;
+  assert.deepEqual(att.map(a => [a.date, a.status]), [[past, 'M']]);
+  // dersin öğretmeni girer; başka öğretmen giremez
+  const tc = client(); await tc('POST', '/api/login', { login: '5330008001', password: t.password }); await tc('POST', '/api/me/password', { old: t.password, new: 'telafi123' });
+  assert.equal((await one(tc, { date: odd, status: 'Y' })).status, 200);
+  assert.equal((await one(teacher, { date: odd, status: 'G' })).status, 403);
+  assert.equal((await admin('POST', '/api/attendance/one', { class_id: c, student_id: S.otherStudent.user.id, date: odd, status: 'G' })).status, 400, 'derste olmayan öğrenci');
+  // öğrenci dersten çıkarılınca o dersin yoklaması kartta görünmez
+  const c2 = (await admin('POST', '/api/classes', { name: 'Piyano · Eski', branch: 'Piyano', teacher_id: t.user.id, day: wd(past), time: '11:00', student_ids: [s] })).data.id;
+  await admin('POST', '/api/attendance/one', { class_id: c2, student_id: s, date: past, status: 'G' });
+  assert.equal((await admin('GET', `/api/students/${s}`)).data.attendance.filter(a => a.date === past).length, 2);
+  await admin('DELETE', `/api/classes/${c2}/students/${s}`);
+  assert.equal((await admin('GET', `/api/students/${s}`)).data.attendance.filter(a => a.date === past).length, 1);
+});
+
+test('ödeme paketin ortasında alınmışsa yapılmış dersler son dersten geriye işlenir (Jan kartı); paket ödemeleri satır satır ve kalan taksitle', async () => {
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Jan Hoca', phone: '5330007001', branch: 'Piyano' })).data.user.id;
+  const s = (await admin('POST', '/api/users', { role: 'student', name: 'Jan Öğrenci', branch: 'Piyano', parent_phone: '5330007002' })).data.user.id;
+  const c = (await admin('POST', '/api/classes', { name: 'Piyano · Jan', branch: 'Piyano', teacher_id: t, day: 2, time: '17:00', student_ids: [s] })).data.id;
+  // karttaki gibi: 3.11 8000 havale (27.10, 3.11, 10.11, 17.11 dersleri), 2.12 8000 havale (24.11, 1.12, 8.12, 15.12)
+  const r = await admin('PUT', `/api/classes/${c}/students/${s}`, { fee_type: 'dongu', lessons: 4, fee: '8000', payments: [{ date: '2026-11-03', amount: '8000', method: 'Havale/EFT' }, { date: '2026-12-02', amount: '8000', method: 'Havale/EFT' }], remaining: 0, last_lesson: '2026-12-15' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const card = (await admin('GET', `/api/students/${s}`)).data;
+  assert.deepEqual(card.attendance.map(a => a.date).sort(), ['2026-10-27', '2026-11-03', '2026-11-10', '2026-11-17', '2026-11-24', '2026-12-01', '2026-12-08', '2026-12-15']);
+  const cy = card.classes.find(x => x.id === c).cycle;
+  assert.deepEqual([cy.used, cy.left], [8, 0]);
+  assert.equal(cy.next.due, '2026-12-22', 'sıradaki ödeme bir sonraki salı');
+  assert.equal((await admin('PUT', `/api/classes/${c}/students/${s}`, { fee_type: 'dongu', lessons: 4, fee: '8000', remaining: 0, last_lesson: addDays(today(), 3) })).status, 400);
+
+  // 20 derslik paket (yarı dönem): 40.000 TL, 10.000 alındı, kalan 3 taksit
+  const s2 = (await admin('POST', '/api/users', { role: 'student', name: 'Paket Yirmi', branch: 'Piyano', parent_phone: '5330007003' })).data.user.id;
+  const c2 = (await admin('POST', '/api/classes', { name: 'Piyano · Yirmi', branch: 'Piyano', teacher_id: t, day: 3, time: '17:00', student_ids: [s2] })).data.id;
+  const body = { fee_type: 'paket', lessons: 20, fee: '40000', start: '2026-10-07', payments: [{ date: '2026-10-07', amount: '10000', method: 'Nakit' }], rest_parts: 3, rest_due: '2026-11-07', past_lessons: 0 };
+  assert.equal((await admin('PUT', `/api/classes/${c2}/students/${s2}`, { ...body, rest_parts: 0 })).status, 400, 'kalan için taksit sayısı istenir');
+  assert.equal((await admin('PUT', `/api/classes/${c2}/students/${s2}`, body)).status, 200);
+  let inst = (await admin('GET', `/api/students/${s2}`)).data.installments.filter(i => i.class_id === c2);
+  assert.deepEqual(inst.map(i => [i.amount, i.due, i.paid_on, i.method]), [[1000000, '2026-10-07', '2026-10-07', 'Nakit'], [1000000, '2026-11-07', null, null], [1000000, '2026-12-07', null, null], [1000000, '2027-01-07', null, null]]);
+  assert.equal((await admin('PUT', `/api/classes/${c2}/students/${s2}`, body)).status, 400, 'taksitler varken yeniden açılmaz');
+  assert.equal((await admin('PUT', `/api/classes/${c2}/students/${s2}`, { fee_type: 'paket', lessons: 20, fee: '40000', start: '2026-10-07', payments: [] })).status, 200, 'ödeme eklemeden düzenlenir');
+  // tamamı ödendi: tutar boş = kalanın tamamı; kartla fazla alınırsa hocaya liste fiyatından
+  const s3 = (await admin('POST', '/api/users', { role: 'student', name: 'Paket Peşin', branch: 'Piyano', parent_phone: '5330007004' })).data.user.id;
+  const c3 = (await admin('POST', '/api/classes', { name: 'Piyano · Peşin', branch: 'Piyano', teacher_id: t, day: 3, time: '18:00', student_ids: [s3] })).data.id;
+  assert.equal((await admin('PUT', `/api/classes/${c3}/students/${s3}`, { fee_type: 'paket', lessons: 20, fee: '40000', start: today(), payments: [{ date: today(), amount: '', method: 'Nakit' }], rest_parts: 1 })).status, 200);
+  inst = (await admin('GET', `/api/students/${s3}`)).data.installments.filter(i => i.class_id === c3);
+  assert.deepEqual(inst.map(i => [i.amount, !!i.paid_on]), [[4000000, true]]);
 });
