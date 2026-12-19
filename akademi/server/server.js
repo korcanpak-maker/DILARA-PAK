@@ -649,6 +649,31 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(HERE, '..', '
     });
     return { ok: true };
   });
+  // ödeme girişi: hangi tarihte, kaç derslik, ne kadar, nasıl ödendi. Ders bu derslerle “her N derste bir ödeme” olarak işler;
+  // bekleyen planlı ödeme bu ödemeyle yer değiştirir, sıradaki ödeme dersler bitince kendiliğinden planlanır
+  route('POST', '/api/students/:id/payments', ['admin'], ({ params, body }) => {
+    const sid = int(params.id), cid = int(body.class_id), n = int(body.lessons), amount = kurus(body.amount), method = str(body.method, 30) || 'Nakit';
+    const cs = q1('select * from class_students where class_id = ? and student_id = ?', cid, sid);
+    if (!cs) throw bad('Dersi seçin.');
+    if (!isDate(body.date) || body.date > today()) throw bad('Ödeme tarihi geçersiz ya da ileri bir tarih.');
+    if (!(n >= 1 && n <= 500)) throw bad('Kaç derslik ödeme olduğunu yazın.');
+    if (!(amount > 0)) throw bad('Ödenen tutarı yazın.');
+    // ders henüz bu şekilde kayıtlı değilse (ücretsiz, aylık, paket) bu ödemeyle başlar
+    if (cs.fee_type !== 'dongu' || !(cs.fee > 0)) return setCycle(cid, sid, { lessons: n, fee: String(amount / 100), start: body.date, payments: [{ date: body.date, amount: String(amount / 100), method }], remaining: '' });
+    const card = /kart/i.test(method), list = Math.round(cs.fee * n / Math.max(1, cs.lessons || 1));
+    tx(db, () => {
+      // fiyat değiştiyse (aynı ders sayısı, başka tutar, kart değil) yeni fiyat bundan sonraki ödemelere de geçer
+      if (!card && n === cs.lessons && amount !== cs.fee) run('update class_students set fee = ? where class_id = ? and student_id = ?', amount, cid, sid);
+      run('delete from installments where class_id = ? and student_id = ? and paid_on is null and lessons is not null', cid, sid);
+      const no = q1('select coalesce(max(no), 0) m from installments where student_id = ?', sid).m + 1;
+      // kartla alınan fark hocanın payına girmez: liste fiyatı (gross) ders ücretidir
+      const gross = card ? Math.min(amount, list) : amount;
+      run('insert into installments(student_id, no, amount, gross, discount, due, class_id, paid_on, method, lessons) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', sid, no, amount, gross, Math.max(0, gross - amount), body.date, cid, body.date, method, n);
+      if (body.date < (cs.start || '')) run('update class_students set start = ? where class_id = ? and student_id = ?', body.date, cid, sid);
+    });
+    topUp(cid, sid);
+    return { ok: true };
+  });
   route('DELETE', '/api/classes/:id/students/:sid', ['admin'], ({ params }) => {
     const id = int(params.id), sid = int(params.sid);
     // tekrarlı pakette planlanmış (ödenmemiş) ödemeler dersten çıkınca silinir
