@@ -17,11 +17,11 @@ const ek = (n, kind) => { const w = String(n).toLocaleLowerCase('tr'), v = (w.ma
 const DAYS = ['', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 // bir dersin haftalık günleri (haftada 2-3 ders olabilir): "Salı 17:00, Perşembe 18:00"
 const when = c => (c.times || [{ day: c.day, time: c.time }]).map(x => `${DAYS[x.day]} ${x.time}`).join(', ');
-// ek gün satırları (2. ve 3. gün; boş bırakılabilir). Kayıtta extraOf ile toplanır
+// ek gün satırları (haftada 2-3 ders): “+ Gün ekle” tuşuyla açılır, × ile kaldırılır. Kayıtta extraOf ile toplanır
 function extraFields(p, list = []) {
-  const rows = Math.max(2, list.length);
-  return Array.from({ length: rows }, (_, i) => { const x = list[i] || {}; return `<div><label for="${p}x${i}">${i + 2}. gün (isteğe bağlı)</label><select id="${p}x${i}" name="xday${i}"><option value="">—</option>${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}" ${d === x.day ? 'selected' : ''}>${DAYS[d]}</option>`).join('')}</select></div>
-   <div><label for="${p}y${i}">${i + 2}. gün saati</label><input id="${p}y${i}" name="xtime${i}" type="time" value="${x.time || ''}"></div>`; }).join('');
+  const row = (i, x) => `<div class="xrow" ${x.day ? '' : 'hidden'}><label for="${p}x${i}">${i + 2}. gün ve saati</label><div class="row" style="gap:6px;flex-wrap:nowrap"><select id="${p}x${i}" name="xday${i}"><option value="">Gün seçin</option>${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}" ${d === x.day ? 'selected' : ''}>${DAYS[d]}</option>`).join('')}</select><input aria-label="${i + 2}. gün saati" name="xtime${i}" type="time" value="${x.time || ''}" style="max-width:120px"><button type="button" class="btn sm ghost" data-act="dayDel" aria-label="Bu günü kaldır">×</button></div></div>`;
+  const n = Math.max(2, list.length);
+  return Array.from({ length: n }, (_, i) => row(i, list[i] || {})).join('') + `<div class="xadd" ${list.length >= n ? 'hidden' : ''}><label>&nbsp;</label><button type="button" class="btn sm ghost" data-act="dayAdd">+ Gün ekle (haftada 2-3 ders)</button></div>`;
 }
 const extraOf = d => Object.keys(d).filter(k => /^xday\d+$/.test(k) && d[k]).map(k => ({ day: +d[k], time: d['xtime' + k.slice(4)] || '' }));
 const waUrl = (p, t) => `https://wa.me/90${p}?text=${encodeURIComponent(t)}`;
@@ -215,9 +215,8 @@ function lessonFields(p, br) {
    <div><label for="${p}t">Öğretmen</label><select id="${p}t" name="lteacher">${teacherOpts(br)}</select></div>
    <div><label for="${p}d">Gün</label><select id="${p}d" name="lday">${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}">${DAYS[d]}</option>`).join('')}</select></div>
    <div><label for="${p}h">Saat</label><input id="${p}h" name="ltime" type="time" value="15:00"></div>
-   ${extraFields(p)}
    <div><label for="${p}m">Süre (dk)</label><input id="${p}m" name="lmin" type="number" min="15" max="240" step="5" value="45"></div>
-   <div><label for="${p}r">Derslik (isteğe bağlı)</label><input id="${p}r" name="lroom"></div></div>`;
+   ${extraFields(p)}</div>`;
 }
 // ücret: sade form. Kaç ders, ne kadar, ödendi mi; hocaya düşen yüzdeyle (KDV düşülerek) önizlenir. Seyrek seçenekler “Diğer seçenekler”de
 function feeFields(p, c = {}) {
@@ -321,7 +320,7 @@ function feeText(c) {
   return c.fee ? `Aylık ${tl(c.fee)}` : 'Aylık ücret yazılmadı';
 }
 async function newLesson(d, sid, name) {
-  const c = await api('POST', '/api/classes', { name: `${d.lbranch} · ${first(name)}`, branch: d.lbranch, teacher_id: +d.lteacher, day: +d.lday, time: d.ltime, extra: extraOf(d), minutes: +d.lmin || 45, room: d.lroom, student_ids: [sid] });
+  const c = await api('POST', '/api/classes', { name: `${d.lbranch} · ${first(name)}`, branch: d.lbranch, teacher_id: +d.lteacher, day: +d.lday, time: d.ltime, extra: extraOf(d), minutes: +d.lmin || 45, student_ids: [sid] });
   if (feeOn(d)) try { await api('PUT', `/api/classes/${c.id}/students/${sid}`, feeBody(d)); } catch (e) { e.message = 'Ders açıldı ama ücret kaydedilemedi: ' + e.message + ' Ücreti öğrenci kartındaki Dersler bölümünden girin.'; e.feeOnly = true; throw e; }
   if (feeOn(d)) await monthPaid(d, sid);
   return c;
@@ -386,7 +385,7 @@ let SD = {};
 async function studentDialog(id) {
   const s = await api('GET', `/api/students/${id}`);
   const admin = ME.role === 'admin';
-  const [parents, allCls] = admin ? await Promise.all([api('GET', '/api/users?role=parent'), api('GET', '/api/classes')]) : [[], []];
+  const parents = admin ? await api('GET', '/api/users?role=parent') : [];
   if (admin) TEACH = await api('GET', '/api/users?role=teacher');
   const st = s.student, br = st.branch.split(',').map(x => x.trim());
   const myGrade = s.grades.find(g => g.teacher_id === ME.id && g.term === s.term);
@@ -421,8 +420,8 @@ async function studentDialog(id) {
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="active" ${st.active ? 'checked' : ''}> Aktif öğrenci (pasif öğrenci giriş yapamaz)</label>
     <div class="row"><button class="btn">Kaydet</button><button class="btn ghost" type="button" data-act="resetPw" data-id="${st.id}">Öğrenci şifresini sıfırla</button>${s.parent ? `<button class="btn ghost" type="button" data-act="resetPw" data-id="${s.parent.id}">Veli şifresini sıfırla</button>` : ''}<button class="btn ghost danger" type="button" data-act="delStudent" data-id="${st.id}" data-name="${esc(st.name)}">Öğrenciyi sil</button></div></form></div></section>` : ''}`,
     dersler: `<section><h3>Dersleri ve öğretmenleri</h3>${s.classes.length ? s.classes.map(c => `<div class="row between" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${when(c)} · ${esc(c.name)} · <b>${esc(c.teacher || 'öğretmen yok')}</b>${admin ? `<br><span class="mut">${feeText(c)}</span>` : ''}</span>${admin ? `<span class="row"><button class="btn sm ghost" data-act="feeEdit" data-id="${c.id}">Ücret</button><button class="btn sm ghost" data-act="leaveClass" data-id="${c.id}" data-sid="${st.id}" data-n="${c.n}" data-name="${esc(c.name)}">Çıkar</button></span>` : ''}</div>
-   ${admin ? `<form class="form" data-form="fee" data-cid="${c.id}" data-sid="${st.id}" data-tid="${c.teacher_id || ''}" id="fee${c.id}" hidden style="padding:10px 0;border-bottom:1px solid var(--line)">${feeFields('fe' + c.id, c)}<div class="row"><button class="btn sm">Ücreti kaydet</button></div></form>` : ''}`).join('') : `<p class="mut">Henüz bir öğretmene ve derse bağlı değil.${admin ? ' “Ders ekle” bölümünden ekleyin.' : ''}</p>`}</section>${admin ? `<section><h3>Ders ekle</h3>${admin ? `<form class="form" data-form="assign" data-sid="${st.id}" data-name="${esc(st.name)}"><div><label for="asc">Nasıl eklensin</label><select id="asc" name="cls"><option value="new">Yeni birebir ders aç (öğretmen seçerek)</option>${allCls.filter(c => !s.classes.some(x => x.id === c.id)).length ? `<optgroup label="Var olan derse / gruba ekle">${allCls.filter(c => !s.classes.some(x => x.id === c.id)).map(c => `<option value="${c.id}">${when(c)} · ${esc(c.name)} (${esc(c.teacher || '')})</option>`).join('')}</optgroup>` : ''}</select></div>
-   <div id="asnew">${lessonFields('as', br.find(b => !s.classes.some(c => c.branch === b)) || br[0])}</div>${feeFields('af')}<div><button class="btn ghost">Ekle</button></div></form>` : ''}</section>` : ''}`,
+   ${admin ? `<form class="form" data-form="fee" data-cid="${c.id}" data-sid="${st.id}" data-tid="${c.teacher_id || ''}" id="fee${c.id}" hidden style="padding:10px 0;border-bottom:1px solid var(--line)">${feeFields('fe' + c.id, c)}<div class="row"><button class="btn sm">Ücreti kaydet</button></div></form>` : ''}`).join('') : `<p class="mut">Henüz bir öğretmene ve derse bağlı değil.${admin ? ' “Ders ekle” bölümünden ekleyin.' : ''}</p>`}</section>${admin ? `<section><h3>Ders ekle</h3>${admin ? `<form class="form" data-form="assign" data-sid="${st.id}" data-name="${esc(st.name)}">
+   <div>${lessonFields('as', br.find(b => !s.classes.some(c => c.branch === b)) || br[0])}</div>${feeFields('af')}<div><button class="btn ghost">Ekle</button></div></form>` : ''}</section>` : ''}`,
     tahsilat: admin ? `<section><h3>Ödemeler</h3>${inst.length ? `<div class="scroll"><table class="stack"><thead><tr><th>No</th><th>Vade</th><th class="n">Tutar</th><th>Durum</th><th></th></tr></thead><tbody>${inst.map(i => instRow(i, true)).join('')}</tbody></table></div>` : '<p class="mut">Henüz ödeme yok.</p>'}</section><section><h3>Ödeme ekle</h3>${s.classes.length ? `<form class="form" data-form="payAdd" data-sid="${st.id}"><div class="f2">
     ${s.classes.length > 1 ? `<div><label for="pa0">Ders</label><select id="pa0" name="class_id">${s.classes.map(c => `<option value="${c.id}">${when(c)} · ${esc(c.name)}</option>`).join('')}</select></div>` : `<input type="hidden" name="class_id" value="${s.classes[0].id}">`}
     <div><label for="pa1">Ödeme tarihi</label><input id="pa1" name="date" type="date" value="${TODAY}" max="${TODAY}" required></div>
@@ -964,6 +963,8 @@ const A = {
   again: () => { F.q.push(F.q.shift()); F.again++; F.flip = false; drawFlash(); },
   kid: b => { PC.sel = +b.dataset.id; try { sessionStorage.setItem('kid', PC.sel); } catch {} route(); },
   stab: b => { SD.tab = b.dataset.k; document.querySelectorAll('#box .mtabs [role=tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.k === SD.tab)); document.querySelectorAll('#box .pane').forEach(x => { x.hidden = x.dataset.pane !== SD.tab; }); },
+  dayAdd: b => { const box = b.closest('.xadd'), rows = [...box.parentNode.querySelectorAll('.xrow')], nx = rows.find(r => r.hidden); if (nx) { nx.hidden = false; nx.querySelector('select').focus(); } box.hidden = !rows.some(r => r.hidden); },
+  dayDel: b => { const r = b.closest('.xrow'); r.querySelector('select').value = ''; r.querySelector('input').value = ''; r.hidden = true; r.parentNode.querySelector('.xadd').hidden = false; },
   toggle: b => { const el = $('#' + b.dataset.id); el.hidden = !el.hidden; },
   delLogo: async () => { try { SET = await api('PUT', '/api/settings', { logo: '' }); await loadLogo(''); toast('Logo kaldırıldı'); route(); } catch (e) { fail(e); } },
   feeEdit: b => { const f = $('#fee' + b.dataset.id); f.hidden = !f.hidden; },
@@ -1004,7 +1005,6 @@ document.addEventListener('change', async e => {
   if (t.id === 'yd') { LS.date = t.value || TODAY; route(); }
   if (t.id === 'omon') { OM = t.value; route(); }
   if (t.dataset.lbranch !== undefined) t.form.querySelector('[name=lteacher]').innerHTML = teacherOpts(t.value);
-  if (t.id === 'asc') $('#asnew').hidden = t.value !== 'new';
   if (t.dataset.renew !== undefined && t.checked) { const f = t.closest('.fee'); f.querySelector('[name=start]').value = TODAY; f.querySelector('[name=rest_parts]').value = 1; f.querySelector('[name=done_before]').value = 0; if (!f.querySelector('.payrow')) f.querySelector('.payrows').insertAdjacentHTML('beforeend', payRow()); feeShow(f); }
   if (t.dataset.ftype !== undefined || t.dataset.adv !== undefined) feeShow(t.closest('.fee'));
   if (t.closest('form')?.querySelector('.fee')) feePreview(t.closest('form').querySelector('.fee'));
@@ -1097,8 +1097,8 @@ const FORMS = {
   async plan(f, d) { await api('POST', '/api/installments/plan', { student_id: +f.dataset.sid, count: +d.count, amount: d.amount, first_due: d.first_due, paid_count: +d.paid_count || 0, apply_discounts: !f.querySelector('[name=apply]') || d.apply === 'on' }); toast('Taksitler eklendi'); refresh(); },
   async assign(f, d) {
     const sid = +f.dataset.sid;
-    if (d.cls === 'new') { if (!d.lteacher) throw new Error('Öğretmen seçin.'); await newLesson(d, sid, f.dataset.name); }
-    else { await api('POST', `/api/classes/${d.cls}/students`, { student_id: sid }); if (feeOn(d)) { await api('PUT', `/api/classes/${d.cls}/students/${sid}`, feeBody(d)); await monthPaid(d, sid); } }
+    if (!d.lteacher) throw new Error('Öğretmen seçin.');
+    await newLesson(d, sid, f.dataset.name);
     toast('Ders eklendi'); refresh();
   },
   async fee(f, d) { await api('PUT', `/api/classes/${f.dataset.cid}/students/${f.dataset.sid}`, feeBody(d)); await monthPaid(d, +f.dataset.sid); toast('Ücret kaydedildi'); refresh(); },
