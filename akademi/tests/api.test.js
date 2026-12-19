@@ -856,3 +856,24 @@ test('ödeme paketin ortasında alınmışsa yapılmış dersler son dersten ger
   inst = (await admin('GET', `/api/students/${s3}`)).data.installments.filter(i => i.class_id === c3);
   assert.deepEqual(inst.map(i => [i.amount, !!i.paid_on]), [[4000000, true]]);
 });
+
+test('sade ücret girişi: kaç ders, toplam ücret, ödeme tarihi ve türü; dersler yoklamadan sayılır', async () => {
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Sade Hoca', phone: '5330006001', branch: 'Piyano' })).data.user.id;
+  const s = (await admin('POST', '/api/users', { role: 'student', name: 'Sade Öğrenci', branch: 'Piyano', parent_phone: '5330006002' })).data.user.id;
+  const wd = d => (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1, paid = addDays(today(), -14);
+  const c = (await admin('POST', '/api/classes', { name: 'Piyano · Sade', branch: 'Piyano', teacher_id: t, day: wd(paid), time: '10:00', student_ids: [s] })).data.id;
+  const r = await admin('PUT', `/api/classes/${c}/students/${s}`, { fee_type: 'dongu', fee: '8000', lessons: '4', payments: [{ date: paid, amount: '8000', method: 'Nakit' }], remaining: '', teacher_paid: '' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  let cy = (await admin('GET', `/api/students/${s}`)).data.classes.find(x => x.id === c).cycle;
+  assert.deepEqual([cy.used, cy.left], [0, 4], 'yoklama girilmeden ders yapılmış sayılmaz');
+  for (const d of [paid, addDays(paid, 7), addDays(paid, 14)]) await admin('POST', '/api/attendance/one', { class_id: c, student_id: s, date: d, status: 'G' });
+  cy = (await admin('GET', `/api/students/${s}`)).data.classes.find(x => x.id === c).cycle;
+  assert.deepEqual([cy.used, cy.left], [3, 1]);
+  assert.equal(cy.next.due, addDays(paid, 28), 'sıradaki ödeme 5. ders günü');
+  // henüz ödenmedi: ilk ders günü ödeme bekler
+  const s2 = (await admin('POST', '/api/users', { role: 'student', name: 'Sade İki', branch: 'Piyano', parent_phone: '5330006003' })).data.user.id;
+  await admin('POST', `/api/classes/${c}/students`, { student_id: s2 });
+  assert.equal((await admin('PUT', `/api/classes/${c}/students/${s2}`, { fee_type: 'dongu', fee: '8000', lessons: '4', start: addDays(today(), 7), payments: [], remaining: '' })).status, 200);
+  const i2 = (await admin('GET', `/api/students/${s2}`)).data.installments.filter(i => i.class_id === c);
+  assert.deepEqual(i2.map(i => [i.amount, i.paid_on]), [[800000, null]]);
+});
