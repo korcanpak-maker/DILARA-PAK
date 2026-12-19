@@ -877,3 +877,28 @@ test('sade ücret girişi: kaç ders, toplam ücret, ödeme tarihi ve türü; de
   const i2 = (await admin('GET', `/api/students/${s2}`)).data.installments.filter(i => i.class_id === c);
   assert.deepEqual(i2.map(i => [i.amount, i.paid_on]), [[800000, null]]);
 });
+
+test('tahsilat ekranından ödeme: tarih, kaç ders, tutar, tür; bekleyen ödemenin yerini alır, sıradaki kendiliğinden planlanır', async () => {
+  const t = (await admin('POST', '/api/users', { role: 'teacher', name: 'Tahsil Hoca', phone: '5330005001', branch: 'Resim' })).data.user.id;
+  const s = (await admin('POST', '/api/users', { role: 'student', name: 'Tahsil Öğrenci', branch: 'Resim', parent_phone: '5330005002' })).data.user.id;
+  const wd = d => (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1, d0 = addDays(today(), -21);
+  const c = (await admin('POST', '/api/classes', { name: 'Resim · Tahsil', branch: 'Resim', teacher_id: t, day: wd(d0), time: '10:00', student_ids: [s] })).data.id;
+  const pay = b => admin('POST', `/api/students/${s}/payments`, { class_id: c, method: 'Nakit', ...b });
+  assert.equal((await pay({ date: addDays(today(), 1), lessons: 4, amount: '8000' })).status, 400, 'ileri tarih olmaz');
+  assert.equal((await pay({ date: d0, lessons: 0, amount: '8000' })).status, 400);
+  // ücreti girilmemiş ders: ilk ödemeyle "her 4 derste bir ödeme" başlar
+  assert.equal((await pay({ date: d0, lessons: 4, amount: '8000' })).status, 200);
+  for (const k of [0, 7, 14, 21]) await admin('POST', '/api/attendance/one', { class_id: c, student_id: s, date: addDays(d0, k), status: 'G' });
+  let card = (await admin('GET', `/api/students/${s}`)).data, cy = card.classes.find(x => x.id === c).cycle;
+  assert.deepEqual([cy.used, cy.left, cy.next?.due], [4, 0, addDays(d0, 28)], 'sıradaki ödeme 5. ders günü');
+  // bekleyen ödeme yerine kartla 8800 alındı: tek ödeme olarak işlenir, hocaya 8000 üzerinden
+  assert.equal((await pay({ date: today(), lessons: 4, amount: '8800', method: 'Kredi kartı (POS)' })).status, 200);
+  card = (await admin('GET', `/api/students/${s}`)).data;
+  const mine = card.installments.filter(i => i.class_id === c);
+  assert.deepEqual(mine.filter(i => i.paid_on).map(i => [i.amount, i.gross, i.lessons]), [[800000, 800000, 4], [880000, 800000, 4]]);
+  assert.equal(mine.filter(i => !i.paid_on).length, 0, 'bekleyen ödeme kalmadı');
+  assert.equal(card.classes.find(x => x.id === c).fee, 800000, 'kart farkı fiyatı değiştirmez');
+  // fiyat arttı (havale 9000): sonraki planlar yeni fiyattan
+  assert.equal((await pay({ date: today(), lessons: 4, amount: '9000', method: 'Havale/EFT' })).status, 200);
+  assert.equal((await admin('GET', `/api/students/${s}`)).data.classes.find(x => x.id === c).fee, 900000);
+});
